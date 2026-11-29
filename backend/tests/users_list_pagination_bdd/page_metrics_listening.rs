@@ -174,28 +174,70 @@ async fn scrape(client: &Client, base: &str) -> String {
 }
 
 fn assert_gathered_metrics(metrics: &str) {
-    for expected in [
-        format!(
-            "{PAGES}{{endpoint=\"users\",limit_source=\"explicit\",outcome=\"continuing\",traversal=\"first\"}} 1"
+    for (series, expected) in [
+        (
+            format!(
+                "{PAGES}{{endpoint=\"users\",limit_source=\"explicit\",outcome=\"continuing\",traversal=\"first\"}}"
+            ),
+            "1",
         ),
-        format!(
-            "{PAGES}{{endpoint=\"users\",limit_source=\"explicit\",outcome=\"continuing\",traversal=\"next\"}} 1"
+        (
+            format!(
+                "{PAGES}{{endpoint=\"users\",limit_source=\"explicit\",outcome=\"continuing\",traversal=\"next\"}}"
+            ),
+            "1",
         ),
-        format!(
-            "{PAGES}{{endpoint=\"users\",limit_source=\"explicit\",outcome=\"terminal\",traversal=\"next\"}} 1"
+        (
+            format!(
+                "{PAGES}{{endpoint=\"users\",limit_source=\"explicit\",outcome=\"terminal\",traversal=\"next\"}}"
+            ),
+            "1",
         ),
-        format!(
-            "{PAGES}{{endpoint=\"users\",limit_source=\"explicit\",outcome=\"continuing\",traversal=\"prev\"}} 1"
+        (
+            format!(
+                "{PAGES}{{endpoint=\"users\",limit_source=\"explicit\",outcome=\"continuing\",traversal=\"prev\"}}"
+            ),
+            "1",
         ),
-        format!("{ROWS}{{endpoint=\"users\",traversal=\"first\"}} 2"),
-        format!("{ROWS}{{endpoint=\"users\",traversal=\"next\"}} 3"),
-        format!("{ROWS}{{endpoint=\"users\",traversal=\"prev\"}} 2"),
+        (
+            format!("{ROWS}{{endpoint=\"users\",traversal=\"first\"}}"),
+            "2",
+        ),
+        (
+            format!("{ROWS}{{endpoint=\"users\",traversal=\"next\"}}"),
+            "3",
+        ),
+        (
+            format!("{ROWS}{{endpoint=\"users\",traversal=\"prev\"}}"),
+            "2",
+        ),
     ] {
-        assert!(
-            metrics.contains(&expected),
-            "the listening-server scrape must contain {expected:?}"
-        );
+        assert_series(metrics, &series, expected);
     }
+}
+
+fn assert_series(metrics: &str, series: &str, expected: &str) {
+    let value = metrics.lines().find_map(|line| {
+        line.strip_prefix(series)
+            .and_then(|rest| rest.strip_prefix(' '))
+    });
+    let Some(value) = value else {
+        panic!("the listening-server scrape must contain {series}");
+    };
+    assert_eq!(
+        value.trim(),
+        expected,
+        "the listening-server scrape must report exactly {expected} for {series}"
+    );
+}
+
+#[test]
+#[should_panic(expected = "must report exactly")]
+fn an_incorrect_sample_total_is_rejected() {
+    let metrics = format!(
+        "{PAGES}{{endpoint=\"users\",limit_source=\"explicit\",outcome=\"continuing\",traversal=\"first\"}} 10\n"
+    );
+    assert_gathered_metrics(&metrics);
 }
 
 fn link(page: &Value, rel: &str) -> String {
