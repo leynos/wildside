@@ -55,10 +55,11 @@ spec:
                   name: {{ .Values.service.portName | default "http" | quote }}
   {{- end }}
 ---
-# The exact public metrics route targets this service, which has no selector
-# and therefore no endpoints. Ingress controllers answer with 503 instead of
-# forwarding the request to the backend's Prometheus handler, even if another
-# controller or a misconfigured annotation would otherwise expose it.
+# The exact public metrics route targets this service. It selects the backend
+# pods so every controller sees live endpoints, but forwards to a closed port,
+# so the connection is refused instead of reaching the Prometheus handler.
+# The service's own labels omit the selector labels, keeping it out of the
+# ServiceMonitor's service selection.
 apiVersion: v1
 kind: Service
 metadata:
@@ -67,15 +68,19 @@ metadata:
     app.kubernetes.io/component: metrics-guard
 spec:
   type: ClusterIP
+  selector:
+    {{- include "wildside.selectorLabels" . | nindent 4 }}
   ports:
     - name: {{ .Values.service.portName | default "http" | quote }}
       port: {{ .Values.service.port }}
-      targetPort: {{ .Values.service.port }}
+      # No process listens on this port in the backend pod.
+      targetPort: 65535
       protocol: TCP
 ---
-# Exact paths outrank the "/" prefix rule on supported ingress controllers, so
-# the guard route wins for /metrics while the catch-all continues to serve the
-# API. The in-cluster ServiceMonitor scrapes the backend service directly.
+# Exact paths outrank the "/" prefix rule, and the maximum int64 priority
+# outranks any valid competing Traefik priority, so the guard route wins for
+# /metrics while the catch-all continues to serve the API. The in-cluster
+# ServiceMonitor scrapes the backend service directly.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -83,6 +88,10 @@ metadata:
   labels:
     {{- include "wildside.labels" . | nindent 4 }}
     app.kubernetes.io/component: metrics-protection
+  annotations:
+    # Traefik parses router priority as a 64-bit int; a tie is resolved by
+    # rule length, which favours the exact path. Other controllers ignore it.
+    traefik.ingress.kubernetes.io/router.priority: "9223372036854775807"
 spec:
   ingressClassName: {{ .Values.ingress.className | quote }}
   {{- with $tls }}

@@ -101,12 +101,26 @@ def _service_named(manifests: list[Manifest], name: str) -> Manifest:
 
 
 def _guard_service_spec(manifests: list[Manifest]) -> Manifest:
-    """Return the guard service spec, asserting it has no selector."""
+    """Return the guard service spec, asserting its closed-port routing."""
     guard = _service_named(manifests, "wildside-metrics-guard")
     spec = _dig(guard, "spec")
     assert isinstance(spec, dict), "the guard service must render a spec mapping"
-    assert "selector" not in spec, (
-        "the guard service must have no selector, and therefore no endpoints"
+    assert _dig(spec, "selector") == {
+        "app.kubernetes.io/name": "wildside",
+        "app.kubernetes.io/instance": "wildside",
+    }, "the guard service must select the backend pods so live endpoints exist"
+    ports = _dig(spec, "ports")
+    assert isinstance(ports, list), "the guard ports must be a list"
+    assert len(ports) == 1, "the guard service must expose one port"
+    port = ports[0]
+    assert isinstance(port, dict), "the guard port must be a mapping"
+    assert port["targetPort"] == 65535, (
+        "the guard service must forward to a port with no listener"
+    )
+    labels = _dig(guard, "metadata", "labels")
+    assert isinstance(labels, dict), "the guard labels must be a mapping"
+    assert "app.kubernetes.io/name" not in labels, (
+        "the guard service must not match the ServiceMonitor service selector"
     )
     return spec
 
@@ -246,11 +260,10 @@ def test_public_metrics_ingress_routes_to_the_guard_service(
     assert guard_spec["type"] == "ClusterIP", (
         "the guard service must remain cluster-internal"
     )
-    metadata = _dig(metrics_ingress, "metadata")
-    assert isinstance(metadata, dict), "metrics ingress metadata must be a mapping"
-    assert "annotations" not in metadata, (
-        "metrics protection must not depend on controller-specific annotations"
-    )
+    annotations = _dig(metrics_ingress, "metadata", "annotations")
+    assert annotations == {
+        "traefik.ingress.kubernetes.io/router.priority": "9223372036854775807"
+    }, "the guard route must hold the maximum controller priority"
 
     paths = _ingress_paths(metrics_ingress)
     assert len(paths) == 1, "the protected ingress must contain one exact metrics path"

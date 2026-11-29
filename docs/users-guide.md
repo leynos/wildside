@@ -352,12 +352,12 @@ with a deterministic one, which makes scheduled delays reproducible in a test.
 
 The shipped backend image enables the `metrics` feature. The in-cluster
 ServiceMonitor scrapes `/metrics` from the ClusterIP service. When the ingress
-is enabled, an exact `/metrics` route targets a guard service that has no
-selector and therefore no endpoints, so a public request receives `503` instead
-of reaching the Prometheus handler. The guard route does not depend on a
-particular ingress controller or on controller-specific annotations, and exact
-paths outrank the `/` prefix rule. This instrumentation does not change client
-pagination behaviour.
+is enabled, an exact `/metrics` route targets a guard service that selects the
+backend pods but forwards to a closed port, so the connection is refused before
+it can reach the Prometheus handler. The guard route does not depend on a
+separately resolved middleware or on empty-service handling, and it holds the
+maximum router priority so a competing catch-all cannot outrank it. This
+instrumentation does not change client pagination behaviour.
 
 The chart requires `service.type: ClusterIP`; it rejects `NodePort` and
 `LoadBalancer` because either would expose the shared API and metrics port

@@ -144,11 +144,12 @@ which satisfies the roadmap wording without touching a shared wire format.
   on the same Actix application. Unauthenticated scrape output would leak
   request patterns and internal counters. Severity: high. Likelihood: certain
   if unmitigated. Mitigation: EP-M6 routes the exact public `/metrics` path to
-  an endpoint-less guard service (so the request fails with `503` and never
-  reaches the backend), plus a ServiceMonitor scraping the ClusterIP service
-  in-cluster. The requester confirmed this class of mitigation by directing
-  execution of this plan on 2026-11-22. A separate metrics listener on its own
-  port would still change EP-M6's shape and is out of scope.
+  a guard service that selects the backend pods but forwards to a closed port
+  (so the request fails and never reaches the backend), plus a ServiceMonitor
+  scraping the ClusterIP service in-cluster. The requester confirmed this class
+  of mitigation by directing execution of this plan on 2026-11-22. A separate
+  metrics listener on its own port would still change EP-M6's shape and is out
+  of scope.
 
 - Risk: the adapter is written, tested, and never constructed in production
   wiring. This has already happened twice: `PrometheusRouteQueueMetrics` and
@@ -353,7 +354,7 @@ which satisfies the roadmap wording without touching a shared wire format.
   0.14 is used for a focused observation invariant. Final gates and hosted
   image verification were outstanding at this entry; the 2026-11-29 entries
   record their resolution. The Traefik middleware design recorded here was
-  later replaced by the endpoint-less guard service, and the naming value was
+  later replaced by the closed-port guard service, and the naming value was
   removed, after the hosted completeness assessment.
 - [x] (2026-11-26) The first final-gate run passed `make check-fmt`, then
   `make lint` rejected one compound assertion in the Helm render test via
@@ -380,18 +381,18 @@ which satisfies the roadmap wording without touching a shared wire format.
   552 insertions, 49 deletions). The production Dockerfile builds with
   `--features metrics`; the chart renders a 15-second ServiceMonitor when the
   Prometheus Operator API is advertised, rejects non-ClusterIP service types,
-  and routes the exact public `/metrics` path to a guard service with no
-  selector and therefore no endpoints. Public requests therefore receive `503`
-  instead of reaching the handler, on any ingress controller, while the
-  in-cluster ServiceMonitor scrapes the ClusterIP service directly. A new
-  `pagination-image` CI job builds the production image, waits for liveness,
-  and asserts `GET /metrics` exposes `wildside_pagination_pages_total`
-  (V-IMAGE-SCRAPE; hosted run pending on the pushed head). The
-  workflow-inventory doctests were updated for the new CI job. `googletest`
-  0.14 is used by the focused observation invariant, and the developers' guide
-  records the `#[gtest]`-before-`#[rstest]` convention. Gate evidence:
-  `make check-fmt`, `make lint` (exit 0; only the pre-existing Dependabot
-  workflow truthy warning), `make typecheck`, `make test`,
+  and routes the exact public `/metrics` path to a guard service that selects
+  the backend pods but forwards to a closed port. Public connections are
+  therefore refused before reaching the handler, on any ingress controller,
+  while the in-cluster ServiceMonitor scrapes the ClusterIP service directly. A
+  new `pagination-image` CI job builds the production image, waits for
+  liveness, and asserts `GET /metrics` exposes
+  `wildside_pagination_pages_total` (V-IMAGE-SCRAPE; hosted run pending on the
+  pushed head). The workflow-inventory doctests were updated for the new CI job.
+  `googletest` 0.14 is used by the focused observation invariant, and the
+  developers' guide records the `#[gtest]`-before-`#[rstest]` convention. Gate
+  evidence: `make check-fmt`, `make lint` (exit 0; only the pre-existing
+  Dependabot workflow truthy warning), `make typecheck`, `make test`,
   `cargo check -p backend --no-default-features`, `make markdownlint`,
   `make nixie`, `helm lint --strict`, and `make yamllint` all passed
   sequentially. `make test` passed 1,923 nextest cases (4 skipped), both
@@ -449,19 +450,35 @@ which satisfies the roadmap wording without touching a shared wire format.
   141260448656), discharging V-IMAGE-SCRAPE for that candidate.
 - [x] (2026-11-29) The hosted ExecPlan completeness assessment (Assessment-ID
   `ep459-completeness-2026-11-29-02`) returned six findings against the
-  pre-repair candidate. Repairs now in the tree: a selector-less guard service
-  replaces the Traefik middleware route so protection fails closed on any
-  controller; a real-adapter traversal test discharges V-COUNTS-MATCH at the
-  Prometheus boundary; the derived PromQL aggregates compatible labels and
-  includes the first page; the `record`-to-`increment` mutation failed the log
-  test while leaving the counter test green, with both outcomes recorded; the
-  ingress guard-removal mutation failed both guard tests; the trace-ID
-  formatting is behind `tracing::enabled!`; and the scope disposition is in the
-  Decision log. All nine gates passed on the repaired tree (`repair3-final`
-  logs): nextest 2,791 passed (4 skipped), the three compile-fail targets, 92
-  Vitest cases, 170 Bun tests, 3 token tests, 676 workflow-contract tests (1
-  skipped), 120 script tests (13 skipped), and 14 lint-actions tests. Commit,
-  the repaired-head assessment renewal, and hosted checks follow.
+  pre-repair candidate. Repairs now in the tree: a guard service that selects
+  the backend pods but forwards to a closed port replaces the Traefik
+  middleware route so protection fails closed on any controller; a real-adapter
+  traversal test discharges V-COUNTS-MATCH at the Prometheus boundary; the
+  derived PromQL aggregates compatible labels and includes the first page; the
+  `record`-to-`increment` mutation failed the log test while leaving the
+  counter test green, with both outcomes recorded; the ingress guard-removal
+  mutation failed both guard tests; the trace-ID formatting is behind
+  `tracing::enabled!`; and the scope disposition is in the Decision log. All
+  nine gates passed on the repaired tree (`repair3-final` logs): nextest 2,791
+  passed (4 skipped), the three compile-fail targets, 92 Vitest cases, 170 Bun
+  tests, 3 token tests, 676 workflow-contract tests (1 skipped), 120 script
+  tests (13 skipped), and 14 lint-actions tests. Commit, the repaired-head
+  assessment renewal, and hosted checks follow.
+- [x] (2026-11-29) The second completeness assessment (Assessment-ID
+  `ep459-completeness-2026-11-29-03`) found two issues: a selector-less guard
+  service fails open because Traefik's default `allowEmptyServices=false` skips
+  a route whose service has no endpoints, and `users_list_pagination_bdd.rs`
+  exceeded the 400-line cap and CodeScene's large-method threshold. Repairs:
+  the guard service now selects the backend pods and targets closed port 65535,
+  and the guard ingress carries the maximum int64 router priority; the
+  traversal test and its helpers moved to `page_metrics_prometheus.rs` (157
+  lines), leaving the root BDD file at 315 lines. All nine gates passed on the
+  repaired tree (`repair6-final` and `repair6-test2` logs): nextest 2,791
+  passed (4 skipped), the three compile-fail targets, 92 Vitest cases, 170 Bun
+  tests, 3 token tests, 676 workflow-contract tests (1 skipped), 120 script
+  tests (13 skipped), and 14 lint-actions tests. A shared-cluster bootstrap
+  failure in the first run was transient: the isolated retry and the full
+  re-run passed. The repaired head is committed and reassessed next.
 
 ## Surprises & discoveries
 
@@ -609,6 +626,15 @@ which satisfies the roadmap wording without touching a shared wire format.
   that provides `-fuse-ld=mold` (and `/usr/bin/ld.mold`) is sufficient; a
   minimal container build confirmed the link succeeds after the install.
 
+- Observation (2026-11-29): an endpoint-less Service is not a fail-closed
+  ingress target on Traefik. With the default `allowEmptyServices=false`,
+  Traefik skips a route whose service has no endpoints, so the `/` catch-all
+  serves `/metrics` instead. The guard Service therefore selects the backend
+  pods, which keeps live endpoints, and forwards to port 65535, where nothing
+  listens, so the connection is refused. The guard ingress also carries the
+  maximum 64-bit router priority so a user-prioritized catch-all cannot outrank
+  it.
+
 ## Decision log
 
 - Decision: do not begin EP-M0 until prerequisite PR #460 has landed.
@@ -755,16 +781,21 @@ which satisfies the roadmap wording without touching a shared wire format.
   2026-08-16, drafting agent.
 
 - Decision (2026-11-29): protect the public `/metrics` path with an exact route
-  to a guard Service that has no selector, instead of a Traefik `Middleware`.
-  Rationale: the hosted completeness assessment showed that a middleware
-  reference which fails to resolve leaves the protection router unavailable
-  while the `/` catch-all still reaches the backend, and a fixed int32 router
-  priority is not a controller-independent guarantee. An exact path to a
-  selector-less Service resolves on any ingress controller and returns `503`
-  without forwarding the request; it also removes the Traefik-only class and
-  naming requirements. The in-cluster ServiceMonitor still scrapes the main
+  to a guard Service that selects the backend pods but forwards to a closed
+  port, instead of a Traefik `Middleware` or a selector-less Service.
+  Rationale: the hosted assessments showed two fail-open paths. A middleware
+  reference that cannot resolve leaves the protection router unavailable while
+  the `/` catch-all still reaches the backend. A selector-less Service has no
+  endpoints, and Traefik's default `allowEmptyServices=false` then skips the
+  route entirely, again leaving the catch-all to serve `/metrics`. The final
+  design keeps live endpoints by selecting the backend pods, but targets port
+  65535, where nothing listens, so the connection is refused. The guard ingress
+  also carries the maximum 64-bit Traefik router priority, so no valid
+  competing priority can outrank it; a tie falls back to rule length, which
+  favours the exact path. It needs no middleware and no controller-specific
+  configuration, and the in-cluster ServiceMonitor still scrapes the main
   ClusterIP service. Date/Author: 2026-11-29, execution lead, responding to the
-  assessment.
+  second assessment.
 
 - Decision (2026-11-29): add a real-adapter traversal test to discharge
   V-COUNTS-MATCH at the Prometheus boundary. Rationale: the embedded-PostgreSQL
@@ -811,12 +842,12 @@ rule exists; it needs an exact route with higher precedence. The first design
 used a Traefik `Middleware` rewrite, but review showed that a missing
 middleware reference can fail open and that a fixed router priority is not a
 controller-independent guarantee. The final design points the exact route at a
-service with no selector and no endpoints, so it fails closed on any ingress
-controller and needs no controller-specific configuration. Second, Helm
-validates `values.schema.json` before rendering templates, so a schema enum
-produces a `service/type` error path rather than the template guard's
-`service.type` message; the render test accepts either spelling because both
-guards exist.
+service that selects the backend pods but forwards to a closed port, so it
+fails closed on any ingress controller and needs no controller-specific
+configuration. Second, Helm validates `values.schema.json` before rendering
+templates, so a schema enum produces a `service/type` error path rather than
+the template guard's `service.type` message; the render test accepts either
+spelling because both guards exist.
 
 ## Context and orientation
 
@@ -1167,7 +1198,7 @@ Non-blocking pre-existing noise: two Redocly `no-unused-components` warnings in
   job that builds `deploy/docker/backend.Dockerfile`, runs the container, and
   asserts `GET /metrics` returns 200 containing
   `wildside_pagination_pages_total`; plus a `helm template` assertion that the
-  exact public route targets the endpoint-less guard service rather than the
+  exact public route targets the closed-port guard service rather than the
   backend. Rationale: every other obligation is satisfied by `cargo test`,
   which has been green on a configuration that never shipped. Gating on the
   artefact is the only check that distinguishes them. Evidence (2026-11-29): the
@@ -1252,11 +1283,11 @@ and follow the fatal branch. Red: V-WIRED, including the deletion mutation.
 ServiceMonitor template, add the `googletest` dev-dependency, and update every
 document listed under `Documentation obligations`. Tick roadmap item 4.2.3.
 **Complete.** Because the main ingress routes the `/` prefix, excluding
-`/metrics` is implemented as an exact route to a guard service with no selector
-and therefore no endpoints: public requests receive `503` and never reach the
-backend, on any ingress controller and without controller-specific annotations.
-The chart also rejects non-ClusterIP service types. The production-image scrape
-runs as the new `pagination-image` CI job.
+`/metrics` is implemented as an exact route to a guard service that selects the
+backend pods but forwards to a closed port: public connections are refused
+before reaching the backend, on any ingress controller, and the guard route
+holds the maximum router priority. The chart also rejects non-ClusterIP service
+types. The production-image scrape runs as the new `pagination-image` CI job.
 
 Delegate mechanical documentation edits to `scribe`. Run gates through
 `scrutineer` after each milestone.
@@ -1341,10 +1372,9 @@ Conventions belong in the developers' guide.
   nine final local gates green; V-IMAGE-SCRAPE discharged by the hosted
   `pagination-image` job on `d698c92`. Conformance: the ingress change was
   confirmed by the requester directing execution of this plan on 2026-11-22;
-  the final design routes the exact public path to an endpoint-less guard
-  service, so it fails closed on any ingress controller and needs no
-  controller-specific configuration. Recovery: revert; the container returns to
-  a default-feature build.
+  the final design routes the exact public path to a closed-port guard service
+  with maximum router priority, so it fails closed on any ingress controller.
+  Recovery: revert; the container returns to a default-feature build.
 
 Each milestone is committed separately with gates run beforehand. No
 compatibility machinery is introduced at any milestone: every interface touched
