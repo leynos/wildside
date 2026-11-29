@@ -528,7 +528,9 @@ which satisfies the roadmap wording without touching a shared wire format.
   this tree (`repair9-final` logs): nextest 2,792 passed (4 skipped), the three
   compile-fail targets, 92 Vitest cases, 170 Bun tests, 3 token tests, 676
   workflow-contract tests (1 skipped), 135 script tests (13 skipped), and 14
-  lint-actions tests. Commit, push, and reassessment follow.
+  lint-actions tests. The listening-server test was then split into small
+  helpers to clear CodeScene's large-method advisory, with the focused test and
+  `make lint` re-run green. Commit, push, and reassessment follow.
 
 ## Surprises & discoveries
 
