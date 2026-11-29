@@ -542,9 +542,12 @@ which satisfies the roadmap wording without touching a shared wire format.
   `PathPrefix("/")` at `15`. After setting `router.tls=true` and
   `router.entrypoints=websecure`, both routers moved to the TLS entrypoint,
   public HTTPS `/metrics` stayed `502`, HTTPS `/health/live` was `200`, and the
-  web entrypoint exposed no route. ServiceMonitor discovery by a live
-  Prometheus was not exercised; the in-cluster endpoint and render tests cover
-  the target. Evidence: `/tmp/live-ingress-verification.out`.
+  web entrypoint exposed no route. A kube-prometheus-stack installation then
+  discovered the rendered ServiceMonitor: Prometheus reported the
+  `job=wildside` target at `http://10.244.0.5:8080/metrics` as `up`, and PromQL
+  returned 18 `wildside_pagination_pages_total` series and 3
+  `wildside_pagination_rows_returned_total` series (values 0 with no traffic).
+  Evidence: `/tmp/live-ingress-verification.out`.
 
 ## Surprises & discoveries
 
@@ -1390,10 +1393,11 @@ document listed under `Documentation obligations`. Tick roadmap item 4.2.3.
 **Complete.** Because the main ingress routes the `/` prefix, excluding
 `/metrics` is implemented as an exact route to a guard service that selects the
 backend pods but forwards to privileged port 1, which the non-root backend
-cannot bind: public connections are refused before reaching the backend, on any
-ingress controller, and the guard route holds the maximum router priority. The
-chart also rejects non-ClusterIP service types. The production-image scrape
-runs as the new `pagination-image` CI job.
+cannot bind: public connections are refused before reaching the backend on the
+live-verified Traefik v3.8 configuration, and the guard route holds the maximum
+router priority. Other controllers rely on exact-path precedence and the render
+checks, not on a live test. The chart also rejects non-ClusterIP service types.
+The production-image scrape runs as the new `pagination-image` CI job.
 
 Delegate mechanical documentation edits to `scribe`. Run gates through
 `scrutineer` after each milestone.
