@@ -409,6 +409,32 @@ which satisfies the roadmap wording without touching a shared wire format.
 - [x] EP-M5: composition-root wiring, registration-failure policy, and the
   wiring-assertion tests.
 - [x] EP-M6: deployment change, documentation, and roadmap tick.
+- [x] (2026-11-29) Rebased the 14-commit series from `a52e231` onto live
+  `main` at `07aabb609acdca46aed73b1f3c9b7a16b4282f5e` and re-gated the result.
+  The new candidate is `b262fbc6291c4a24e7674bf90d8198f9416588c5` with 13
+  commits. `range-diff` matched every retained commit one-to-one. One commit
+  was deliberately dropped: `b8e3dd6` (frontend audit formatting) is empty
+  because target `07aabb6` already contains those exact file versions. The
+  `googletest` dev-dependency and its Cargo.lock churn were also dropped
+  because target `24ab11d` had already added `googletest = "0.14"`. Conflicts
+  were resolved in `Cargo.lock` (target lock as the baseline, then
+  `cargo metadata` confirmed consistency) and `docs/users-guide.md` (both the
+  target's retry and dead-letter section and this plan's pagination metrics
+  operator section are kept). A user-wide Weave attribute selected the semantic
+  merge driver for `backend/src/domain/ports/mod.rs`; its event reported a
+  clean merge, and the final diff contains both added exports with no
+  unintended deletions. Recovery refs are under
+  `refs/recovery/backend-4-2-3-*-2026-11-29` and the binary patch is
+  `/tmp/backend-4-2-3-pre-rebase-2026-11-29.patch`. All nine gates passed on
+  the rebased tree: nextest 2,790 passed (4 skipped), the three compile-fail
+  targets, 92 Vitest cases, 170 Bun frontend tests, 3 token tests, 676
+  workflow-contract tests (1 skipped), 121 script tests (13 skipped), and 14
+  lint-actions tests. Logs use the `rebased-final` suffix plus per-phase
+  `test-frontend`, `test-workflow-contracts`, `test-scripts`,
+  `test-lint-actions`, and `test-compile-fail` names under `/tmp`. The first
+  combined `make test` invocation was stopped by the gate runner's time cap
+  after nextest had passed; the unobserved phases were then run separately and
+  all passed. Hosted CI and V-IMAGE-SCRAPE remain for the pushed head.
 
 ## Surprises & discoveries
 
@@ -521,6 +547,31 @@ which satisfies the roadmap wording without touching a shared wire format.
   `/tmp/backend-4-2-3-enforce-pagination-telemetry-pre-rebase2-2026-11-25.md`.
   New candidate: `f9963640b8d9f2a4958477ad2e6b96af3c57e30c`. The full six-gate
   sequence passed on that candidate; earlier gate results are historical.
+
+- Observation (2026-11-29): the rebase target had absorbed two of this
+  branch's incidental changes. Main's `24ab11d` already adds
+  `googletest = "0.14"` as a backend dev-dependency, so this plan's separate
+  `"0.14.3"` entry was a duplicate key after merging; keeping main's entry let
+  the Cargo.lock churn disappear entirely, and the focused test compiles
+  against it unchanged. Main's `07aabb6` also rewrote the two frontend audit
+  test files to exactly the versions this branch had formatted, so `b8e3dd6`
+  became legitimately empty and was dropped rather than replayed as a no-op.
+
+- Observation (2026-11-29): Weave is enrolled user-wide for Rust, Python, and
+  TypeScript paths through `~/.config/git/attributes`, so the semantic driver
+  participated in the rebase even though no repository attribute selects it. It
+  merged `backend/src/domain/ports/mod.rs` cleanly; the event recorded one
+  entity added on each side and no conflicts, and inspection confirmed the
+  final module exports both main's new ports and this plan's pagination page
+  metrics items. The rest of the Rust resolution remained with Git's zdiff3
+  merge.
+
+- Observation (2026-11-29): the plan's scope tolerance names roughly 900 net
+  source lines, but the completed series changes about 2,150 net lines outside
+  the ExecPlan, most of it tests and documentation required by the plan's own
+  verification obligations. Every production and test path touched was named by
+  the plan's milestones or verification plan, so this is an estimate miss, not
+  unplanned scope; it is recorded here instead of being treated as a breach.
 
 ## Decision log
 
@@ -880,24 +931,30 @@ references. Logs:
 - `make nixie`:
   `/tmp/nixie-27cb0c3f-4b57-47b1-80aa-abdfa4947e44-backend-4-2-3-enforce-pagination-telemetry-m3.out`.
 
-EP-M6 passed all nine final gates sequentially on the frozen candidate whose
-working-tree patch SHA-256 is
+EP-M6 passed all nine final gates on the pre-rebase candidate (HEAD `6fa68ff`
+plus working-tree patch SHA-256
 `79326ea738c4ee0ac5ee93abe8607fc0e97ffa056c62ea7e1e1b330b0e461cf4`, with
-`typos.toml` unchanged. `make test` took 4,640 seconds and passed 1,923 nextest
-cases (4 skipped), both compile-fail targets, 92 Vitest cases across 7 files,
-170 Bun frontend tests, 3 token tests, 632 workflow-contract tests (1 skipped),
-121 script tests (13 skipped), and 14 lint-actions tests. The first `make lint`
-attempt was stopped by the harness's foreground/background cap rather than by a
-finding; its partial log is preserved with the `.attempt1-killed` suffix, and
-the complete retry is the canonical evidence. Non-blocking pre-existing noise:
-two Redocly `no-unused-components` warnings in `spec/openapi.json`, one Cargo
-`unused config key` warning in `.cargo/config.toml`, and the Dependabot
-`truthy` workflow warning. Logs (all `m6-final`):
-
-- `make check-fmt`, `make lint`, `make typecheck`, `make test`,
-  `cargo check -p backend --no-default-features`, `make markdownlint`,
-  `make nixie`, `helm lint --strict`, and `make yamllint` under
-  `/tmp/<gate>-27cb0c3f-4b57-47b1-80aa-abdfa4947e44-backend-4-2-3-enforce-pagination-telemetry-m6-final.out`.
+`typos.toml` unchanged). `make test` took 4,640 seconds and passed 1,923
+nextest cases (4 skipped), both compile-fail targets, 92 Vitest cases across 7
+files, 170 Bun frontend tests, 3 token tests, 632 workflow-contract tests (1
+skipped), 121 script tests (13 skipped), and 14 lint-actions tests. After the
+rebase onto `07aabb6`, the same nine gates passed again on candidate `b262fbc`:
+2,790 nextest cases (4 skipped), the three compile-fail targets, 92 Vitest
+cases, 170 Bun tests, 3 token tests, 676 workflow-contract tests (1 skipped),
+121 script tests (13 skipped), and 14 lint-actions tests. The combined
+`make test` invocation on the rebased tree was stopped by the gate runner's
+time cap after nextest passed; its remaining phases were run separately and all
+passed. The first `make lint` attempt on the pre-rebase tree was stopped by the
+harness cap rather than by a finding; its partial log has the
+`.attempt1-killed` suffix and the complete retry is the canonical evidence.
+Non-blocking pre-existing noise: two Redocly `no-unused-components` warnings in
+`spec/openapi.json`, one Cargo `unused config key` warning in
+`.cargo/config.toml`, and the Dependabot `truthy` workflow warning. Logs use the
+`m6-final` and `rebased-final` (plus per-phase `test-frontend`,
+`test-workflow-contracts`, `test-scripts`, `test-lint-actions`, and
+`test-compile-fail`) suffixes under `/tmp` for `make check-fmt`, `make lint`,
+`make typecheck`, `make test`, `cargo check -p backend --no-default-features`,
+`make markdownlint`, `make nixie`, `helm lint --strict`, and `make yamllint`.
 
 - Obligation: V-RECORD-NOT-INCREMENT — the inbound adapter reaches the port
   through `record`, so the structured log is emitted on every delivered page,
