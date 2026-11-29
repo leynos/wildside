@@ -347,3 +347,23 @@ budget.
 Retry jitter comes from a `JitterSource`. Use
 `RetryingJobServiceConfig::with_jitter` to replace the default random source
 with a deterministic one, which makes scheduled delays reproducible in a test.
+
+### Pagination metrics for operators
+
+The shipped backend image enables the `metrics` feature. The in-cluster
+ServiceMonitor scrapes `/metrics` from the ClusterIP service. Public ingress
+requests to `/metrics` are rewritten to an unavailable path, so Prometheus
+output is not exposed through the public route. This instrumentation does not
+change client pagination behaviour.
+
+The chart requires `service.type: ClusterIP`; it rejects `NodePort` and
+`LoadBalancer` because either would expose the shared API and metrics port
+outside the cluster. Enabling the ingress also requires
+`ingress.className: traefik`, because the `/metrics` rewrite is implemented as
+a Traefik `Middleware`; the chart fails closed rather than rendering a route
+that would publish the metrics on another controller.
+
+Set `ingress.traefikSafeNaming` to match Traefik's
+`providers.kubernetesCRD.safeNaming` setting. Traefik defaults that setting to
+`false`; the chart value must use the same value so its middleware reference
+resolves correctly.

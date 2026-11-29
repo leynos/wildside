@@ -2983,6 +2983,16 @@ Use ports in `domain::ports`, `NoOp` defaults, and Prometheus adapters in
 of process globals and Prometheus out of domain/inbound code. Outbound adapter
 tests may use Prometheus to assert isolated registries.
 
+Keep metric label values closed at compile time. Use fieldless enums with
+explicit label conversions rather than accepting arbitrary strings; this keeps
+cardinality reviewable and prevents request data from becoming labels. For
+small, bounded integer facts such as page size and returned-row counts, prefer
+recording counters and deriving the value in query-layer semantics over adding
+a histogram solely to recover the integer.
+
+When a backend test combines `googletest` and `rstest`, put `#[gtest]` before
+`#[rstest]`. Reversing the attribute order registers the test twice.
+
 Queue observability:
 
 - `RouteQueueMetrics` – The domain-owned metrics port used by queue adapters

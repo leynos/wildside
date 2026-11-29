@@ -5,7 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & Retrospective`, `Conformance Basis`, and `Verification Plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS (PR #460 merged; implementation authorized)
+Status: IN PROGRESS (implementation and local gates complete; hosted
+V-IMAGE-SCRAPE and PR readiness pending)
 
 ## Purpose / big picture
 
@@ -339,6 +340,65 @@ which satisfies the roadmap wording without touching a shared wire format.
   `make lint` retains only the pre-existing Dependabot workflow truthy-value
   warning. Logs use the `m5-retry1`, `m5-final`, and `m5-test-restart` suffixes
   under `/tmp`.
+- [x] (2026-11-25) EP-M6 implementation was put in place: the production
+  Dockerfile enables `metrics`; the chart conditionally renders a 15-second
+  ServiceMonitor for the ClusterIP service and routes exact public `/metrics`
+  requests through a Traefik rewrite. It rejects non-ClusterIP service types
+  because the API and metrics share a port. The chart exposes
+  `ingress.traefikSafeNaming` to match the installed CRD provider setting.
+  Rendered-chart tests cover both naming modes, reject non-Traefik ingress and
+  external service types, and verify the ClusterIP target. A separate CI job
+  builds the production image and scrapes its metrics endpoint. `googletest`
+  0.14 is used for a focused observation invariant. Final gates and hosted
+  image verification were outstanding at this entry; the 2026-11-29 entry
+  records their resolution.
+- [x] (2026-11-26) The first final-gate run passed `make check-fmt`, then
+  `make lint` rejected one compound assertion in the Helm render test via
+  `pytest-composite-assertion`. Split it into independent checks for the
+  rejected `service.type` setting and the required `ClusterIP` value. Fixed and
+  superseded by the passing 2026-11-29 run. Log:
+  `/tmp/lint-27cb0c3f-4b57-47b1-80aa-abdfa4947e44-backend-4-2-3-enforce-pagination-telemetry-2.out`.
+- [x] (2026-11-26) The second `make lint` cleared the Python assertion rule,
+  then `actionlint`'s ShellCheck reported the health-check retry variable as
+  unused (`SC2034`). The retry now uses its count to avoid sleeping after the
+  final unsuccessful probe. Fixed and superseded by the passing 2026-11-29 run.
+  Log:
+  `/tmp/lint-27cb0c3f-4b57-47b1-80aa-abdfa4947e44-backend-4-2-3-enforce-pagination-telemetry-3.out`.
+- [x] (2026-11-26) The third run passed formatting and lint, then Python type
+  checking found that the YAML metadata guard did not narrow a second indexed
+  lookup. Bind the guarded mapping in each Ingress selection and read its name
+  through that narrowed value. Fixed and superseded by the passing 2026-11-29
+  run. Log:
+  `/tmp/typecheck-27cb0c3f-4b57-47b1-80aa-abdfa4947e44-backend-4-2-3-enforce-pagination-telemetry-4.out`.
+- [x] (2026-11-29) EP-M6 completed the production and documentation work and
+  the final sequential gates passed on the frozen candidate (HEAD `6fa68ff`
+  plus working-tree patch SHA-256
+  `79326ea738c4ee0ac5ee93abe8607fc0e97ffa056c62ea7e1e1b330b0e461cf4`; 20 files,
+  552 insertions, 49 deletions). The production Dockerfile builds with
+  `--features metrics`; the chart renders a 15-second ServiceMonitor when the
+  Prometheus Operator API is advertised, rejects non-ClusterIP service types,
+  and requires `ingress.className: traefik` when ingress is enabled. A
+  maximum-priority exact `/metrics` ingress route uses a Traefik `Middleware`
+  path rewrite so public scrapes cannot reach the handler, while the in-cluster
+  ServiceMonitor scrapes the ClusterIP service directly.
+  `ingress.traefikSafeNaming` follows the CRD provider's naming setting. A new
+  `pagination-image` CI job builds the production image, waits for liveness,
+  and asserts `GET /metrics` exposes `wildside_pagination_pages_total`
+  (V-IMAGE-SCRAPE; hosted run pending on the pushed head). The
+  workflow-inventory doctests were updated for the new CI job. `googletest`
+  0.14 is used by the focused observation invariant, and the developers' guide
+  records the `#[gtest]`-before-`#[rstest]` convention. Gate evidence:
+  `make check-fmt`, `make lint` (exit 0; only the pre-existing Dependabot
+  workflow truthy warning), `make typecheck`, `make test`,
+  `cargo check -p backend --no-default-features`, `make markdownlint`,
+  `make nixie`, `helm lint --strict`, and `make yamllint` all passed
+  sequentially. `make test` passed 1,923 nextest cases (4 skipped), both
+  compile-fail targets, 632 workflow-contract tests (1 skipped), 121 script
+  tests (13 skipped), 14 lint-actions tests, 170 frontend tests, and 3 token
+  tests. Logs use the `m6-final` suffix under `/tmp`. The operator
+  documentation now states that enabled ingress requires
+  `ingress.className: traefik`; the chart also fails closed and a render test
+  covers the rejection. Commit and hosted verification follow.
 - [x] EP-M1: `PaginationPageMetrics` port, label enums, observation type,
   and `NoOp` implementation (red tests first).
 - [x] EP-M2: `PrometheusPaginationPageMetrics` adapter.
@@ -348,7 +408,7 @@ which satisfies the roadmap wording without touching a shared wire format.
   object.
 - [x] EP-M5: composition-root wiring, registration-failure policy, and the
   wiring-assertion tests.
-- [ ] EP-M6: deployment change, documentation, and roadmap tick.
+- [x] EP-M6: deployment change, documentation, and roadmap tick.
 
 ## Surprises & discoveries
 
@@ -609,13 +669,24 @@ which satisfies the roadmap wording without touching a shared wire format.
 
 ## Outcomes & retrospective
 
-Implementation is active. The sequencing blocker is resolved and the child
-branch is rebased onto the merged metrics-pattern baseline. EP-M1 is complete:
-the domain-owned observation saturates inconsistent row counts and treats a
-short page as terminal, while the provided `record` method emits the structured
-event before invoking the infallible counter hook. The first completed
-milestone changed no callers; later milestones will add the Prometheus adapter
-and delivery wiring.
+Implementation is complete and all local gates pass. The sequencing blocker was
+resolved, and the branch is based on the merged metrics-pattern work. EP-M1
+through EP-M5 installed the domain port, the Prometheus adapter, one traversal
+type, HTTP emission, and composition-root wiring. EP-M6 enabled the feature in
+the shipped image, added the chart's ServiceMonitor and ingress protection,
+added the production-image CI scrape, and updated the documentation and
+roadmap. The remaining acceptance activity is hosted: the pushed head's CI run
+must show the `pagination-image` job passing (V-IMAGE-SCRAPE), and
+`pr-babysitting` owns readiness, review conversation, and merge.
+
+Two implementation lessons are worth carrying forward. First, the ingress
+exclusion cannot be expressed as "do not route `/metrics`" while a `/` prefix
+rule exists; it needs a higher-priority exact route, which in turn ties the
+chart to Traefik's `Middleware` CRD and its provider naming setting. The chart
+therefore fails closed for any other ingress class. Second, Helm validates
+`values.schema.json` before rendering templates, so a schema enum produces a
+`service/type` error path rather than the template guard's `service.type`
+message; the render test accepts either spelling because both guards exist.
 
 ## Context and orientation
 
@@ -809,6 +880,25 @@ references. Logs:
 - `make nixie`:
   `/tmp/nixie-27cb0c3f-4b57-47b1-80aa-abdfa4947e44-backend-4-2-3-enforce-pagination-telemetry-m3.out`.
 
+EP-M6 passed all nine final gates sequentially on the frozen candidate whose
+working-tree patch SHA-256 is
+`79326ea738c4ee0ac5ee93abe8607fc0e97ffa056c62ea7e1e1b330b0e461cf4`, with
+`typos.toml` unchanged. `make test` took 4,640 seconds and passed 1,923 nextest
+cases (4 skipped), both compile-fail targets, 92 Vitest cases across 7 files,
+170 Bun frontend tests, 3 token tests, 632 workflow-contract tests (1 skipped),
+121 script tests (13 skipped), and 14 lint-actions tests. The first `make lint`
+attempt was stopped by the harness's foreground/background cap rather than by a
+finding; its partial log is preserved with the `.attempt1-killed` suffix, and
+the complete retry is the canonical evidence. Non-blocking pre-existing noise:
+two Redocly `no-unused-components` warnings in `spec/openapi.json`, one Cargo
+`unused config key` warning in `.cargo/config.toml`, and the Dependabot
+`truthy` workflow warning. Logs (all `m6-final`):
+
+- `make check-fmt`, `make lint`, `make typecheck`, `make test`,
+  `cargo check -p backend --no-default-features`, `make markdownlint`,
+  `make nixie`, `helm lint --strict`, and `make yamllint` under
+  `/tmp/<gate>-27cb0c3f-4b57-47b1-80aa-abdfa4947e44-backend-4-2-3-enforce-pagination-telemetry-m6-final.out`.
+
 - Obligation: V-RECORD-NOT-INCREMENT — the inbound adapter reaches the port
   through `record`, so the structured log is emitted on every delivered page,
   and passes an observation whose fields match the response actually returned.
@@ -1001,6 +1091,11 @@ and follow the fatal branch. Red: V-WIRED, including the deletion mutation.
 `deploy/docker/backend.Dockerfile`, add the ingress exclusion and a
 ServiceMonitor template, add the `googletest` dev-dependency, and update every
 document listed under `Documentation obligations`. Tick roadmap item 4.2.3.
+**Complete.** Because the main ingress routes the `/` prefix, "exclude
+`/metrics`" is implemented as a higher-priority exact route whose Traefik
+`Middleware` rewrites the path; the chart fails closed for other ingress
+classes and for non-ClusterIP service types. The production-image scrape runs
+as the new `pagination-image` CI job.
 
 Delegate mechanical documentation edits to `scribe`. Run gates through
 `scrutineer` after each milestone.
@@ -1081,10 +1176,13 @@ Conventions belong in the developers' guide.
   the EP-M4 plateau.
 
 - EP-M6 — telemetry is live in the shipped image and documented.
-  Acceptance: V-IMAGE-SCRAPE discharged; `make markdownlint` and `make nixie`
-  green; roadmap ticked. Conformance: the ingress change is a
-  deployment-surface change and must be confirmed at approval per `Risks`.
-  Recovery: revert; the container returns to a default-feature build.
+  Acceptance: `make markdownlint` and `make nixie` green; roadmap ticked; all
+  nine final local gates green. V-IMAGE-SCRAPE is implemented as the
+  `pagination-image` CI job and is discharged by the hosted run on the pushed
+  head, which `pr-babysitting` observes. Conformance: the ingress change was
+  confirmed by the requester directing execution of this plan on 2026-11-22,
+  and the chart fails closed for any non-Traefik ingress. Recovery: revert; the
+  container returns to a default-feature build.
 
 Each milestone is committed separately with gates run beforehand. No
 compatibility machinery is introduced at any milestone: every interface touched
@@ -1161,8 +1259,10 @@ in this document; `make check-fmt`, `make lint` against baseline, `make test`,
 `make markdownlint`, and `make nixie` are green; the V-WIRED deletion mutation
 has been performed and recorded; the container scrape check passes; every
 document listed under `Documentation obligations` is updated; roadmap 4.2.3 is
-ticked; and seven commits exist, one per milestone, with imperative, wrapped
-messages.
+ticked; and each milestone has its own commit with an imperative, wrapped
+message. The local gates and the mutation evidence are complete. The container
+scrape check is the `pagination-image` CI job, whose hosted run on the pushed
+head is observed by `pr-babysitting` rather than by this implementation record.
 
 Quality criteria:
 

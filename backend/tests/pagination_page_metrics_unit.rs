@@ -6,9 +6,42 @@ use backend::domain::ports::{
     LimitSource, NoOpPaginationPageMetrics, PageOutcome, PageTraversal, PaginatedEndpoint,
     PaginationPageDelivery, PaginationPageMetrics, PaginationPageObservation,
 };
+use googletest::prelude::{eq, expect_that, gtest};
 use proptest::prelude::*;
 use rstest::rstest;
 use tracing_test::traced_test;
+
+/// Overreported rows saturate, while a short page ends its traversal.
+#[gtest]
+fn inconsistent_page_delivery_is_saturated_and_terminal() {
+    let page_limit = NonZeroUsize::new(2).expect("test page limit is non-zero");
+    for (returned_rows, expected_rows, expected_outcome) in [
+        (3, 2, PageOutcome::Continuing),
+        (1, 1, PageOutcome::Terminal),
+    ] {
+        let observation = PaginationPageObservation::new(
+            PaginatedEndpoint::Users,
+            PageTraversal::Next,
+            PaginationPageDelivery {
+                limit_source: LimitSource::Explicit,
+                page_limit,
+                returned_rows,
+                has_more: true,
+            },
+        );
+
+        expect_that!(
+            observation.returned_rows,
+            eq(expected_rows),
+            "the observation must cap rows at the effective limit"
+        );
+        expect_that!(
+            observation.outcome,
+            eq(expected_outcome),
+            "only a full page may retain a repository continuation"
+        );
+    }
+}
 
 /// A no-op adapter must retain the structured event in metrics-free builds.
 #[traced_test]

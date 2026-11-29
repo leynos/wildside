@@ -309,6 +309,19 @@ query context. We should:
   or encryption). The current design is flexible enough to add signing later
   without changing the API (we would simply produce a different opaque string).
 
+### Pagination telemetry does not extend the cursor
+
+The cursor remains unsigned and client-editable, and it does not carry a
+traversal-depth value. A client can change that value, while a `prev` cursor
+uses a boundary shared with the page from which it was minted; neither gives
+the server a stable, trustworthy depth to count. A monotonic depth metric would
+also be misleading across rolling deployments, because clients can move
+backwards and cursors minted before deployment would lack any new field.
+
+The users endpoint instead records delivered pages and returned rows through
+bounded counters. It derives page outcome and limit source at the query
+boundary, without changing the cursor format or successful response envelope.
+
 **Extensibility:** The cursor format (JSON inside base64) is easily extensible:
 
 - We can add fields to the key if an endpoint requires a compound ordering (e.g.

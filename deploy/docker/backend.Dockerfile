@@ -15,7 +15,7 @@ WORKDIR /app
 # exactly as they do in local and CI builds.
 COPY . .
 RUN cargo fetch --locked --manifest-path backend/Cargo.toml && \
-    cargo build --locked --release --bin backend --manifest-path backend/Cargo.toml
+    cargo build --locked --release --bin backend --features metrics --manifest-path backend/Cargo.toml
 
 FROM debian:bookworm-slim AS runtime
 

@@ -16,6 +16,8 @@
 - [Wildside backend architecture](wildside-backend-architecture.md) – hexagonal
   modular monolith overview and domain boundaries. _Audience: backend
   developers._
+- [Keyset pagination design](keyset-pagination-design.md) – cursor, query,
+  and response contracts for backend pagination. _Audience: backend developers._
 - [Backend MVP architecture and observability](backend-design.md) – details
   monolithic backend and observability plan. _Audience: backend developers._
 - [Local Kubernetes preview and Nile Valley integration design](local-k8s-preview-design.md)
@@ -125,6 +127,9 @@
   – completed adaptation of Wildside's Nile Valley local preview integration
   for rootless Podman plus `kind`. _Audience: backend developers and platform
   engineers._
+- [Pagination telemetry ExecPlan](execplans/backend-4-2-3-enforce-pagination-telemetry.md)
+  – implementation plan for bounded pagination telemetry and production
+  scraping. _Audience: backend developers and reviewers._
 
 ## Operational runbooks
 
@@ -146,6 +151,8 @@
 
 ## Developer guidelines and tooling
 
+- [Developers' guide](developers-guide.md) – repository conventions, testing,
+  and development workflows. _Audience: all contributors._
 - [Documentation style guide](documentation-style-guide.md) – conventions for
   clear, consistent docs. _Audience: all contributors._
 - [PWA assistant instructions](../frontend-pwa/AGENTS.md) – scoped TypeScript,
