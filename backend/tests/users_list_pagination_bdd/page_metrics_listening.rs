@@ -28,10 +28,9 @@ async fn seeded_listening_server_gathers_forward_and_backward_totals() {
         return;
     };
     let (handle, join, base) = start_server(&db.pool);
-    let client = client();
-    let cookie = login(&client, &base).await;
-    drive_traversal(&client, &base, &cookie).await;
-    let metrics = scrape(&client, &base).await;
+    let session = Session::start(base).await;
+    session.drive().await;
+    let metrics = session.scrape().await;
     stop_server(handle, join).await;
     drop_db(db).await;
     assert_gathered_metrics(&metrics);
@@ -114,14 +113,60 @@ async fn drop_db(db: DbContext) {
     let _ = tokio::task::spawn_blocking(move || drop(db)).await;
 }
 
-fn client() -> Client {
-    Client::builder()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .expect("the client must build")
+struct Session {
+    client: Client,
+    base: String,
+    cookie: String,
 }
 
-async fn login(client: &Client, base: &str) -> String {
+impl Session {
+    async fn start(base: String) -> Self {
+        let client = Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .expect("the client must build");
+        let cookie = login_cookie(&client, &base).await;
+        Self {
+            client,
+            base,
+            cookie,
+        }
+    }
+
+    async fn drive(&self) {
+        let first = self
+            .get(format!("{}/api/v1/users?limit=2", self.base))
+            .await;
+        let middle = self.get(link(&first, "next")).await;
+        let final_page = self.get(link(&middle, "next")).await;
+        let _previous = self.get(link(&final_page, "prev")).await;
+    }
+
+    async fn get(&self, url: String) -> Value {
+        self.client
+            .get(url)
+            .header(COOKIE, &self.cookie)
+            .send()
+            .await
+            .expect("the users page must send")
+            .json()
+            .await
+            .expect("the users page must be JSON")
+    }
+
+    async fn scrape(&self) -> String {
+        self.client
+            .get(format!("{}/metrics", self.base))
+            .send()
+            .await
+            .expect("the metrics scrape must send")
+            .text()
+            .await
+            .expect("the metrics scrape must read")
+    }
+}
+
+async fn login_cookie(client: &Client, base: &str) -> String {
     let response = client
         .post(format!("{base}/api/v1/login"))
         .json(&json!({"username": "admin", "password": "password"}))
@@ -142,36 +187,6 @@ async fn login(client: &Client, base: &str) -> String {
         .next()
         .expect("the cookie must have a pair")
         .to_owned()
-}
-
-async fn drive_traversal(client: &Client, base: &str, cookie: &str) {
-    let first = get(client, format!("{base}/api/v1/users?limit=2"), cookie).await;
-    let middle = get(client, link(&first, "next"), cookie).await;
-    let final_page = get(client, link(&middle, "next"), cookie).await;
-    let _previous = get(client, link(&final_page, "prev"), cookie).await;
-}
-
-async fn get(client: &Client, url: String, cookie: &str) -> Value {
-    client
-        .get(url)
-        .header(COOKIE, cookie)
-        .send()
-        .await
-        .expect("the users page must send")
-        .json()
-        .await
-        .expect("the users page must be JSON")
-}
-
-async fn scrape(client: &Client, base: &str) -> String {
-    client
-        .get(format!("{base}/metrics"))
-        .send()
-        .await
-        .expect("the metrics scrape must send")
-        .text()
-        .await
-        .expect("the metrics scrape must read")
 }
 
 fn assert_gathered_metrics(metrics: &str) {
