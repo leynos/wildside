@@ -14,12 +14,20 @@ Roadmap task 4.2.3 requires pagination telemetry that records page size, cursor
 direction, and page traversal counts for analytics. Today the backend records
 pagination *failures* only: `wildside_pagination_errors_total` counts rejected
 cursors. Nothing records a *successful* page delivery, so no one can answer how
-large the pages clients ask for are, whether clients navigate forwards or
-backwards, or how many pages a traversal covers before it stops.
+large the delivered pages are, whether clients navigate forwards or backwards,
+or how many pages are delivered across first-page requests.
 
-After this change an operator can answer all three questions from the
-Prometheus exposition, and an engineer can answer them from structured logs
-even in a build without the `metrics` cargo feature.
+After this change, an operator can answer those questions from the Prometheus
+exposition, and an engineer can answer them from structured logs even in a
+build without the `metrics` cargo feature.
+
+The counters report the effective limit and the delivered rows, so they do not
+recover the raw requested limit when a request is clamped or rejected; only the
+`default` and `explicit` provenance labels are emitted. Page and row totals
+also give an aggregate estimate of traversal length, not the length of any
+individual traversal, because requests are not correlated by traversal. A
+separate requested-limit or per-traversal measurement would be needed to answer
+those narrower questions.
 
 The completed work is observable through the following.
 
@@ -547,7 +555,29 @@ which satisfies the roadmap wording without touching a shared wire format.
   `job=wildside` target at `http://10.244.0.5:8080/metrics` as `up`, and PromQL
   returned 18 `wildside_pagination_pages_total` series and 3
   `wildside_pagination_rows_returned_total` series (values 0 with no traffic).
+  That scrape predates the removal of the unreachable `Clamped` source; the
+  current adapter exposes 12 page series and 3 row series per endpoint.
   Evidence: `/tmp/live-ingress-verification.out`.
+- [x] (2026-11-29) The formal CodeRabbit review returned CHANGES_REQUESTED
+  with ten inline findings and three failed pre-merge checks. Repairs in this
+  round: `LimitSource::Clamped` removed because the users adapter rejects
+  oversized limits before clamping; `parse_users_page_params` now owns limit
+  provenance and returns the effective non-zero limit with its source, while
+  `build_users_page_response` only renders links and
+  `record_users_page_delivery` takes a `UsersPageDelivery` parameter object;
+  the Prometheus test now asserts exact per-series counts and row totals and
+  pins the full exposition (family names, label names, label values, and
+  values) with an `insta` snapshot; the listening-server and startup-mode
+  scrape assertions compare exact sample maps instead of substring or
+  loose-count checks; `assert_page_metrics` skips consistently with its
+  feature-gated scenario; and the chart no longer installs the guard when
+  ingress is disabled, omits rather than merges an empty sysctl list, uses
+  `$cfg.PORT`, applies `ingressClassName` only when configured, and defaults
+  the guard service port. Documentation gained the chart migration guide, the
+  pagination metrics catalogue, and the architecture ingress-decision
+  subsection. Focused suites passed: 106 pagination and startup-composition
+  tests, plus the adapter snapshot suite (3 tests). Full gates, commit, push,
+  and review replies follow.
 
 ## Surprises & discoveries
 
@@ -831,6 +861,16 @@ which satisfies the roadmap wording without touching a shared wire format.
   than the maximum", which is among the more actionable things this telemetry
   could report. Date/Author: 2026-08-16, drafting agent.
 
+- Decision (2026-11-29): supersede the three-variant `LimitSource` decision and
+  remove `Clamped`. Rationale: the users adapter pre-rejects oversized limits
+  with a 400, so the variant is unreachable at the only endpoint this port
+  serves; a permanently zero series adds cardinality and documentation surface
+  without evidence. The two variants match the `limit_source` values the
+  endpoint can actually emit. Reintroduce `Clamped` together with the folding
+  rule for an endpoint that accepts and clamps an oversized limit, rather than
+  carrying an unexercised branch. Date/Author: 2026-11-29, execution lead, on
+  formal review finding.
+
 - Decision: introduce `googletest` 0.14.3 as a backend dev-dependency.
   Rationale: the requester asked for googletest assertions, was shown that
   `docs/execplans/backend-5-2-2-job-structs-for-generate-route-and-
@@ -882,7 +922,9 @@ which satisfies the roadmap wording without touching a shared wire format.
   guard copies the main ingress annotations so it matches the same entrypoints
   and TLS mode. It needs no middleware, and the in-cluster ServiceMonitor still
   scrapes the main ClusterIP service. Date/Author: 2026-11-29, execution lead,
-  responding to the third and fourth assessments.
+  responding to the third and fourth assessments. The decision is recorded in
+  `docs/wildside-backend-architecture.md` under "Public metrics ingress
+  protection".
 
 - Decision (2026-11-29): reject path-rewriting ingress configurations and
   make the listener port and privilege chart-controlled, rather than extending
@@ -1057,26 +1099,25 @@ Each is stated below with its method, domain, artefact, evidence, and
 non-vacuity argument.
 
 - Obligation: V-LABEL-CLOSED — every label tuple this adapter can emit is
-  drawn from a finite set of at most 21 combinations per endpoint, namely 18 for
-  `pages_total` (3 traversals × 2 outcomes × 3 limit sources) and 3 for
+  drawn from a finite set of at most 15 combinations per endpoint, namely 12 for
+  `pages_total` (3 traversals × 2 outcomes × 2 limit sources) and 3 for
   `rows_returned_total` (3 traversals). Method: exhaustive table-driven sweep
   over the full Cartesian product, asserting each combination produces a
   distinct, gatherable series, plus the compile-time closure that every label
   value originates from a fieldless enum with `const fn as_label`. Rationale:
   the domain is finite and small, so enumeration is complete; property
   generation would add nothing a full sweep does not already give. Domain: all
-  18 and all 3 combinations. Artefact:
+  12 and all 3 combinations. Artefact:
   `backend/tests/prometheus_pagination_pages_unit.rs`. Evidence: red — the
   focused test failed to compile before the adapter existed, as expected; see
   `/tmp/red-prometheus-pagination-pages-wildside-27cb0c3f-4b57-47b1-80aa-abdfa4947e44.out`;
-  green — the strengthened `make test` passed; `Registry::gather` reported 21
-  series, and the row totals for `first`, `next`, and `prev` were 6, 12, and
-  18. See
+  green — the strengthened `make test` passed; `Registry::gather` reported 15
+  series, the row totals for `first`, `next`, and `prev` were 4, 8, and 12, and
+  the exposition snapshot pins every family, label, and value. See
   `/tmp/test-27cb0c3f-4b57-47b1-80aa-abdfa4947e44-backend-4-2-3-enforce-pagination-telemetry-m2-strengthened.out`.
-  Non-vacuity: mapping `LimitSource::Clamped` to the `Default` label collapses
-  six page series, reducing the total from 21 to 15; the aggregate-series
-  assertion fails with that observed count. See
-  `/tmp/mutation-pagination-label-closed-wildside-27cb0c3f-4b57-47b1-80aa-abdfa4947e44.out`.
+  Non-vacuity: mapping `LimitSource::Explicit` to the `Default` label
+  collapses six page series, reducing the total from 15 to 9; the
+  aggregate-series assertion fails with that observed count.
 
 - Obligation: V-LABEL-CORRECT — each gathered series carries the label
   *names* paired with the intended *values*, not merely a distinct combination
@@ -1499,6 +1540,7 @@ All commands run from the repository root. Prefer delegating gate runs to
 `scrutineer`; when running directly, use `tee`.
 
 ```bash
+set -o pipefail
 make check-fmt 2>&1 | tee "/tmp/fmt-wildside-$(git branch --show-current).out"
 make lint 2>&1 | tee "/tmp/lint-wildside-$(git branch --show-current).out"
 make test 2>&1 | tee "/tmp/test-wildside-$(git branch --show-current).out"
@@ -1506,10 +1548,12 @@ make markdownlint 2>&1 | tee "/tmp/mdlint-wildside-$(git branch --show-current).
 make nixie 2>&1 | tee "/tmp/nixie-wildside-$(git branch --show-current).out"
 ```
 
-`make check-fmt` and `make lint` can exit 0 despite sub-check failures. Read
-the log, not the exit code. The local Whitaker Dylint suite is ahead of the pin
-used in continuous integration, so `make lint` may be red on a clean tree; take
-a baseline before attributing failures to this work.
+With `set -o pipefail`, a failing `make` makes the pipeline exit non-zero
+instead of returning `tee`'s status. Read the log as well as the exit code:
+`make check-fmt` and `make lint` can still exit 0 despite sub-check failures,
+and the log is the evidence for every gate. The local Whitaker Dylint suite is
+ahead of the pin used in continuous integration, so `make lint` may be red on a
+clean tree; take a baseline before attributing failures to this work.
 
 Feature-off check for V-FEATURE-OFF:
 
@@ -1692,7 +1736,6 @@ pub enum PageOutcome {
 pub enum LimitSource {
     Default,
     Explicit,
-    Clamped,
 }
 
 /// Page facts passed into the observation constructor.
@@ -1766,7 +1809,7 @@ impl PrometheusPaginationPageMetrics {
 Metric contract, which dashboards treat as a wire format:
 
 - `wildside_pagination_pages_total`, labels
-  `["endpoint", "traversal", "outcome", "limit_source"]`, 18 series per
+  `["endpoint", "traversal", "outcome", "limit_source"]`, 12 series per
   endpoint.
 - `wildside_pagination_rows_returned_total`, labels
   `["endpoint", "traversal"]`, 3 series per endpoint.

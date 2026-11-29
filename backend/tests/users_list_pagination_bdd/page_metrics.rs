@@ -32,6 +32,9 @@ impl RecordingPageMetrics {
 }
 
 pub(crate) fn assert_page_metrics(world: &World, expected: &[PageMetricExpectation]) {
+    if super::flow_support::is_skipped(world) {
+        return;
+    }
     let actual = world
         .page_metrics
         .observations()

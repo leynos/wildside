@@ -42,7 +42,10 @@ spec:
       terminationGracePeriodSeconds: 30
       {{- with .Values.podSecurityContext }}
       securityContext:
-{{- toYaml (omit . "sysctls") | nindent 8 }}
+{{- $remainder := omit . "sysctls" }}
+{{- with $remainder }}
+{{- toYaml . | nindent 8 }}
+{{- end }}
       {{- with .sysctls }}
         sysctls:
         {{- range . }}
@@ -84,7 +87,7 @@ spec:
             # The listener port is chart-owned so an image ENV cannot select
             # the privileged port reserved by the metrics guard.
             - name: PORT
-              value: {{ $.Values.config.PORT | default "8080" | quote }}
+              value: {{ $cfg.PORT | default "8080" | quote }}
             {{- range $k, $_ := $cfg }}
             {{- if ne $k "PORT" }}
             - name: {{ $k }}

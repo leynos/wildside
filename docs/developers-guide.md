@@ -122,6 +122,12 @@ membership rather than by value, because `NEXTEST_PROFILE: ""` and a valueless
 `NEXTEST_PROFILE:` are both declarations that mask an outer scope and the
 second parses to `None`.
 
+The `pagination-image` job sits outside both test lanes. It builds
+`deploy/docker/backend.Dockerfile` with the metrics feature, runs the
+container, waits for `/health/live`, and asserts that `GET /metrics` contains
+`wildside_pagination_pages_total`. It is the only check that exercises the
+shipped image rather than a `--all-features` test build.
+
 ### Read a command, not the text around it
 
 `shell_commands.py` is the answer to a defect this branch shipped and the
@@ -578,6 +584,12 @@ The `rust-build-defaults` rule sets the compiler and linker defaults:
   Windows keep their platform linker. CI installs `mold` through `setup-rust`'s
   `install-mold` input, and through the mutation workflow's input of the same
   name.
+- The production image in `deploy/docker/backend.Dockerfile` follows the same
+  standard: it installs Debian's `mold` package because `.cargo/config.toml`
+  links Linux builds with `-fuse-ld=mold`, and it builds the binary with
+  `--features metrics` so the Prometheus adapters are present in the shipped
+  image. The gates build with `--all-features`, so omitting the feature here
+  would compile the counters out of production while CI stayed green.
 
 Cargo applies a single `rustflags` source rather than merging them, and an
 assigned `RUSTFLAGS` replaces every source. So each source repeats the frontend
@@ -1508,6 +1520,17 @@ An `#[allow]` would silence the call permanently, which is why `backend` and
 `architecture-lint` deny `clippy::allow_attributes` and
 `clippy::allow_attributes_without_reason` alongside the policy. Do not widen an
 exception to a module, and do not let one spread into domain or service code.
+
+### User state composition
+
+`backend/src/server/state_builders/user_state.rs` owns the users HTTP state
+assembly extracted from `state_builders.rs`. `UserStatePortsBundle` groups the
+ports that state needs: the users query, profile, interests, pagination error
+metrics, and pagination page metrics. `compose_user_state_ports` builds the
+bundle from configuration and the selected adapters.
+`build_http_state_with_metrics` remains the composition entry point and passes
+the bundle to `HttpState`; keep new user-state dependencies in this module
+rather than growing `state_builders.rs`.
 
 ### Moved idempotency configuration API
 
@@ -3055,6 +3078,29 @@ Queue observability:
 - `tracing` – The adapter emits `debug` on enqueue success and `warn` on
   failure points (serialization, push, and setup failures), including latency
   and the adapter outcome.
+
+Pagination observability:
+
+- `PaginationPageMetrics` – The domain-owned port in
+  `domain::ports::pagination_page_metrics` for recording delivered pages. Call
+  `record`, never `increment`: `record` emits the structured event and then
+  calls the required `increment` hook.
+- `PaginationPageObservation` – The bounded page facts recorded by adapters:
+  endpoint, traversal, outcome, limit source, effective limit, and returned
+  rows. `PaginationPageObservation::new` saturates inconsistent rows and marks
+  a short page terminal instead of panicking.
+- `PaginationPageDelivery` – The value type grouping the limit, returned rows,
+  and continuation signal passed to the observation constructor.
+- `PaginatedEndpoint`, `PageTraversal`, `PageOutcome`, `LimitSource` – Fieldless
+  label enums with `const fn as_label`. They keep the label set closed and
+  cardinality reviewable.
+- `NoOpPaginationPageMetrics` – The no-op implementation used in tests and
+  metrics-disabled builds; it still emits the provided `record` event.
+- `PrometheusPaginationPageMetrics` – The feature-gated adapter in
+  `outbound::metrics`. It takes a `prometheus::Registry`, registers and
+  resolves every bounded label child at construction, and exposes
+  `wildside_pagination_pages_total{endpoint,traversal,outcome,limit_source}` and
+  `wildside_pagination_rows_returned_total{endpoint,traversal}`.
 
 ### Queue build requirements
 

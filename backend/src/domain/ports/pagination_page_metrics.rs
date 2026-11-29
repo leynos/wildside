@@ -106,8 +106,6 @@ pub enum LimitSource {
     Default,
     /// The request supplied a limit that was accepted as-is.
     Explicit,
-    /// The request supplied a limit that the server clamped.
-    Clamped,
 }
 
 impl LimitSource {
@@ -127,7 +125,6 @@ impl LimitSource {
         match self {
             Self::Default => "default",
             Self::Explicit => "explicit",
-            Self::Clamped => "clamped",
         }
     }
 }

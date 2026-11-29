@@ -18,13 +18,14 @@ use utoipa::ToSchema;
 
 use crate::domain::pagination_errors::{invalid_cursor_error, unsupported_direction_error};
 use crate::domain::ports::{
-    ListUsersPageRequest, PageTraversal, PaginationErrorMetrics, PaginationErrorSource,
+    LimitSource, ListUsersPageRequest, PageTraversal, PaginationErrorMetrics, PaginationErrorSource,
 };
 use crate::domain::{Error, User, UserCursorKey};
 use crate::inbound::http::schemas::UserSchema;
 
 mod telemetry;
-pub use telemetry::UsersPageResponse;
+pub use telemetry::UsersPageRequestParts;
+pub(crate) use telemetry::{UsersPageDelivery, record_users_page_delivery};
 
 /// Raw users list query parameters.
 ///
@@ -87,20 +88,22 @@ pub struct PaginatedUsersResponse {
 /// use std::num::NonZeroUsize;
 /// use backend::domain::ports::ListUsersPageRequest;
 /// use backend::domain::ports::NoOpPaginationErrorMetrics;
-/// use backend::inbound::http::users_pagination::{
-///     PageParams, UsersListQueryParams, parse_users_page_params,
-/// };
 /// use backend::domain::ports::PageTraversal;
+/// use backend::domain::ports::{LimitSource, PageParams};
+/// use backend::inbound::http::users_pagination::{
+///     UsersListQueryParams, parse_users_page_params,
+/// };
 ///
 /// let query = UsersListQueryParams {
 ///     cursor: None,
 ///     limit: Some("2".to_owned()),
 /// };
-/// let (params, request, direction, page_limit): (
+/// let (params, request, direction, page_limit, limit_source): (
 ///     PageParams,
 ///     ListUsersPageRequest,
 ///     PageTraversal,
 ///     NonZeroUsize,
+///     LimitSource,
 /// ) = parse_users_page_params(query, &NoOpPaginationErrorMetrics)
 ///     .expect("valid users pagination params");
 ///
@@ -108,6 +111,7 @@ pub struct PaginatedUsersResponse {
 /// assert_eq!(request.limit(), 2, "the query request uses the parsed limit");
 /// assert_eq!(direction, PageTraversal::First, "a missing cursor starts a traversal");
 /// assert_eq!(page_limit.get(), 2, "the validated limit remains non-zero");
+/// assert_eq!(limit_source, LimitSource::Explicit, "an explicit limit is recorded");
 /// ```
 pub fn parse_users_page_params(
     params: UsersListQueryParams,
@@ -118,9 +122,15 @@ pub fn parse_users_page_params(
         ListUsersPageRequest,
         PageTraversal,
         NonZeroUsize,
+        LimitSource,
     ),
     Error,
 > {
+    let limit_source = if params.limit.is_some() {
+        LimitSource::Explicit
+    } else {
+        LimitSource::Default
+    };
     let limit = parse_limit(params.limit.as_deref())?;
     let page_params = PageParams::new(params.cursor.clone(), limit)
         .map_err(|_| invalid_limit_error(params.limit.as_deref()))?;
@@ -136,7 +146,7 @@ pub fn parse_users_page_params(
     let limit = NonZeroUsize::new(page_params.limit())
         .ok_or_else(|| invalid_limit_error(params.limit.as_deref()))?;
     let request = ListUsersPageRequest::new(cursor, limit);
-    Ok((page_params, request, direction, limit))
+    Ok((page_params, request, direction, limit, limit_source))
 }
 
 /// Build the paginated HTTP response envelope for one users page.
@@ -153,9 +163,9 @@ pub fn parse_users_page_params(
 /// use backend::domain::ports::UsersPage;
 /// use backend::domain::ports::PageTraversal;
 /// use backend::domain::User;
-/// use backend::domain::ports::{LimitSource, NoOpPaginationPageMetrics};
+/// use backend::domain::ports::LimitSource;
 /// use backend::inbound::http::users_pagination::{
-///     UsersPageResponse, build_users_page_response,
+///     UsersPageRequestParts, build_users_page_response,
 /// };
 /// use pagination::{PageParams, Paginated};
 ///
@@ -171,14 +181,11 @@ pub fn parse_users_page_params(
 /// .expect("valid user");
 /// let page = UsersPage::new(vec![user], false);
 ///
-/// let response: Paginated<User> = build_users_page_response(UsersPageResponse {
+/// let response: Paginated<User> = build_users_page_response(UsersPageRequestParts {
 ///     request: &request,
 ///     params: &params,
 ///     page,
 ///     traversal: PageTraversal::First,
-///     limit_source: LimitSource::Explicit,
-///     page_limit: NonZeroUsize::new(2).expect("the example limit is non-zero"),
-///     metrics: &NoOpPaginationPageMetrics,
 /// })
 /// .expect("users page response");
 ///
@@ -187,15 +194,14 @@ pub fn parse_users_page_params(
 /// assert!(response.links.next.is_none(), "a short first page has no next link");
 /// assert!(response.links.prev.is_none(), "the first page has no previous link");
 /// ```
-pub fn build_users_page_response(input: UsersPageResponse<'_>) -> Result<Paginated<User>, Error> {
-    let UsersPageResponse {
+pub fn build_users_page_response(
+    input: UsersPageRequestParts<'_>,
+) -> Result<Paginated<User>, Error> {
+    let UsersPageRequestParts {
         request,
         params,
         page,
         traversal,
-        limit_source,
-        page_limit,
-        metrics,
     } = input;
     let has_more = page.has_more();
     let rows = page.into_rows();
@@ -208,17 +214,6 @@ pub fn build_users_page_response(input: UsersPageResponse<'_>) -> Result<Paginat
         next_cursor.as_deref(),
         prev_cursor.as_deref(),
     );
-
-    telemetry::record_page_delivery(&telemetry::UsersPageTelemetry {
-        metrics,
-        traversal,
-        limit_source,
-        page_limit,
-        returned_rows: rows.len(),
-        has_next_link: next_cursor.is_some(),
-        has_prev_link: prev_cursor.is_some(),
-    });
-
     Ok(Paginated::new(rows, params.limit(), links))
 }
 

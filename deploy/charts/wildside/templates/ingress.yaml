@@ -1,4 +1,5 @@
 {{- if .Values.ingress.enabled -}}
+{{- $cfg := .Values.config | default dict -}}
 {{- if hasKey (.Values.ingress.annotations | default dict) "traefik.ingress.kubernetes.io/router.priority" -}}
 {{- fail "ingress.annotations must not set traefik.ingress.kubernetes.io/router.priority; the chart reserves it for the metrics guard" -}}
 {{- end -}}
@@ -15,7 +16,7 @@
 {{- if or (has "ALL" $addedCapabilities) (has "NET_BIND_SERVICE" $addedCapabilities) (has "CAP_NET_BIND_SERVICE" $addedCapabilities) -}}
 {{- fail "securityContext.capabilities.add must not include ALL, NET_BIND_SERVICE, or CAP_NET_BIND_SERVICE; the metrics guard relies on privileged ports being unbindable" -}}
 {{- end -}}
-{{- if eq (int (.Values.config.PORT | default "8080")) 1 -}}
+{{- if eq (int ($cfg.PORT | default "8080")) 1 -}}
 {{- fail "config.PORT must not resolve to 1; the metrics guard reserves that privileged port" -}}
 {{- end -}}
 {{- if hasKey (.Values.secretEnvFromKeys | default dict) "PORT" -}}
@@ -62,7 +63,9 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
   {{- with $tls }}
   tls:
     {{- toYaml . | nindent 4 }}
@@ -116,7 +119,7 @@ spec:
     {{- include "wildside.selectorLabels" . | nindent 4 }}
   ports:
     - name: {{ .Values.service.portName | default "http" | quote }}
-      port: {{ .Values.service.port }}
+      port: {{ .Values.service.port | default 80 }}
       # Privileged port; the non-root backend cannot bind it.
       targetPort: 1
       protocol: TCP
@@ -137,7 +140,9 @@ metadata:
     # same entrypoints and TLS mode; the priority is chart-owned.
     {{- toYaml $guardAnnotations | nindent 4 }}
 spec:
-  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
   {{- with $tls }}
   tls:
     {{- toYaml . | nindent 4 }}

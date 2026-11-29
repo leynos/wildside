@@ -139,6 +139,10 @@
 - [Backend v0.2.0 migration guide](backend-v0-2-0-migration-guide.md) – upgrades
   the provider constructor, retry wrapper, and dead-letter port from v0.1.0.
   _Audience: backend developers and consumers of the `backend` crate._
+- [Helm chart migration guide](chart-migration-guide.md) – breaking chart
+  changes for the metrics-enabled image, the guarded `/metrics` route, and the
+  restricted ingress and pod-security settings. _Audience: platform engineers
+  and operators._
 - [OSM ingestion end-to-end runbook](runbooks/osm-ingestion-e2e.md) – operator
   procedure for executing and verifying `ingest-osm` runs, including
   deterministic reruns. _Audience: backend operators and developers._

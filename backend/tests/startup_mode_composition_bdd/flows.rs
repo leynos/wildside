@@ -27,7 +27,6 @@ use backend::inbound::http::walk_sessions::create_walk_session;
 use backend::test_support::server::build_http_state_with_page_metrics;
 use backend::test_support::server::build_route_submission_service;
 #[cfg(feature = "metrics")]
-use prometheus::Encoder;
 use uuid::Uuid;
 
 use super::flow_support::{Snapshot, World, is_skipped};
@@ -269,32 +268,10 @@ async fn run_comprehensive_flow_async(world: &mut World) {
         .map(Vec::len)
         .expect("users response should contain its data array");
     #[cfg(feature = "metrics")]
-    assert_pagination_metrics_recorded(&registry, returned_rows);
+    super::pagination_metrics::assert_pagination_metrics_recorded(&registry, returned_rows);
 
     // Exercise write-path and remaining endpoints.
     call_write_endpoints(&app, world, cookie).await;
-}
-
-#[cfg(feature = "metrics")]
-fn assert_pagination_metrics_recorded(registry: &prometheus::Registry, expected_rows: usize) {
-    let mut exposition = Vec::new();
-    prometheus::TextEncoder::new()
-        .encode(&registry.gather(), &mut exposition)
-        .expect("test registry should encode its metrics");
-    let exposition = String::from_utf8(exposition).expect("Prometheus exposition should be UTF-8");
-
-    assert!(
-        exposition.contains(
-            "wildside_pagination_pages_total{endpoint=\"users\",limit_source=\"default\",outcome=\"terminal\",traversal=\"first\"} 1"
-        ),
-        "composition should record exactly one terminal first page"
-    );
-    assert!(
-        exposition.contains(&format!(
-            "wildside_pagination_rows_returned_total{{endpoint=\"users\",traversal=\"first\"}} {expected_rows}"
-        )),
-        "composition should record the rows returned by the users response"
-    );
 }
 
 /// Log in, record the snapshot on the world, and return the session cookie.

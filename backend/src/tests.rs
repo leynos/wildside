@@ -276,18 +276,31 @@ fn assert_page_metrics_scrape(scrape: &PageMetricsScrape) {
         200,
         "Prometheus scrape should succeed"
     );
-    assert!(
-        scrape.metrics_body.contains(
-            "wildside_pagination_pages_total{endpoint=\"users\",limit_source=\"default\",outcome=\"terminal\",traversal=\"first\"} 1"
-        ),
-        "scrape should include one terminal first page with the default limit"
+    let samples = samples(&scrape.metrics_body);
+    assert_eq!(
+        samples
+            .get(
+                "wildside_pagination_pages_total{endpoint=\"users\",limit_source=\"default\",outcome=\"terminal\",traversal=\"first\"}"
+            )
+            .copied(),
+        Some("1"),
+        "scrape should include exactly one terminal first page with the default limit"
     );
-    assert!(
-        scrape.metrics_body.contains(
-            "wildside_pagination_rows_returned_total{endpoint=\"users\",traversal=\"first\"} 1"
-        ),
-        "scrape should count the row returned by the fixture users page"
+    assert_eq!(
+        samples
+            .get("wildside_pagination_rows_returned_total{endpoint=\"users\",traversal=\"first\"}")
+            .copied(),
+        Some("1"),
+        "scrape should count exactly the row returned by the fixture users page"
     );
+}
+
+fn samples(exposition: &str) -> std::collections::BTreeMap<&str, &str> {
+    exposition
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.rsplit_once(' '))
+        .collect()
 }
 
 /// Verify the ordinary server composition path records and exposes a user page.

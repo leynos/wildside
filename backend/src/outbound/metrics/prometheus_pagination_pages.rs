@@ -25,11 +25,7 @@ const TRAVERSALS: [PageTraversal; 3] = [
     PageTraversal::Prev,
 ];
 const OUTCOMES: [PageOutcome; 2] = [PageOutcome::Continuing, PageOutcome::Terminal];
-const LIMIT_SOURCES: [LimitSource; 3] = [
-    LimitSource::Default,
-    LimitSource::Explicit,
-    LimitSource::Clamped,
-];
+const LIMIT_SOURCES: [LimitSource; 2] = [LimitSource::Default, LimitSource::Explicit];
 
 const PAGE_SERIES_COUNT: usize = TRAVERSALS.len() * OUTCOMES.len() * LIMIT_SOURCES.len();
 const ROW_SERIES_COUNT: usize = TRAVERSALS.len();
@@ -128,7 +124,6 @@ const fn limit_source_index(limit_source: LimitSource) -> usize {
     match limit_source {
         LimitSource::Default => 0,
         LimitSource::Explicit => 1,
-        LimitSource::Clamped => 2,
     }
 }
 

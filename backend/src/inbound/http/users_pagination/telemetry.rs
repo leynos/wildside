@@ -7,15 +7,16 @@
 use std::num::NonZeroUsize;
 
 use actix_web::HttpRequest;
-use pagination::PageParams;
+use pagination::{PageParams, Paginated};
 
+use crate::domain::User;
 use crate::domain::ports::{
     LimitSource, PageTraversal, PaginatedEndpoint, PaginationPageDelivery, PaginationPageMetrics,
     PaginationPageObservation, UsersPage,
 };
 
-/// Inputs required to build a users page response and record its delivery.
-pub struct UsersPageResponse<'a> {
+/// Inputs required to build a users page response.
+pub struct UsersPageRequestParts<'a> {
     /// The HTTP request used to construct absolute pagination links.
     pub request: &'a HttpRequest,
     /// Parsed pagination parameters used by the response envelope.
@@ -24,12 +25,6 @@ pub struct UsersPageResponse<'a> {
     pub page: UsersPage,
     /// How the request reached this page.
     pub traversal: PageTraversal,
-    /// Whether the caller supplied the effective limit.
-    pub limit_source: LimitSource,
-    /// The validated, non-zero effective page limit.
-    pub page_limit: NonZeroUsize,
-    /// Recorder selected by the application composition root.
-    pub metrics: &'a dyn PaginationPageMetrics,
 }
 
 /// Bounded facts derived from the users response delivered to the caller.
@@ -48,6 +43,33 @@ pub(super) struct UsersPageTelemetry<'a> {
     pub(super) has_next_link: bool,
     /// Whether the emitted response has a previous link.
     pub(super) has_prev_link: bool,
+}
+
+/// Inputs required to record one delivered users page.
+pub(crate) struct UsersPageDelivery<'a> {
+    /// Recorder selected by the application composition root.
+    pub(crate) metrics: &'a dyn PaginationPageMetrics,
+    /// How the caller reached the delivered page.
+    pub(crate) traversal: PageTraversal,
+    /// Whether the caller supplied the effective limit.
+    pub(crate) limit_source: LimitSource,
+    /// The validated, non-zero effective page limit.
+    pub(crate) page_limit: NonZeroUsize,
+    /// The response whose links describe the delivered page.
+    pub(crate) response: &'a Paginated<User>,
+}
+
+/// Record one page from the links in the response returned to the caller.
+pub(crate) fn record_users_page_delivery(delivery: UsersPageDelivery<'_>) {
+    record_page_delivery(&UsersPageTelemetry {
+        metrics: delivery.metrics,
+        traversal: delivery.traversal,
+        limit_source: delivery.limit_source,
+        page_limit: delivery.page_limit,
+        returned_rows: delivery.response.data.len(),
+        has_next_link: delivery.response.links.next.is_some(),
+        has_prev_link: delivery.response.links.prev.is_some(),
+    });
 }
 
 /// Record one page after constructing the links returned to the caller.

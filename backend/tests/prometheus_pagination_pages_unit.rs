@@ -9,13 +9,13 @@ use backend::domain::ports::{
     PaginationPageObservation,
 };
 use backend::outbound::metrics::PrometheusPaginationPageMetrics;
-use prometheus::{Registry, proto::Metric, proto::MetricFamily};
+use prometheus::{Encoder, Registry, TextEncoder, proto::Metric, proto::MetricFamily};
 
 const PAGES_TOTAL: &str = "wildside_pagination_pages_total";
 const ROWS_RETURNED_TOTAL: &str = "wildside_pagination_rows_returned_total";
 type PageLabelCase = (PageTraversal, PageOutcome, LimitSource, usize);
 
-const PAGE_LABEL_CASES: [PageLabelCase; 18] = [
+const PAGE_LABEL_CASES: [PageLabelCase; 12] = [
     (
         PageTraversal::First,
         PageOutcome::Continuing,
@@ -30,12 +30,6 @@ const PAGE_LABEL_CASES: [PageLabelCase; 18] = [
     ),
     (
         PageTraversal::First,
-        PageOutcome::Continuing,
-        LimitSource::Clamped,
-        1,
-    ),
-    (
-        PageTraversal::First,
         PageOutcome::Terminal,
         LimitSource::Default,
         1,
@@ -44,12 +38,6 @@ const PAGE_LABEL_CASES: [PageLabelCase; 18] = [
         PageTraversal::First,
         PageOutcome::Terminal,
         LimitSource::Explicit,
-        1,
-    ),
-    (
-        PageTraversal::First,
-        PageOutcome::Terminal,
-        LimitSource::Clamped,
         1,
     ),
     (
@@ -66,12 +54,6 @@ const PAGE_LABEL_CASES: [PageLabelCase; 18] = [
     ),
     (
         PageTraversal::Next,
-        PageOutcome::Continuing,
-        LimitSource::Clamped,
-        2,
-    ),
-    (
-        PageTraversal::Next,
         PageOutcome::Terminal,
         LimitSource::Default,
         2,
@@ -80,12 +62,6 @@ const PAGE_LABEL_CASES: [PageLabelCase; 18] = [
         PageTraversal::Next,
         PageOutcome::Terminal,
         LimitSource::Explicit,
-        2,
-    ),
-    (
-        PageTraversal::Next,
-        PageOutcome::Terminal,
-        LimitSource::Clamped,
         2,
     ),
     (
@@ -102,12 +78,6 @@ const PAGE_LABEL_CASES: [PageLabelCase; 18] = [
     ),
     (
         PageTraversal::Prev,
-        PageOutcome::Continuing,
-        LimitSource::Clamped,
-        3,
-    ),
-    (
-        PageTraversal::Prev,
         PageOutcome::Terminal,
         LimitSource::Default,
         3,
@@ -116,12 +86,6 @@ const PAGE_LABEL_CASES: [PageLabelCase; 18] = [
         PageTraversal::Prev,
         PageOutcome::Terminal,
         LimitSource::Explicit,
-        3,
-    ),
-    (
-        PageTraversal::Prev,
-        PageOutcome::Terminal,
-        LimitSource::Clamped,
         3,
     ),
 ];
@@ -181,13 +145,13 @@ fn assert_supported_series(families: &[MetricFamily]) {
     let rows = find_family(families, ROWS_RETURNED_TOTAL);
     assert_eq!(
         pages.get_metric().len() + rows.get_metric().len(),
-        21,
-        "the adapter must expose exactly 21 bounded series per endpoint"
+        15,
+        "the adapter must expose exactly 15 bounded series per endpoint"
     );
     assert_eq!(
         pages.get_metric().len(),
-        18,
-        "the page counter must expose all 3 x 2 x 3 bounded label combinations"
+        12,
+        "the page counter must expose all 3 x 2 x 2 bounded label combinations"
     );
     assert_eq!(
         rows.get_metric().len(),
@@ -205,10 +169,12 @@ fn assert_supported_series(families: &[MetricFamily]) {
 }
 
 fn assert_expected_row_totals(rows: &MetricFamily) {
+    // Each traversal has four page cases: two outcomes times two limit
+    // sources. Row totals therefore grow by four rows per case.
     for (traversal, expected_rows) in [
-        (PageTraversal::First, 6.0),
-        (PageTraversal::Next, 12.0),
-        (PageTraversal::Prev, 18.0),
+        (PageTraversal::First, 4.0),
+        (PageTraversal::Next, 8.0),
+        (PageTraversal::Prev, 12.0),
     ] {
         let row = find_metric(
             rows,
@@ -242,7 +208,7 @@ fn gathered_series_pair_label_names_with_their_intended_values() {
         endpoint: PaginatedEndpoint::Users,
         traversal: PageTraversal::Prev,
         outcome: PageOutcome::Terminal,
-        limit_source: LimitSource::Clamped,
+        limit_source: LimitSource::Explicit,
         page_limit: NonZeroUsize::new(20).expect("test page limit is non-zero"),
         returned_rows: 4,
     });
@@ -255,7 +221,7 @@ fn gathered_series_pair_label_names_with_their_intended_values() {
             ("endpoint", "users"),
             ("traversal", "prev"),
             ("outcome", "terminal"),
-            ("limit_source", "clamped"),
+            ("limit_source", "explicit"),
         ],
     );
 
@@ -271,5 +237,53 @@ fn gathered_series_pair_label_names_with_their_intended_values() {
         row.get_counter().value(),
         4.0,
         "the rows counter must add the number of returned rows"
+    );
+}
+
+/// Render only the pagination families from a gathered registry.
+fn encode_pagination_families(registry: &Registry) -> String {
+    let mut buffer = Vec::new();
+    TextEncoder::new()
+        .encode(&registry.gather(), &mut buffer)
+        .expect("the pagination families encode as exposition text");
+    let exposition = String::from_utf8(buffer).expect("the exposition text is UTF-8");
+    exposition
+        .lines()
+        .filter(|line| line.contains("wildside_pagination_"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn exposition_snapshot_pins_family_names_labels_and_values() {
+    let registry = Registry::new();
+    let metrics = PrometheusPaginationPageMetrics::new(&registry)
+        .expect("pagination page metrics register with a fresh registry");
+
+    record_supported_label_combinations(&metrics);
+
+    insta::assert_snapshot!(
+        encode_pagination_families(&registry),
+        @r###"
+    # HELP wildside_pagination_pages_total Total pagination pages returned by endpoint and traversal
+    # TYPE wildside_pagination_pages_total counter
+    wildside_pagination_pages_total{endpoint="users",limit_source="default",outcome="continuing",traversal="first"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="default",outcome="continuing",traversal="next"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="default",outcome="continuing",traversal="prev"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="default",outcome="terminal",traversal="first"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="default",outcome="terminal",traversal="next"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="default",outcome="terminal",traversal="prev"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="explicit",outcome="continuing",traversal="first"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="explicit",outcome="continuing",traversal="next"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="explicit",outcome="continuing",traversal="prev"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="explicit",outcome="terminal",traversal="first"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="explicit",outcome="terminal",traversal="next"} 1
+    wildside_pagination_pages_total{endpoint="users",limit_source="explicit",outcome="terminal",traversal="prev"} 1
+    # HELP wildside_pagination_rows_returned_total Total rows returned by endpoint and traversal
+    # TYPE wildside_pagination_rows_returned_total counter
+    wildside_pagination_rows_returned_total{endpoint="users",traversal="first"} 4
+    wildside_pagination_rows_returned_total{endpoint="users",traversal="next"} 8
+    wildside_pagination_rows_returned_total{endpoint="users",traversal="prev"} 12
+    "###
     );
 }

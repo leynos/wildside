@@ -48,7 +48,7 @@ fn inconsistent_page_delivery_is_saturated_and_terminal() {
 #[rstest]
 #[case::first(PageTraversal::First, PageOutcome::Terminal, LimitSource::Default)]
 #[case::next(PageTraversal::Next, PageOutcome::Continuing, LimitSource::Explicit)]
-#[case::prev(PageTraversal::Prev, PageOutcome::Terminal, LimitSource::Clamped)]
+#[case::prev(PageTraversal::Prev, PageOutcome::Terminal, LimitSource::Explicit)]
 fn no_op_record_emits_page_fields(
     #[case] traversal: PageTraversal,
     #[case] outcome: PageOutcome,
