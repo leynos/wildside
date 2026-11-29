@@ -9,7 +9,9 @@ use actix_web::cookie::{Cookie, Key, SameSite};
 use actix_web::dev::{Service, ServiceResponse};
 use actix_web::{App, test as actix_test, web};
 use backend::domain::TRACE_ID_HEADER;
-use backend::domain::ports::{FixtureRouteSubmissionService, RouteSubmissionService};
+use backend::domain::ports::{
+    FixtureRouteSubmissionService, PaginationPageMetrics, RouteSubmissionService,
+};
 use backend::inbound::http::state::HttpState;
 use backend::inbound::http::users::{LoginRequest, list_users, login};
 use backend::outbound::persistence::{DbPool, PoolConfig};
@@ -37,7 +39,7 @@ pub(crate) const ORDERED_USER_IDS: [&str; 5] = [
 
 pub(crate) struct DbContext {
     database_url: String,
-    pool: DbPool,
+    pub(crate) pool: DbPool,
     _database: TemporaryDatabase,
 }
 
@@ -51,10 +53,10 @@ pub(crate) struct World {
 }
 
 #[derive(Clone, Debug)]
-struct Snapshot {
-    status: u16,
+pub(crate) struct Snapshot {
+    pub(crate) status: u16,
     trace_id: Option<String>,
-    body: Option<Value>,
+    pub(crate) body: Option<Value>,
 }
 
 pub(crate) fn is_skipped(world: &World) -> bool {
@@ -117,7 +119,10 @@ pub(crate) fn skip(world: &mut World, reason: String) {
     world.skip_reason = Some(reason);
 }
 
-fn build_state(pool: DbPool, page_metrics: Arc<RecordingPageMetrics>) -> web::Data<HttpState> {
+pub(crate) fn build_state(
+    pool: DbPool,
+    page_metrics: Arc<dyn PaginationPageMetrics>,
+) -> web::Data<HttpState> {
     let bind_addr = SocketAddr::from(([127, 0, 0, 1], 0));
     let config =
         ServerConfig::new(Key::generate(), false, SameSite::Lax, bind_addr).with_db_pool(pool);
@@ -130,7 +135,7 @@ fn build_state(pool: DbPool, page_metrics: Arc<RecordingPageMetrics>) -> web::Da
     web::Data::new(state)
 }
 
-async fn build_app(
+pub(crate) async fn build_app(
     state: web::Data<HttpState>,
 ) -> impl Service<actix_http::Request, Response = ServiceResponse<BoxBody>, Error = actix_web::Error>
 {
@@ -145,7 +150,7 @@ async fn build_app(
     .await
 }
 
-async fn login_cookie<S>(app: &S) -> Cookie<'static>
+pub(crate) async fn login_cookie<S>(app: &S) -> Cookie<'static>
 where
     S: Service<actix_http::Request, Response = ServiceResponse<BoxBody>, Error = actix_web::Error>,
 {
@@ -166,7 +171,7 @@ where
         .into_owned()
 }
 
-async fn get_users<S>(app: &S, path: &str, cookie: Option<Cookie<'static>>) -> Snapshot
+pub(crate) async fn get_users<S>(app: &S, path: &str, cookie: Option<Cookie<'static>>) -> Snapshot
 where
     S: Service<actix_http::Request, Response = ServiceResponse<BoxBody>, Error = actix_web::Error>,
 {
@@ -205,7 +210,7 @@ where
     panic!("pagination traversal did not terminate");
 }
 
-fn build_path_from_link(link: &str) -> String {
+pub(crate) fn build_path_from_link(link: &str) -> String {
     let url = Url::parse(link).expect("pagination link should be absolute URL");
     match url.query() {
         Some(query) => format!("{}?{query}", url.path()),
@@ -213,7 +218,7 @@ fn build_path_from_link(link: &str) -> String {
     }
 }
 
-fn link(snapshot: &Snapshot, rel: &str) -> Option<String> {
+pub(crate) fn link(snapshot: &Snapshot, rel: &str) -> Option<String> {
     snapshot
         .body
         .as_ref()

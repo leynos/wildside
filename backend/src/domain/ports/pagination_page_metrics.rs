@@ -291,17 +291,22 @@ pub trait PaginationPageMetrics: Send + Sync {
     /// NoOpPaginationPageMetrics.record(observation);
     /// ```
     fn record(&self, observation: PaginationPageObservation) {
-        let trace_id = TraceId::current().map(|id| id.to_string());
-        debug!(
-            endpoint = observation.endpoint.as_label(),
-            traversal = observation.traversal.as_label(),
-            outcome = observation.outcome.as_label(),
-            limit_source = observation.limit_source.as_label(),
-            page_limit = observation.page_limit.get(),
-            rows = observation.returned_rows,
-            trace_id = trace_id.as_deref().unwrap_or("unknown"),
-            "pagination page delivered"
-        );
+        // Format the trace identifier only when the event will be emitted;
+        // the production logging level is above DEBUG, so the allocation must
+        // not happen on the metrics-only path.
+        if tracing::enabled!(tracing::Level::DEBUG) {
+            let trace_id = TraceId::current().map(|id| id.to_string());
+            debug!(
+                endpoint = observation.endpoint.as_label(),
+                traversal = observation.traversal.as_label(),
+                outcome = observation.outcome.as_label(),
+                limit_source = observation.limit_source.as_label(),
+                page_limit = observation.page_limit.get(),
+                rows = observation.returned_rows,
+                trace_id = trace_id.as_deref().unwrap_or("unknown"),
+                "pagination page delivered"
+            );
+        }
         self.increment(observation);
     }
 }

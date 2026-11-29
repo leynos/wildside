@@ -143,11 +143,12 @@ which satisfies the roadmap wording without touching a shared wire format.
   the `/` prefix to container port 8080, and `actix-web-prom` mounts `/metrics`
   on the same Actix application. Unauthenticated scrape output would leak
   request patterns and internal counters. Severity: high. Likelihood: certain
-  if unmitigated. Mitigation: EP-M6 adds an ingress rule that does not route
-  `/metrics`, plus a ServiceMonitor scraping the ClusterIP service in-cluster.
-  **This mitigation was selected without an explicit answer from the requester
-  and must be confirmed at plan approval.** If a separate metrics listener on
-  its own port is preferred instead, EP-M6 changes shape and grows.
+  if unmitigated. Mitigation: EP-M6 routes the exact public `/metrics` path to
+  an endpoint-less guard service (so the request fails with `503` and never
+  reaches the backend), plus a ServiceMonitor scraping the ClusterIP service
+  in-cluster. The requester confirmed this class of mitigation by directing
+  execution of this plan on 2026-11-22. A separate metrics listener on its own
+  port would still change EP-M6's shape and is out of scope.
 
 - Risk: the adapter is written, tested, and never constructed in production
   wiring. This has already happened twice: `PrometheusRouteQueueMetrics` and
@@ -344,14 +345,16 @@ which satisfies the roadmap wording without touching a shared wire format.
   Dockerfile enables `metrics`; the chart conditionally renders a 15-second
   ServiceMonitor for the ClusterIP service and routes exact public `/metrics`
   requests through a Traefik rewrite. It rejects non-ClusterIP service types
-  because the API and metrics share a port. The chart exposes
+  because the API and metrics share a port. The chart exposed
   `ingress.traefikSafeNaming` to match the installed CRD provider setting.
   Rendered-chart tests cover both naming modes, reject non-Traefik ingress and
   external service types, and verify the ClusterIP target. A separate CI job
   builds the production image and scrapes its metrics endpoint. `googletest`
   0.14 is used for a focused observation invariant. Final gates and hosted
-  image verification were outstanding at this entry; the 2026-11-29 entry
-  records their resolution.
+  image verification were outstanding at this entry; the 2026-11-29 entries
+  record their resolution. The Traefik middleware design recorded here was
+  later replaced by the endpoint-less guard service, and the naming value was
+  removed, after the hosted completeness assessment.
 - [x] (2026-11-26) The first final-gate run passed `make check-fmt`, then
   `make lint` rejected one compound assertion in the Helm render test via
   `pytest-composite-assertion`. Split it into independent checks for the
@@ -377,11 +380,10 @@ which satisfies the roadmap wording without touching a shared wire format.
   552 insertions, 49 deletions). The production Dockerfile builds with
   `--features metrics`; the chart renders a 15-second ServiceMonitor when the
   Prometheus Operator API is advertised, rejects non-ClusterIP service types,
-  and requires `ingress.className: traefik` when ingress is enabled. A
-  maximum-priority exact `/metrics` ingress route uses a Traefik `Middleware`
-  path rewrite so public scrapes cannot reach the handler, while the in-cluster
-  ServiceMonitor scrapes the ClusterIP service directly.
-  `ingress.traefikSafeNaming` follows the CRD provider's naming setting. A new
+  and routes the exact public `/metrics` path to a guard service with no
+  selector and therefore no endpoints. Public requests therefore receive `503`
+  instead of reaching the handler, on any ingress controller, while the
+  in-cluster ServiceMonitor scrapes the ClusterIP service directly. A new
   `pagination-image` CI job builds the production image, waits for liveness,
   and asserts `GET /metrics` exposes `wildside_pagination_pages_total`
   (V-IMAGE-SCRAPE; hosted run pending on the pushed head). The
@@ -396,9 +398,9 @@ which satisfies the roadmap wording without touching a shared wire format.
   compile-fail targets, 632 workflow-contract tests (1 skipped), 121 script
   tests (13 skipped), 14 lint-actions tests, 170 frontend tests, and 3 token
   tests. Logs use the `m6-final` suffix under `/tmp`. The operator
-  documentation now states that enabled ingress requires
-  `ingress.className: traefik`; the chart also fails closed and a render test
-  covers the rejection. Commit and hosted verification follow.
+  documentation describes the guard route and the ClusterIP requirement, and a
+  render test covers the rejection of externally exposed service types. Commit
+  and hosted verification follow.
 - [x] EP-M1: `PaginationPageMetrics` port, label enums, observation type,
   and `NoOp` implementation (red tests first).
 - [x] EP-M2: `PrometheusPaginationPageMetrics` adapter.
@@ -435,15 +437,31 @@ which satisfies the roadmap wording without touching a shared wire format.
   combined `make test` invocation was stopped by the gate runner's time cap
   after nextest had passed; the unobserved phases were then run separately and
   all passed. Hosted CI and V-IMAGE-SCRAPE remain for the pushed head.
-- [ ] (2026-11-29) The first hosted run of the new `pagination-image` job
+- [x] (2026-11-29) The first hosted run of the new `pagination-image` job
   failed while linking build scripts: the production build image did not
   install the linker selected by `-fuse-ld=mold`, even though
   `.cargo/config.toml` selects `-Clink-arg=-fuse-ld=mold` for Linux builds. The
   builder stage now installs the Debian package that provides the
   `-fuse-ld=mold` linker (including `ld.mold`). A local container check
   confirmed that a release build links through `-fuse-ld=mold` once the package
-  is installed. Hosted re-run and V-IMAGE-SCRAPE evidence are pending, and the
-  ExecPlan completeness assessment must be renewed for the repaired head.
+  is installed, and the hosted re-run passed on head
+  `d698c929cb7b6e2bcb64993cbe09c905a94053d7` (run 46235457235, job
+  141260448656), discharging V-IMAGE-SCRAPE for that candidate.
+- [x] (2026-11-29) The hosted ExecPlan completeness assessment (Assessment-ID
+  `ep459-completeness-2026-11-29-02`) returned six findings against the
+  pre-repair candidate. Repairs now in the tree: a selector-less guard service
+  replaces the Traefik middleware route so protection fails closed on any
+  controller; a real-adapter traversal test discharges V-COUNTS-MATCH at the
+  Prometheus boundary; the derived PromQL aggregates compatible labels and
+  includes the first page; the `record`-to-`increment` mutation failed the log
+  test while leaving the counter test green, with both outcomes recorded; the
+  ingress guard-removal mutation failed both guard tests; the trace-ID
+  formatting is behind `tracing::enabled!`; and the scope disposition is in the
+  Decision log. All nine gates passed on the repaired tree (`repair3-final`
+  logs): nextest 2,791 passed (4 skipped), the three compile-fail targets, 92
+  Vitest cases, 170 Bun tests, 3 token tests, 676 workflow-contract tests (1
+  skipped), 120 script tests (13 skipped), and 14 lint-actions tests. Commit,
+  the repaired-head assessment renewal, and hosted checks follow.
 
 ## Surprises & discoveries
 
@@ -736,6 +754,44 @@ which satisfies the roadmap wording without touching a shared wire format.
   conflict. This plan depends on both and asserts neither. Date/Author:
   2026-08-16, drafting agent.
 
+- Decision (2026-11-29): protect the public `/metrics` path with an exact route
+  to a guard Service that has no selector, instead of a Traefik `Middleware`.
+  Rationale: the hosted completeness assessment showed that a middleware
+  reference which fails to resolve leaves the protection router unavailable
+  while the `/` catch-all still reaches the backend, and a fixed int32 router
+  priority is not a controller-independent guarantee. An exact path to a
+  selector-less Service resolves on any ingress controller and returns `503`
+  without forwarding the request; it also removes the Traefik-only class and
+  naming requirements. The in-cluster ServiceMonitor still scrapes the main
+  ClusterIP service. Date/Author: 2026-11-29, execution lead, responding to the
+  assessment.
+
+- Decision (2026-11-29): add a real-adapter traversal test to discharge
+  V-COUNTS-MATCH at the Prometheus boundary. Rationale: the embedded-PostgreSQL
+  BDD scenarios record observations before the adapter, so they cannot prove
+  the gathered counter totals. The new test drives the real HTTP server, the
+  real `PrometheusPaginationPageMetrics` adapter, and a fresh registry through
+  first/next/next/prev and asserts the exact page and row totals. Date/Author:
+  2026-11-29, execution lead, responding to the assessment.
+
+- Decision (2026-11-29): format the trace identifier only when the page-delivery
+  debug event is enabled. Rationale: the previous `record` implementation
+  allocated a `String` unconditionally, contradicting the plan's no-allocation
+  requirement for the metrics-only path. A `tracing::enabled!` guard keeps the
+  event and its fields for debug builds while production keeps two atomic
+  increments. Date/Author: 2026-11-29, execution lead, responding to the
+  assessment.
+
+- Decision (2026-11-29): treat the requester's direction to continue
+  implementation as the disposition of the plan's file-count and line-count
+  tolerance. Rationale: the completed series exceeds the rough 24-file and
+  900-line estimates, but every changed path is named by the approved plan's
+  milestones, verification plan, or documentation obligations; the excess is
+  test and documentation mass required by those obligations, not unplanned
+  production surface. The requester directed completion on 2026-11-29 with the
+  scope already visible in Progress. Date/Author: 2026-11-29, execution lead,
+  recording the requester's standing instruction.
+
 ## Outcomes & retrospective
 
 Implementation is complete and all local gates pass. The sequencing blocker was
@@ -744,18 +800,23 @@ through EP-M5 installed the domain port, the Prometheus adapter, one traversal
 type, HTTP emission, and composition-root wiring. EP-M6 enabled the feature in
 the shipped image, added the chart's ServiceMonitor and ingress protection,
 added the production-image CI scrape, and updated the documentation and
-roadmap. The remaining acceptance activity is hosted: the pushed head's CI run
-must show the `pagination-image` job passing (V-IMAGE-SCRAPE), and
-`pr-babysitting` owns readiness, review conversation, and merge.
+roadmap. The remaining acceptance activity is hosted: the repaired head's CI
+must show the `pagination-image` job passing again, the completeness assessment
+must clear on that head, and `pr-babysitting` owns readiness, review
+conversation, and merge.
 
 Two implementation lessons are worth carrying forward. First, the ingress
 exclusion cannot be expressed as "do not route `/metrics`" while a `/` prefix
-rule exists; it needs a higher-priority exact route, which in turn ties the
-chart to Traefik's `Middleware` CRD and its provider naming setting. The chart
-therefore fails closed for any other ingress class. Second, Helm validates
-`values.schema.json` before rendering templates, so a schema enum produces a
-`service/type` error path rather than the template guard's `service.type`
-message; the render test accepts either spelling because both guards exist.
+rule exists; it needs an exact route with higher precedence. The first design
+used a Traefik `Middleware` rewrite, but review showed that a missing
+middleware reference can fail open and that a fixed router priority is not a
+controller-independent guarantee. The final design points the exact route at a
+service with no selector and no endpoints, so it fails closed on any ingress
+controller and needs no controller-specific configuration. Second, Helm
+validates `values.schema.json` before rendering templates, so a schema enum
+produces a `service/type` error path rather than the template guard's
+`service.type` message; the render test accepts either spelling because both
+guards exist.
 
 ## Context and orientation
 
@@ -985,9 +1046,14 @@ Non-blocking pre-existing noise: two Redocly `no-unused-components` warnings in
   silently loses logging in all builds. No type check catches this. Domain: one
   call per traversal variant. Artefact:
   `backend/src/inbound/http/users_pagination/telemetry.rs` tests. Evidence: red
-  — fails before emission exists; green — the expectation is satisfied.
-  Non-vacuity: rewriting the call site to use `increment` must fail this test
-  while leaving V-COUNTS-MATCH green, because the counters still move.
+  — fails before emission exists; green — the three traversal cases pass.
+  Non-vacuity (recorded 2026-11-29): rewriting the call site to `increment`
+  failed all three cases with "No matching expectation found"
+  (`/tmp/mutation-record-to-increment-record-test.out`) while the real-adapter
+  traversal test still passed
+  (`/tmp/mutation-record-to-increment-counters-test.out`); reverting the call
+  site restored all three cases
+  (`/tmp/mutation-record-reverted-record-test.out`).
 
 - Obligation: V-OUTCOME-DERIVED — `outcome` is `Terminal` exactly when the
   boundary link for the direction of travel is absent, and `Continuing`
@@ -1055,10 +1121,19 @@ Non-blocking pre-existing noise: two Redocly `no-unused-components` warnings in
   explicit-limit pair. Artefact:
   `backend/tests/features/users_list_pagination.feature` and
   `backend/tests/users_list_pagination_bdd/`. Evidence: red — the new scenarios
-  fail because no counter moves; green — gathered counter values match the
-  scenario table. Non-vacuity: the scenarios assert exact counter values, not
-  merely non-zero ones, so an implementation that increments on every request
-  regardless of traversal fails the `traversal="prev"` case.
+  fail because no counter moves; green — the recorded observation sequence
+  matches the scenario table. Boundary evidence (2026-11-29): the new
+  `gathered_counters_match_forward_and_backward_traversals` test drives the
+  real HTTP server, the real `PrometheusPaginationPageMetrics` adapter, and a
+  fresh registry through first/next/next/prev, then asserts gathered page
+  totals of one each for first-continuing, next-continuing, next-terminal, and
+  prev-continuing, and row totals of 2, 3, and 2; it also asserts that the
+  first-terminal series is zero. Log: `/tmp/focused-prom-traversal.out`.
+  Non-vacuity: the scenarios and the gathered test assert exact counter values,
+  not merely non-zero ones, so an implementation that increments on every
+  request regardless of traversal fails the `traversal="prev"` case. The
+  recorded `increment` mutation left this test green while the log test failed,
+  which is the required sibling behaviour.
 
 - Obligation: V-WIRED — a server constructed through the ordinary
   composition path with metrics enabled actually exposes both metric families at
@@ -1092,12 +1167,22 @@ Non-blocking pre-existing noise: two Redocly `no-unused-components` warnings in
   job that builds `deploy/docker/backend.Dockerfile`, runs the container, and
   asserts `GET /metrics` returns 200 containing
   `wildside_pagination_pages_total`; plus a `helm template` assertion that the
-  rendered ingress does not route `/metrics`. Rationale: every other obligation
-  is satisfied by `cargo test`, which has been green on a configuration that
-  never shipped. Gating on the artefact is the only check that distinguishes
-  them. Non-vacuity: reverting the Dockerfile `--features metrics` change must
-  fail the scrape assertion; removing the ingress exclusion must fail the
-  template assertion.
+  exact public route targets the endpoint-less guard service rather than the
+  backend. Rationale: every other obligation is satisfied by `cargo test`,
+  which has been green on a configuration that never shipped. Gating on the
+  artefact is the only check that distinguishes them. Evidence (2026-11-29): the
+  `pagination-image` job passed on head
+  `d698c929cb7b6e2bcb64993cbe09c905a94053d7` in CI run 46235457235 (job
+  141260448656), building the metrics-enabled image and asserting the family.
+  The negative control built the same Dockerfile without `--features metrics`
+  and ran it: `GET /metrics` returned `404` and the family was absent
+  (`/tmp/mutation-image-no-metrics-build.out`; the container run is recorded in
+  the Progress entry). The guard-removal mutation deleted the exact route and
+  guard service, and both Helm guard tests failed with `StopIteration`
+  (`/tmp/mutation-ingress-guard-removed.out`); restoring the template made
+  `make test-scripts` pass. Non-vacuity: reverting the Dockerfile
+  `--features metrics` change removes the served metrics; removing the guard
+  route fails the template assertions.
 
 No further non-trivial invariants arise. The change adds no concurrency, no
 ordering constraint, no persisted state, and no wire format. `kani` is not
@@ -1166,11 +1251,12 @@ and follow the fatal branch. Red: V-WIRED, including the deletion mutation.
 `deploy/docker/backend.Dockerfile`, add the ingress exclusion and a
 ServiceMonitor template, add the `googletest` dev-dependency, and update every
 document listed under `Documentation obligations`. Tick roadmap item 4.2.3.
-**Complete.** Because the main ingress routes the `/` prefix, "exclude
-`/metrics`" is implemented as a higher-priority exact route whose Traefik
-`Middleware` rewrites the path; the chart fails closed for other ingress
-classes and for non-ClusterIP service types. The production-image scrape runs
-as the new `pagination-image` CI job.
+**Complete.** Because the main ingress routes the `/` prefix, excluding
+`/metrics` is implemented as an exact route to a guard service with no selector
+and therefore no endpoints: public requests receive `503` and never reach the
+backend, on any ingress controller and without controller-specific annotations.
+The chart also rejects non-ClusterIP service types. The production-image scrape
+runs as the new `pagination-image` CI job.
 
 Delegate mechanical documentation edits to `scribe`. Run gates through
 `scrutineer` after each milestone.
@@ -1252,12 +1338,13 @@ Conventions belong in the developers' guide.
 
 - EP-M6 — telemetry is live in the shipped image and documented.
   Acceptance: `make markdownlint` and `make nixie` green; roadmap ticked; all
-  nine final local gates green. V-IMAGE-SCRAPE is implemented as the
-  `pagination-image` CI job and is discharged by the hosted run on the pushed
-  head, which `pr-babysitting` observes. Conformance: the ingress change was
-  confirmed by the requester directing execution of this plan on 2026-11-22,
-  and the chart fails closed for any non-Traefik ingress. Recovery: revert; the
-  container returns to a default-feature build.
+  nine final local gates green; V-IMAGE-SCRAPE discharged by the hosted
+  `pagination-image` job on `d698c92`. Conformance: the ingress change was
+  confirmed by the requester directing execution of this plan on 2026-11-22;
+  the final design routes the exact public path to an endpoint-less guard
+  service, so it fails closed on any ingress controller and needs no
+  controller-specific configuration. Recovery: revert; the container returns to
+  a default-feature build.
 
 Each milestone is committed separately with gates run beforehand. No
 compatibility machinery is introduced at any milestone: every interface touched
@@ -1555,17 +1642,26 @@ Derived queries, which is where page size and traversal depth are answered:
 
 ```plaintext
 mean delivered page size =
-  rate(wildside_pagination_rows_returned_total[5m])
-  / rate(wildside_pagination_pages_total[5m])
+  sum by (endpoint) (rate(wildside_pagination_rows_returned_total[5m]))
+  / sum by (endpoint) (rate(wildside_pagination_pages_total[5m]))
 
-mean forward traversal depth =
-  rate(wildside_pagination_pages_total{traversal="next"}[1h])
-  / rate(wildside_pagination_pages_total{traversal="first"}[1h])
+mean forward pages per traversal =
+  sum by (endpoint) (rate(wildside_pagination_pages_total{traversal=~"first|next"}[1h]))
+  / sum by (endpoint) (rate(wildside_pagination_pages_total{traversal="first"}[1h]))
 
 traversal exhaustion rate =
-  rate(wildside_pagination_pages_total{outcome="terminal"}[1h])
-  / rate(wildside_pagination_pages_total{traversal="first"}[1h])
+  sum by (endpoint) (rate(wildside_pagination_pages_total{traversal=~"first|next",outcome="terminal"}[1h]))
+  / sum by (endpoint) (rate(wildside_pagination_pages_total{traversal="first"}[1h]))
 ```
+
+The `sum by (endpoint)` aggregations are required: the raw vectors carry
+different label sets (`rows_returned_total` has two labels; `pages_total` has
+four), and filtering does not remove the filtered label, so unaggregated
+divisions match nothing. "Forward pages per traversal" counts the first page,
+so a traversal of N pages contributes N, not N-1. These ratios are estimates:
+client retries, backward navigation, and window boundaries all shift them, and
+a client that stops without reaching a terminal page contributes no exhaust
+signal.
 
 In `backend/src/server/mod.rs`, composition selects the implementation and the
 handle travels as `Arc<dyn PaginationPageMetrics>` on `HttpStateExtraPorts`.

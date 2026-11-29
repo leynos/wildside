@@ -351,19 +351,14 @@ with a deterministic one, which makes scheduled delays reproducible in a test.
 ### Pagination metrics for operators
 
 The shipped backend image enables the `metrics` feature. The in-cluster
-ServiceMonitor scrapes `/metrics` from the ClusterIP service. Public ingress
-requests to `/metrics` are rewritten to an unavailable path, so Prometheus
-output is not exposed through the public route. This instrumentation does not
-change client pagination behaviour.
+ServiceMonitor scrapes `/metrics` from the ClusterIP service. When the ingress
+is enabled, an exact `/metrics` route targets a guard service that has no
+selector and therefore no endpoints, so a public request receives `503` instead
+of reaching the Prometheus handler. The guard route does not depend on a
+particular ingress controller or on controller-specific annotations, and exact
+paths outrank the `/` prefix rule. This instrumentation does not change client
+pagination behaviour.
 
 The chart requires `service.type: ClusterIP`; it rejects `NodePort` and
 `LoadBalancer` because either would expose the shared API and metrics port
-outside the cluster. Enabling the ingress also requires
-`ingress.className: traefik`, because the `/metrics` rewrite is implemented as
-a Traefik `Middleware`; the chart fails closed rather than rendering a route
-that would publish the metrics on another controller.
-
-Set `ingress.traefikSafeNaming` to match Traefik's
-`providers.kubernetesCRD.safeNaming` setting. Traefik defaults that setting to
-`false`; the chart value must use the same value so its middleware reference
-resolves correctly.
+outside the cluster.

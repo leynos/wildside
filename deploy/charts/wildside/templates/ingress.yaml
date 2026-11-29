@@ -1,7 +1,4 @@
 {{- if .Values.ingress.enabled -}}
-{{- if ne (.Values.ingress.className | default "") "traefik" -}}
-{{- fail "ingress.className must be traefik when ingress.enabled because /metrics is protected by a Traefik middleware" -}}
-{{- end -}}
 {{- $hosts := .Values.ingress.hosts | default list -}}
 {{- if and (eq (len $hosts) 0) .Values.ingress.hostname -}}
 {{- $hosts = list (dict "host" .Values.ingress.hostname "paths" (list (dict "path" "/" "pathType" "Prefix"))) -}}
@@ -10,20 +7,6 @@
 {{- if and (eq (len $tls) 0) .Values.ingress.tlsSecretName .Values.ingress.hostname -}}
 {{- $tls = list (dict "secretName" .Values.ingress.tlsSecretName "hosts" (list .Values.ingress.hostname)) -}}
 {{- end -}}
-{{- $metricsMiddlewareName := printf "%s-metrics-unavailable" (include "wildside.fullname" .) -}}
-{{- $metricsMiddlewareReference := printf "%s-%s@kubernetescrd" .Release.Namespace $metricsMiddlewareName -}}
-{{- if .Values.ingress.traefikSafeNaming -}}
-{{- $metricsMiddlewareReference = printf "%s_%s@kubernetescrd" .Release.Namespace $metricsMiddlewareName -}}
-{{- end -}}
-{{- $metricsAnnotations := deepCopy (.Values.ingress.annotations | default dict) -}}
-{{- $middlewares := list -}}
-{{- $existingMiddlewares := get $metricsAnnotations "traefik.ingress.kubernetes.io/router.middlewares" | default "" -}}
-{{- if $existingMiddlewares -}}
-{{- $middlewares = splitList "," $existingMiddlewares -}}
-{{- end -}}
-{{- $middlewares = append $middlewares $metricsMiddlewareReference -}}
-{{- $_ := set $metricsAnnotations "traefik.ingress.kubernetes.io/router.middlewares" (join "," $middlewares) -}}
-{{- $_ := set $metricsAnnotations "traefik.ingress.kubernetes.io/router.priority" "2147483647" -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -72,18 +55,27 @@ spec:
                   name: {{ .Values.service.portName | default "http" | quote }}
   {{- end }}
 ---
-# Route only the exact public metrics path through a rewrite. The scrape
-# endpoint remains available through the ClusterIP ServiceMonitor target.
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
+# The exact public metrics route targets this service, which has no selector
+# and therefore no endpoints. Ingress controllers answer with 503 instead of
+# forwarding the request to the backend's Prometheus handler, even if another
+# controller or a misconfigured annotation would otherwise expose it.
+apiVersion: v1
+kind: Service
 metadata:
-  name: {{ $metricsMiddlewareName }}
+  name: {{ include "wildside.fullname" . }}-metrics-guard
   labels:
-    {{- include "wildside.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics-guard
 spec:
-  replacePath:
-    path: /__wildside_metrics_unavailable__
+  type: ClusterIP
+  ports:
+    - name: {{ .Values.service.portName | default "http" | quote }}
+      port: {{ .Values.service.port }}
+      targetPort: {{ .Values.service.port }}
+      protocol: TCP
 ---
+# Exact paths outrank the "/" prefix rule on supported ingress controllers, so
+# the guard route wins for /metrics while the catch-all continues to serve the
+# API. The in-cluster ServiceMonitor scrapes the backend service directly.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -91,8 +83,6 @@ metadata:
   labels:
     {{- include "wildside.labels" . | nindent 4 }}
     app.kubernetes.io/component: metrics-protection
-  annotations:
-    {{- toYaml $metricsAnnotations | nindent 4 }}
 spec:
   ingressClassName: {{ .Values.ingress.className | quote }}
   {{- with $tls }}
@@ -111,7 +101,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: {{ include "wildside.fullname" $ }}
+                name: {{ include "wildside.fullname" $ }}-metrics-guard
                 port:
                   name: {{ $.Values.service.portName | default "http" | quote }}
     {{- end }}
@@ -123,7 +113,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: {{ include "wildside.fullname" . }}
+                name: {{ include "wildside.fullname" . }}-metrics-guard
                 port:
                   name: {{ .Values.service.portName | default "http" | quote }}
   {{- end }}

@@ -36,10 +36,7 @@ autoscaling:
 
 ingress:
   enabled: false
-  # Must be "traefik" when enabled: the /metrics rewrite uses a Traefik Middleware.
   className: ""
-  # Match Traefik's providers.kubernetesCRD.safeNaming setting.
-  traefikSafeNaming: false
   hostname: ""
   hosts: []
   tlsSecretName: ""

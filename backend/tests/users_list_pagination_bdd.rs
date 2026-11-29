@@ -7,6 +7,14 @@ use rstest_bdd_macros::{given, scenario, then, when};
 #[cfg(feature = "metrics")]
 use serial_test::serial;
 
+#[cfg(feature = "metrics")]
+use std::sync::Arc;
+
+#[cfg(feature = "metrics")]
+use backend::outbound::metrics::PrometheusPaginationPageMetrics;
+#[cfg(feature = "metrics")]
+use prometheus::Registry;
+
 include!("support/entrypoint.rs");
 declare_test_support!(
     atexit_cleanup,
@@ -308,4 +316,151 @@ fn unsupported_users_cursor_direction_is_rejected(world: World) {
 )]
 fn users_list_requires_a_session(world: World) {
     drop(world);
+}
+
+/// Gather the real Prometheus adapter's counters after a forward traversal to
+/// the final page and one backward step.
+#[cfg(feature = "metrics")]
+#[test]
+fn gathered_counters_match_forward_and_backward_traversals() {
+    let db = match setup_db_context().and_then(seed_users) {
+        Ok(db) => db,
+        Err(error) => {
+            let _: Option<()> = handle_cluster_setup_failure(error);
+            return;
+        }
+    };
+
+    let registry = Registry::new();
+    let metrics = Arc::new(
+        PrometheusPaginationPageMetrics::new(&registry)
+            .expect("the pagination page metrics must register"),
+    );
+    let state = flow_support::build_state(db.pool.clone(), metrics);
+    flow_support::run_async(async {
+        let app = flow_support::build_app(state).await;
+        let cookie = flow_support::login_cookie(&app).await;
+
+        let first =
+            flow_support::get_users(&app, "/api/v1/users?limit=2", Some(cookie.clone())).await;
+        let middle_path = flow_support::build_path_from_link(
+            &flow_support::link(&first, "next").expect("first page must expose a next link"),
+        );
+        let middle = flow_support::get_users(&app, &middle_path, Some(cookie.clone())).await;
+        let final_path = flow_support::build_path_from_link(
+            &flow_support::link(&middle, "next").expect("middle page must expose a next link"),
+        );
+        let final_page = flow_support::get_users(&app, &final_path, Some(cookie.clone())).await;
+        let prev_path = flow_support::build_path_from_link(
+            &flow_support::link(&final_page, "prev").expect("final page must expose a prev link"),
+        );
+        let _previous = flow_support::get_users(&app, &prev_path, Some(cookie)).await;
+    });
+
+    assert_eq!(
+        counter_value(
+            &registry,
+            "wildside_pagination_pages_total",
+            &[
+                ("endpoint", "users"),
+                ("traversal", "first"),
+                ("outcome", "continuing"),
+                ("limit_source", "explicit"),
+            ],
+        ),
+        1.0,
+        "the first page must be counted once as a continuing explicit page"
+    );
+    assert_eq!(
+        counter_value(
+            &registry,
+            "wildside_pagination_pages_total",
+            &[
+                ("endpoint", "users"),
+                ("traversal", "next"),
+                ("outcome", "continuing"),
+                ("limit_source", "explicit"),
+            ],
+        ),
+        1.0,
+        "the middle page must be counted once as a continuing explicit page"
+    );
+    assert_eq!(
+        counter_value(
+            &registry,
+            "wildside_pagination_pages_total",
+            &[
+                ("endpoint", "users"),
+                ("traversal", "next"),
+                ("outcome", "terminal"),
+                ("limit_source", "explicit"),
+            ],
+        ),
+        1.0,
+        "the final page must be counted once as a terminal explicit page"
+    );
+    assert_eq!(
+        counter_value(
+            &registry,
+            "wildside_pagination_pages_total",
+            &[
+                ("endpoint", "users"),
+                ("traversal", "prev"),
+                ("outcome", "continuing"),
+                ("limit_source", "explicit"),
+            ],
+        ),
+        1.0,
+        "the backward step must be counted once as a continuing explicit page"
+    );
+    assert_eq!(
+        counter_value(
+            &registry,
+            "wildside_pagination_pages_total",
+            &[
+                ("endpoint", "users"),
+                ("traversal", "first"),
+                ("outcome", "terminal"),
+                ("limit_source", "explicit"),
+            ],
+        ),
+        0.0,
+        "the exact series match must not count a first page as terminal"
+    );
+    for (traversal, expected_rows) in [("first", 2.0), ("next", 3.0), ("prev", 2.0)] {
+        assert_eq!(
+            counter_value(
+                &registry,
+                "wildside_pagination_rows_returned_total",
+                &[("endpoint", "users"), ("traversal", traversal)],
+            ),
+            expected_rows,
+            "the gathered rows for {traversal} must match the delivered pages"
+        );
+    }
+}
+
+/// Return one gathered counter value by metric family name and labels.
+#[cfg(feature = "metrics")]
+fn counter_value(registry: &Registry, name: &str, expected_labels: &[(&str, &str)]) -> f64 {
+    let families = registry.gather();
+    let family = families
+        .iter()
+        .find(|family| family.name() == name)
+        .expect("the pagination metric family is registered");
+    family
+        .get_metric()
+        .iter()
+        .find(|metric| {
+            expected_labels
+                .iter()
+                .all(|(expected_name, expected_value)| {
+                    metric.get_label().iter().any(|pair| {
+                        pair.name() == *expected_name && pair.value() == *expected_value
+                    })
+                })
+        })
+        .expect("the expected label name/value pairing is gathered")
+        .get_counter()
+        .value()
 }

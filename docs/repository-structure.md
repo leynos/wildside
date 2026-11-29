@@ -613,8 +613,9 @@ ______________________________________________________________________
   image. When the Prometheus Operator API is available, the Helm chart renders
   a ServiceMonitor that scrapes the backend ClusterIP service every 15 seconds.
   The chart rejects `NodePort` and `LoadBalancer` service types because the API
-  and metrics share a port. Public ingress rewrites `/metrics` to an
-  unavailable path.
+  and metrics share a port. Public ingress routes the exact `/metrics` path to
+  an endpoint-less guard service, so the handler is not reachable through the
+  public route.
 - **Feature flags**: sealed behind env/config; surfaced in OpenAPI as headers
   where relevant.
 

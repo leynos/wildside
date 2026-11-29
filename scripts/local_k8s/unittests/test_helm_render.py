@@ -89,6 +89,43 @@ def _metrics_ingress(manifests: list[Manifest]) -> Manifest:
     )
 
 
+def _service_named(manifests: list[Manifest], name: str) -> Manifest:
+    """Return the rendered Service with the given metadata name."""
+    return next(
+        manifest
+        for manifest in manifests
+        if manifest.get("kind") == "Service"
+        and isinstance(metadata := manifest.get("metadata"), dict)
+        and metadata.get("name") == name
+    )
+
+
+def _guard_service_spec(manifests: list[Manifest]) -> Manifest:
+    """Return the guard service spec, asserting it has no selector."""
+    guard = _service_named(manifests, "wildside-metrics-guard")
+    spec = _dig(guard, "spec")
+    assert isinstance(spec, dict), "the guard service must render a spec mapping"
+    assert "selector" not in spec, (
+        "the guard service must have no selector, and therefore no endpoints"
+    )
+    return spec
+
+
+def _ingress_paths(ingress: Manifest) -> list[Manifest]:
+    """Return every rendered HTTP path in an ingress, asserting its shape."""
+    rules = _dig(ingress, "spec", "rules")
+    assert isinstance(rules, list), "ingress rules must be a list"
+    paths: list[Manifest] = []
+    for rule in rules:
+        assert isinstance(rule, dict), "each ingress rule must be a mapping"
+        rule_paths = _dig(rule, "http", "paths")
+        assert isinstance(rule_paths, list), "ingress paths must be a list"
+        for path in rule_paths:
+            assert isinstance(path, dict), "each ingress path must be a mapping"
+            paths.append(path)
+    return paths
+
+
 @pytest.fixture(scope="module")
 def local_preview_render() -> str:
     """Render the wildside chart with the local preview values."""
@@ -172,7 +209,7 @@ def test_pagination_service_monitor_scrapes_the_cluster_ip_service(
     """Scrape the backend service directly, bypassing the public ingress."""
     manifests = _manifests(pagination_metrics_render)
     service_monitor = _first_of_kind(manifests, "ServiceMonitor")
-    service = _first_of_kind(manifests, "Service")
+    service = _service_named(manifests, "wildside")
 
     endpoints = _dig(service_monitor, "spec", "endpoints")
     assert isinstance(endpoints, list), "ServiceMonitor endpoints must be a list"
@@ -194,86 +231,61 @@ def test_pagination_service_monitor_scrapes_the_cluster_ip_service(
     )
 
 
-def test_public_metrics_ingress_rewrites_the_exact_metrics_path(
+def test_public_metrics_ingress_routes_to_the_guard_service(
     pagination_metrics_render: str,
 ) -> None:
     """Keep the public metrics path from reaching the Prometheus handler."""
     manifests = _manifests(pagination_metrics_render)
     metrics_ingress = _metrics_ingress(manifests)
-    middleware = _first_of_kind(manifests, "Middleware")
-    annotations = _dig(metrics_ingress, "metadata", "annotations")
-    assert isinstance(annotations, dict), (
-        "metrics ingress annotations must be a mapping"
-    )
-    assert annotations["traefik.ingress.kubernetes.io/router.middlewares"] == (
-        "wildside-wildside-metrics-unavailable@kubernetescrd"
-    ), "the exact metrics route must use its path-rewrite middleware"
-    assert (
-        annotations["traefik.ingress.kubernetes.io/router.priority"] == "2147483647"
-    ), "the protected route must outrank the catch-all ingress"
-    assert _dig(middleware, "spec", "replacePath", "path") == (
-        "/__wildside_metrics_unavailable__"
-    ), "the public route must be rewritten to a path with no metrics handler"
+    guard_spec = _guard_service_spec(manifests)
+    main_ingress = _first_of_kind(manifests, "Ingress")
 
-    rules = _dig(metrics_ingress, "spec", "rules")
-    assert isinstance(rules, list), "metrics ingress rules must be a list"
-    paths: list[Manifest] = []
-    for rule in rules:
-        assert isinstance(rule, dict), "each metrics ingress rule must be a mapping"
-        rule_paths = _dig(rule, "http", "paths")
-        assert isinstance(rule_paths, list), "metrics ingress paths must be a list"
-        for path in rule_paths:
-            assert isinstance(path, dict), "each metrics ingress path must be a mapping"
-            paths.append(path)
+    assert not any(manifest.get("kind") == "Middleware" for manifest in manifests), (
+        "metrics protection must not depend on a separately resolved middleware"
+    )
+    assert guard_spec["type"] == "ClusterIP", (
+        "the guard service must remain cluster-internal"
+    )
+    metadata = _dig(metrics_ingress, "metadata")
+    assert isinstance(metadata, dict), "metrics ingress metadata must be a mapping"
+    assert "annotations" not in metadata, (
+        "metrics protection must not depend on controller-specific annotations"
+    )
+
+    paths = _ingress_paths(metrics_ingress)
     assert len(paths) == 1, "the protected ingress must contain one exact metrics path"
     assert paths[0]["path"] == "/metrics", "the protected path must be /metrics"
     assert paths[0]["pathType"] == "Exact", (
-        "only the exact metrics endpoint is rewritten"
+        "an exact path must outrank the catch-all prefix rule"
     )
-    assert _dig(paths[0], "backend", "service", "name") == "wildside", (
-        "the rewrite route must target the backend only after middleware processing"
+    assert _dig(paths[0], "backend", "service", "name") == "wildside-metrics-guard", (
+        "the exact metrics route must target the endpoint-less guard service"
     )
 
+    main_paths = _ingress_paths(main_ingress)
+    assert main_paths, "the catch-all ingress must render at least one path"
+    assert all(
+        path.get("path") == "/" and path.get("pathType") == "Prefix"
+        for path in main_paths
+    ), "the catch-all ingress must continue to serve the API from the prefix rule"
 
-def test_metrics_middleware_reference_matches_safe_naming_mode() -> None:
-    """Use the Kubernetes CRD provider's configured middleware naming scheme."""
+
+def test_ingress_renders_with_any_controller_class() -> None:
+    """The guard route does not depend on a Traefik-specific controller."""
     rendered = _require_success(
         _render_chart(
-            "--namespace",
-            "wildside",
             "--set",
             "ingress.enabled=true",
             "--set",
-            "ingress.className=traefik",
-            "--set",
-            "ingress.traefikSafeNaming=true",
+            "ingress.className=nginx",
         )
     )
     manifests = _manifests(rendered)
     metrics_ingress = _metrics_ingress(manifests)
-    annotations = _dig(metrics_ingress, "metadata", "annotations")
-    assert isinstance(annotations, dict), (
-        "metrics ingress annotations must be a mapping"
-    )
-    assert annotations["traefik.ingress.kubernetes.io/router.middlewares"] == (
-        "wildside_wildside-metrics-unavailable@kubernetescrd"
-    ), "safeNaming references must separate namespace and middleware with an underscore"
+    _guard_service_spec(manifests)
 
-
-def test_ingress_rejects_a_controller_without_metrics_rewrite_support() -> None:
-    """Fail chart rendering instead of publishing metrics on another ingress."""
-    completed = _render_chart(
-        "--set",
-        "ingress.enabled=true",
-        "--set",
-        "ingress.className=nginx",
-    )
-
-    assert completed.returncode != 0, (
-        "a non-Traefik ingress must not render a chart that exposes /metrics"
-    )
-    assert "ingress.className must be traefik" in completed.stderr, (
-        "the chart failure must explain the metrics privacy requirement"
+    assert _dig(metrics_ingress, "spec", "ingressClassName") == "nginx", (
+        "the metrics ingress must follow the configured controller class"
     )
 
 

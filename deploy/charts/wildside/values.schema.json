@@ -104,7 +104,6 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "className": { "type": "string" },
-        "traefikSafeNaming": { "type": "boolean" },
         "hostname": { "type": "string" },
         "hosts": {
           "type": "array",
