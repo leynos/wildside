@@ -1,4 +1,19 @@
 {{- if .Values.ingress.enabled -}}
+{{- if hasKey (.Values.ingress.annotations | default dict) "traefik.ingress.kubernetes.io/router.priority" -}}
+{{- fail "ingress.annotations must not set traefik.ingress.kubernetes.io/router.priority; the chart reserves it for the metrics guard" -}}
+{{- end -}}
+{{- if not .Values.securityContext.runAsNonRoot -}}
+{{- fail "securityContext.runAsNonRoot must be true so the metrics guard port cannot be bound by the backend" -}}
+{{- end -}}
+{{- if eq (toString (.Values.securityContext.runAsUser | default 10001)) "0" -}}
+{{- fail "securityContext.runAsUser must not be 0 so the metrics guard port cannot be bound by the backend" -}}
+{{- end -}}
+{{- if has "NET_BIND_SERVICE" (.Values.securityContext.capabilities.add | default list) -}}
+{{- fail "securityContext.capabilities.add must not include NET_BIND_SERVICE; the metrics guard relies on privileged ports being unbindable" -}}
+{{- end -}}
+{{- if eq (toString (.Values.config.PORT | default "8080")) "1" -}}
+{{- fail "config.PORT must not be 1; the metrics guard reserves that privileged port" -}}
+{{- end -}}
 {{- $hosts := .Values.ingress.hosts | default list -}}
 {{- if and (eq (len $hosts) 0) .Values.ingress.hostname -}}
 {{- $hosts = list (dict "host" .Values.ingress.hostname "paths" (list (dict "path" "/" "pathType" "Prefix"))) -}}
@@ -56,10 +71,10 @@ spec:
   {{- end }}
 ---
 # The exact public metrics route targets this service. It selects the backend
-# pods so every controller sees live endpoints, but forwards to a closed port,
-# so the connection is refused instead of reaching the Prometheus handler.
-# The service's own labels omit the selector labels, keeping it out of the
-# ServiceMonitor's service selection.
+# pods so every controller sees live endpoints, but forwards to privileged
+# port 1, which the non-root backend cannot bind, so the connection is refused
+# instead of reaching the Prometheus handler. The service's own labels omit the
+# selector labels, keeping it out of the ServiceMonitor's service selection.
 apiVersion: v1
 kind: Service
 metadata:
@@ -73,14 +88,14 @@ spec:
   ports:
     - name: {{ .Values.service.portName | default "http" | quote }}
       port: {{ .Values.service.port }}
-      # No process listens on this port in the backend pod.
-      targetPort: 65535
+      # Privileged port; the non-root backend cannot bind it.
+      targetPort: 1
       protocol: TCP
 ---
-# Exact paths outrank the "/" prefix rule, and the maximum int64 priority
-# outranks any valid competing Traefik priority, so the guard route wins for
-# /metrics while the catch-all continues to serve the API. The in-cluster
-# ServiceMonitor scrapes the backend service directly.
+# The guard route uses the highest priority Traefik accepts, and the chart
+# rejects a user priority on the main ingress, so the guard wins for /metrics
+# while the catch-all continues to serve the API. The in-cluster ServiceMonitor
+# scrapes the backend service directly.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -89,9 +104,10 @@ metadata:
     {{- include "wildside.labels" . | nindent 4 }}
     app.kubernetes.io/component: metrics-protection
   annotations:
-    # Traefik parses router priority as a 64-bit int; a tie is resolved by
-    # rule length, which favours the exact path. Other controllers ignore it.
-    traefik.ingress.kubernetes.io/router.priority: "9223372036854775807"
+    # Traefik rejects user priorities above MaxInt-1000 and sorts explicit
+    # priorities ahead of default ones. The chart reserves this annotation on
+    # the main ingress so no chart-managed route can match or outrank it.
+    traefik.ingress.kubernetes.io/router.priority: "9223372036854774807"
 spec:
   ingressClassName: {{ .Values.ingress.className | quote }}
   {{- with $tls }}

@@ -114,8 +114,9 @@ def _guard_service_spec(manifests: list[Manifest]) -> Manifest:
     assert len(ports) == 1, "the guard service must expose one port"
     port = ports[0]
     assert isinstance(port, dict), "the guard port must be a mapping"
-    assert port["targetPort"] == 65535, (
-        "the guard service must forward to a port with no listener"
+    assert port["targetPort"] == 1, (
+        "the guard service must forward to a privileged port "
+        "the non-root backend cannot bind"
     )
     labels = _dig(guard, "metadata", "labels")
     assert isinstance(labels, dict), "the guard labels must be a mapping"
@@ -262,8 +263,8 @@ def test_public_metrics_ingress_routes_to_the_guard_service(
     )
     annotations = _dig(metrics_ingress, "metadata", "annotations")
     assert annotations == {
-        "traefik.ingress.kubernetes.io/router.priority": "9223372036854775807"
-    }, "the guard route must hold the maximum controller priority"
+        "traefik.ingress.kubernetes.io/router.priority": "9223372036854774807"
+    }, "the guard route must hold the maximum accepted controller priority"
 
     paths = _ingress_paths(metrics_ingress)
     assert len(paths) == 1, "the protected ingress must contain one exact metrics path"
@@ -316,4 +317,78 @@ def test_service_rejects_external_exposure_of_the_metrics_port() -> None:
     )
     assert "ClusterIP" in completed.stderr, (
         "the chart failure must explain the ClusterIP-only service requirement"
+    )
+
+
+def test_ingress_rejects_a_reserved_router_priority() -> None:
+    """Do not let another chart-managed route outrank the guard."""
+    completed = _render_chart(
+        "--set",
+        "ingress.enabled=true",
+        "--set",
+        "ingress.className=traefik",
+        "--set-json",
+        'ingress.annotations={"traefik.ingress.kubernetes.io/router.priority":"100"}',
+    )
+
+    assert completed.returncode != 0, (
+        "a user priority on the main ingress must not render"
+    )
+    assert "must not set traefik.ingress.kubernetes.io/router.priority" in (
+        completed.stderr
+    ), "the chart failure must explain the reserved priority"
+
+
+def test_ingress_rejects_a_guard_port_conflict() -> None:
+    """The backend must not be able to listen on the guard port."""
+    completed = _render_chart(
+        "--set",
+        "ingress.enabled=true",
+        "--set",
+        "ingress.className=traefik",
+        "--set",
+        "config.PORT=1",
+    )
+
+    assert completed.returncode != 0, (
+        "a backend listener on the guard port must not render"
+    )
+    assert "config.PORT must not be 1" in completed.stderr, (
+        "the chart failure must identify the conflicting listener port"
+    )
+
+
+def test_ingress_rejects_root_for_the_guard_boundary() -> None:
+    """The guard relies on the backend being unable to bind privileged ports."""
+    completed = _render_chart(
+        "--set",
+        "ingress.enabled=true",
+        "--set",
+        "ingress.className=traefik",
+        "--set",
+        "securityContext.runAsNonRoot=false",
+    )
+
+    assert completed.returncode != 0, "a root backend must not render behind the guard"
+    assert "securityContext.runAsNonRoot must be true" in completed.stderr, (
+        "the chart failure must explain the non-root requirement"
+    )
+
+
+def test_ingress_rejects_net_bind_service_for_the_guard_boundary() -> None:
+    """Do not grant the capability that would make the guard port bindable."""
+    completed = _render_chart(
+        "--set",
+        "ingress.enabled=true",
+        "--set",
+        "ingress.className=traefik",
+        "--set",
+        "securityContext.capabilities.add[0]=NET_BIND_SERVICE",
+    )
+
+    assert completed.returncode != 0, (
+        "a backend with NET_BIND_SERVICE must not render behind the guard"
+    )
+    assert "must not include NET_BIND_SERVICE" in completed.stderr, (
+        "the chart failure must explain the capability requirement"
     )

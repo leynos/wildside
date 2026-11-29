@@ -614,8 +614,9 @@ ______________________________________________________________________
   a ServiceMonitor that scrapes the backend ClusterIP service every 15 seconds.
   The chart rejects `NodePort` and `LoadBalancer` service types because the API
   and metrics share a port. Public ingress routes the exact `/metrics` path to
-  a guard service that selects the backend pods but forwards to a closed port,
-  so the handler is not reachable through the public route.
+  a guard service that selects the backend pods but forwards to privileged port
+  1, which the non-root backend cannot bind, so the handler is not reachable
+  through the public route.
 - **Feature flags**: sealed behind env/config; surfaced in OpenAPI as headers
   where relevant.
 
