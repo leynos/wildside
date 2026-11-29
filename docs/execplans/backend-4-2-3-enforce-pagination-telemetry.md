@@ -496,7 +496,7 @@ which satisfies the roadmap wording without touching a shared wire format.
   token tests, 676 workflow-contract tests (1 skipped), 124 script tests (13
   skipped), and 14 lint-actions tests. Commit, push, and the next assessment
   round follow.
-- [ ] (2026-11-29) The fourth completeness assessment (Assessment-ID
+- [x] (2026-11-29) The fourth completeness assessment (Assessment-ID
   `ep459-completeness-2026-11-29-05`) found that `config.PORT=01` and a
   secret-sourced `PORT` could select the guard port, that a zero
   `net.ipv4.ip_unprivileged_port_start` makes privileged ports bindable, and
@@ -506,8 +506,15 @@ which satisfies the roadmap wording without touching a shared wire format.
   copies the main ingress annotations while the chart keeps the priority.
   Render tests cover each rejection and the annotation copy, and the Helm tests
   are split into `test_helm_render.py`, `test_helm_metrics_guard.py`, and
-  `test_helm_assertions.py` to stay under the file limit. Final gates and
-  reassessment remain.
+  `test_helm_assertions.py` to stay under the file limit. Gates 1-8 passed on
+  this tree (`repair8-final` logs): nextest 2,791 passed (4 skipped), the three
+  compile-fail targets, 92 Vitest cases, 170 Bun tests, 3 token tests, 676
+  workflow-contract tests (1 skipped), 129 script tests (13 skipped), and 14
+  lint-actions tests. The first `make yamllint` run rejected the rendered
+  sysctl indentation; the deployment now emits the list explicitly, and the
+  chart-specific gates were re-run green (`make yamllint`,
+  `helm lint --strict`, and `make test-scripts` with 129 passed). Reassessment
+  and hosted checks follow.
 
 ## Surprises & discoveries
 
