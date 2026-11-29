@@ -435,6 +435,15 @@ which satisfies the roadmap wording without touching a shared wire format.
   combined `make test` invocation was stopped by the gate runner's time cap
   after nextest had passed; the unobserved phases were then run separately and
   all passed. Hosted CI and V-IMAGE-SCRAPE remain for the pushed head.
+- [ ] (2026-11-29) The first hosted run of the new `pagination-image` job
+  failed while linking build scripts: the production build image did not
+  install the linker selected by `-fuse-ld=mold`, even though
+  `.cargo/config.toml` selects `-Clink-arg=-fuse-ld=mold` for Linux builds. The
+  builder stage now installs the Debian package that provides the
+  `-fuse-ld=mold` linker (including `ld.mold`). A local container check
+  confirmed that a release build links through `-fuse-ld=mold` once the package
+  is installed. Hosted re-run and V-IMAGE-SCRAPE evidence are pending, and the
+  ExecPlan completeness assessment must be renewed for the repaired head.
 
 ## Surprises & discoveries
 
@@ -572,6 +581,15 @@ which satisfies the roadmap wording without touching a shared wire format.
   verification obligations. Every production and test path touched was named by
   the plan's milestones or verification plan, so this is an estimate miss, not
   unplanned scope; it is recorded here instead of being treated as a breach.
+
+- Observation (2026-11-29): the new production-image job exposed that the
+  Dockerfile had never been built in CI. The builder image honours the
+  repository's pinned nightly through `rust-toolchain.toml`, so the nightly
+  flags work, but the rust image had no linker for `-fuse-ld=mold` even though
+  `.cargo/config.toml` passes `-fuse-ld=mold`; every build-script link failed
+  with `collect2: fatal error: cannot find 'ld'`. Installing the Debian package
+  that provides `-fuse-ld=mold` (and `/usr/bin/ld.mold`) is sufficient; a
+  minimal container build confirmed the link succeeds after the install.
 
 ## Decision log
 
