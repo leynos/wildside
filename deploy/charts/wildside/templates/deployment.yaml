@@ -79,15 +79,20 @@ spec:
           {{- $cfg := .Values.config | default dict }}
           {{- $sec := .Values.secretEnvFromKeys | default dict }}
           {{- $name := include "wildside.effectiveSecretName" . }}
-          {{- include "wildside.validateSecrets" . -}}
-          {{- if or (gt (len $cfg) 0) (gt (len $sec) 0) }}
+          {{- include "wildside.validateSecrets" . }}
           env:
+            # The listener port is chart-owned so an image ENV cannot select
+            # the privileged port reserved by the metrics guard.
+            - name: PORT
+              value: {{ $.Values.config.PORT | default "8080" | quote }}
             {{- range $k, $_ := $cfg }}
+            {{- if ne $k "PORT" }}
             - name: {{ $k }}
               valueFrom:
                 configMapKeyRef:
                   name: {{ include "wildside.fullname" $ }}-config
                   key: {{ $k }}
+            {{- end }}
             {{- end }}
             {{- range $k, $secretKey := $sec }}
             - name: {{ $k }}
@@ -97,7 +102,6 @@ spec:
                   key: {{ $secretKey | quote }}
                   optional: {{ $.Values.allowMissingSecret | default true }}
             {{- end }}
-          {{- end }}
 {{- with .Values.securityContext }}
           securityContext:
 {{ toYaml . | replace "drop:\n  -" "drop:\n    -" | nindent 12 }}

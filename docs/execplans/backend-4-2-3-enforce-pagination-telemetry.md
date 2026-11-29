@@ -515,6 +515,20 @@ which satisfies the roadmap wording without touching a shared wire format.
   chart-specific gates were re-run green (`make yamllint`,
   `helm lint --strict`, and `make test-scripts` with 129 passed). Reassessment
   and hosted checks follow.
+- [x] (2026-11-29) The fifth completeness assessment (Assessment-ID
+  `ep459-completeness-2026-11-29-06`) found a path-rewrite bypass through
+  custom ingress paths and annotations, privileged-mode and image-sourced
+  `PORT` bypasses, a numeric-zero `runAsUser` hole, and asked for a seeded
+  listening-server acceptance sequence. Repairs: ingress annotations are
+  allowlisted to non-rewriting TLS and certificate keys, non-`/` paths are
+  rejected, privileged mode and `ALL`/`NET_BIND_SERVICE` capabilities are
+  rejected, the pod always sets `PORT` from the chart, the numeric-zero check
+  no longer applies `default`, and a seeded listening-server test scrapes the
+  real metrics endpoint after first/next/next/prev. All nine gates passed on
+  this tree (`repair9-final` logs): nextest 2,792 passed (4 skipped), the three
+  compile-fail targets, 92 Vitest cases, 170 Bun tests, 3 token tests, 676
+  workflow-contract tests (1 skipped), 135 script tests (13 skipped), and 14
+  lint-actions tests. Commit, push, and reassessment follow.
 
 ## Surprises & discoveries
 
@@ -677,6 +691,12 @@ which satisfies the roadmap wording without touching a shared wire format.
   and the chart rejects a user priority annotation on the main ingress. The
   guard copies the main ingress annotations so both routes match the same TLS
   mode and entrypoints.
+
+- Observation (2026-11-29): an external-path guard cannot cover paths that a
+  rewriting middleware changes before they reach the backend. The public
+  listener must be constrained at configuration time: reject non-`/` paths and
+  rewriting annotations, make the listener port chart-owned, and reject
+  privilege escalations that would let the backend bind the guard port.
 
 ## Decision log
 
@@ -845,12 +865,27 @@ which satisfies the roadmap wording without touching a shared wire format.
   scrapes the main ClusterIP service. Date/Author: 2026-11-29, execution lead,
   responding to the third and fourth assessments.
 
-- Decision (2026-11-29): add a real-adapter traversal test to discharge
+- Decision (2026-11-29): reject path-rewriting ingress configurations and
+  make the listener port and privilege chart-controlled, rather than extending
+  the external guard. Rationale: a custom `/api` path combined with a
+  `StripPrefix` middleware can forward `/api/metrics` to the backend as
+  `/metrics`, which the external guard cannot match; an image ENV or a
+  privileged container can also reopen port 1. The chart now allowlists only
+  non-rewriting TLS and certificate annotations, requires ingress paths to be
+  exactly `/` with `Prefix`, rejects privileged mode, always sets `PORT` from
+  the chart so the image ENV cannot choose it, and checks a numeric-zero
+  `runAsUser` without Helm's zero-dropping `default`. A seeded listening-server
+  test covers the full traversal and scrape. Date/Author: 2026-11-29, execution
+  lead, responding to the fifth assessment.
+
+- Decision (2026-11-29): add two real-adapter traversal tests to discharge
   V-COUNTS-MATCH at the Prometheus boundary. Rationale: the embedded-PostgreSQL
   BDD scenarios record observations before the adapter, so they cannot prove
-  the gathered counter totals. The new test drives the real HTTP server, the
-  real `PrometheusPaginationPageMetrics` adapter, and a fresh registry through
-  first/next/next/prev and asserts the exact page and row totals. Date/Author:
+  the gathered counter totals. One test drives an in-process Actix test
+  service, the real `PrometheusPaginationPageMetrics` adapter, and a fresh
+  registry through first/next/next/prev. The second starts a seeded listening
+  server with the real metrics layer and asserts the exact scraped totals, so
+  the acceptance sequence also covers the listening HTTP boundary. Date/Author:
   2026-11-29, execution lead, responding to the assessment.
 
 - Decision (2026-11-29): format the trace identifier only when the page-delivery
@@ -1201,12 +1236,16 @@ Non-blocking pre-existing noise: two Redocly `no-unused-components` warnings in
   `backend/tests/features/users_list_pagination.feature` and
   `backend/tests/users_list_pagination_bdd/`. Evidence: red — the new scenarios
   fail because no counter moves; green — the recorded observation sequence
-  matches the scenario table. Boundary evidence (2026-11-29): the new
-  `gathered_counters_match_forward_and_backward_traversals` test drives the
-  real HTTP server, the real `PrometheusPaginationPageMetrics` adapter, and a
-  fresh registry through first/next/next/prev, then asserts gathered page
-  totals of one each for first-continuing, next-continuing, next-terminal, and
-  prev-continuing, and row totals of 2, 3, and 2; it also asserts that the
+  matches the scenario table. Boundary evidence (2026-11-29): the
+  `gathered_counters_match_forward_and_backward_traversals` test drives an
+  in-process Actix test service, the real `PrometheusPaginationPageMetrics`
+  adapter, and a fresh registry through first/next/next/prev, then asserts
+  gathered page totals of one each for first-continuing, next-continuing,
+  next-terminal, and prev-continuing, and row totals of 2, 3, and 2. The
+  `seeded_listening_server_gathers_forward_and_backward_totals` test repeats
+  the sequence through a seeded listening server with the metrics layer and
+  asserts the same values in the scraped exposition, so the listening HTTP
+  boundary is covered separately. The in-process test also asserts that the
   first-terminal series is zero. Log: `/tmp/focused-prom-traversal.out`.
   Non-vacuity: the scenarios and the gathered test assert exact counter values,
   not merely non-zero ones, so an implementation that increments on every

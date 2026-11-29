@@ -46,6 +46,8 @@ ingress:
 # Non-secret configuration. Keys become environment variables via a ConfigMap.
 config:
   APP_ENV: "development"
+  # Chart-owned listener port; the image ENV must not choose it.
+  PORT: "8080"
 
 # Reference an externally managed Secret; map environment variables to keys.
 existingSecretName: ""

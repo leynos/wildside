@@ -38,9 +38,9 @@ pub(crate) const ORDERED_USER_IDS: [&str; 5] = [
 ];
 
 pub(crate) struct DbContext {
-    database_url: String,
+    pub(crate) database_url: String,
     pub(crate) pool: DbPool,
-    _database: TemporaryDatabase,
+    pub(crate) _database: TemporaryDatabase,
 }
 
 #[derive(Default)]

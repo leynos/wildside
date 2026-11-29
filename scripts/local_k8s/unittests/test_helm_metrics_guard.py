@@ -224,13 +224,53 @@ def test_service_rejects_external_exposure_of_the_metrics_port() -> None:
             id="secret-listener-port",
         ),
         pytest.param(
+            ("--set", "securityContext.privileged=true"),
+            "securityContext.privileged must be false",
+            id="privileged-mode",
+        ),
+        pytest.param(
+            (
+                "--set-json",
+                (
+                    'securityContext={"runAsNonRoot":true,"runAsUser":0,'
+                    '"capabilities":{"drop":["ALL"]}}'
+                ),
+            ),
+            "securityContext.runAsUser must not be 0",
+            id="numeric-root-user",
+        ),
+        pytest.param(
+            (
+                "--set-json",
+                (
+                    'ingress.annotations={"traefik.ingress.kubernetes.io/router.middlewares":'
+                    '"metrics-rewrite@kubernetescrd"}'
+                ),
+            ),
+            "path-rewriting annotations could bypass the metrics guard",
+            id="rewrite-annotation",
+        ),
+        pytest.param(
+            (
+                "--set-json",
+                'ingress.hosts=[{"paths":[{"path":"/api","pathType":"Prefix"}]}]',
+            ),
+            "paths must be exactly / with pathType Prefix",
+            id="extra-path",
+        ),
+        pytest.param(
             ("--set", "securityContext.runAsNonRoot=false"),
             "securityContext.runAsNonRoot must be true",
             id="root-backend",
         ),
         pytest.param(
+            ("--set", "securityContext.capabilities.add[0]=ALL"),
+            "must not include ALL",
+            id="all-capabilities",
+        ),
+        pytest.param(
             ("--set", "securityContext.capabilities.add[0]=NET_BIND_SERVICE"),
-            "must not include NET_BIND_SERVICE",
+            "must not include ALL",
             id="bind-capability",
         ),
         pytest.param(
@@ -263,4 +303,33 @@ def test_guard_boundary_rejections(
     )
     assert expected_error in completed.stderr, (
         "the chart failure must explain the rejected guard condition"
+    )
+
+
+def test_listener_port_is_chart_controlled(
+    pagination_metrics_render: str,
+) -> None:
+    """An image ENV must not choose the backend listener port."""
+    manifests = manifests_of(pagination_metrics_render)
+    data = dig(first_of_kind(manifests, "ConfigMap"), "data")
+    assert isinstance(data, dict), "the config map data must be a mapping"
+    assert data["PORT"] == "8080", "the chart must own the default listener port"
+
+    containers = dig(
+        first_of_kind(manifests, "Deployment"),
+        "spec",
+        "template",
+        "spec",
+        "containers",
+    )
+    assert isinstance(containers, list), "containers must be a list"
+    container = containers[0]
+    assert isinstance(container, dict), "the container must be a mapping"
+    env = dig(container, "env")
+    assert isinstance(env, list), "container env must be a list"
+    port = next(
+        entry for entry in env if isinstance(entry, dict) and entry["name"] == "PORT"
+    )
+    assert port["value"] == "8080", (
+        "the pod must override any image PORT with the chart value"
     )

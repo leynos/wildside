@@ -27,6 +27,10 @@ mod page_metrics;
 #[path = "users_list_pagination_bdd/page_metrics_prometheus.rs"]
 mod page_metrics_prometheus;
 
+#[cfg(feature = "metrics")]
+#[path = "users_list_pagination_bdd/page_metrics_listening.rs"]
+mod page_metrics_listening;
+
 use flow_support::{
     ORDERED_USER_IDS, World, assert_error, assert_error_trace_id, assert_full_traversal,
     assert_next_only, assert_prev_only, assert_status, assert_users, run_authenticated_request,

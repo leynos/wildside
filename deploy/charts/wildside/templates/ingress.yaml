@@ -5,11 +5,15 @@
 {{- if not .Values.securityContext.runAsNonRoot -}}
 {{- fail "securityContext.runAsNonRoot must be true so the metrics guard port cannot be bound by the backend" -}}
 {{- end -}}
-{{- if eq (toString (.Values.securityContext.runAsUser | default 10001)) "0" -}}
+{{- if and (hasKey .Values.securityContext "runAsUser") (eq (int .Values.securityContext.runAsUser) 0) -}}
 {{- fail "securityContext.runAsUser must not be 0 so the metrics guard port cannot be bound by the backend" -}}
 {{- end -}}
-{{- if has "NET_BIND_SERVICE" (.Values.securityContext.capabilities.add | default list) -}}
-{{- fail "securityContext.capabilities.add must not include NET_BIND_SERVICE; the metrics guard relies on privileged ports being unbindable" -}}
+{{- if .Values.securityContext.privileged -}}
+{{- fail "securityContext.privileged must be false; a privileged backend receives NET_BIND_SERVICE and could bind the metrics guard port" -}}
+{{- end -}}
+{{- $addedCapabilities := .Values.securityContext.capabilities.add | default list -}}
+{{- if or (has "ALL" $addedCapabilities) (has "NET_BIND_SERVICE" $addedCapabilities) (has "CAP_NET_BIND_SERVICE" $addedCapabilities) -}}
+{{- fail "securityContext.capabilities.add must not include ALL, NET_BIND_SERVICE, or CAP_NET_BIND_SERVICE; the metrics guard relies on privileged ports being unbindable" -}}
 {{- end -}}
 {{- if eq (int (.Values.config.PORT | default "8080")) 1 -}}
 {{- fail "config.PORT must not resolve to 1; the metrics guard reserves that privileged port" -}}
@@ -24,11 +28,24 @@
 {{- if or (eq $portStart "") (lt (int $portStart) 1024) -}}
 {{- fail "podSecurityContext.sysctls must set net.ipv4.ip_unprivileged_port_start to at least 1024 so the non-root backend cannot bind the metrics guard port" -}}
 {{- end -}}
+{{- $allowedAnnotations := list "traefik.ingress.kubernetes.io/router.tls" "traefik.ingress.kubernetes.io/router.tls.options" "traefik.ingress.kubernetes.io/router.entrypoints" "nginx.ingress.kubernetes.io/ssl-redirect" "nginx.ingress.kubernetes.io/force-ssl-redirect" -}}
+{{- range $key, $_ := (.Values.ingress.annotations | default dict) -}}
+{{- if not (or (hasPrefix "cert-manager.io/" $key) (has $key $allowedAnnotations)) -}}
+{{- fail (printf "ingress.annotations key %q is not permitted; path-rewriting annotations could bypass the metrics guard" $key) -}}
+{{- end -}}
+{{- end -}}
 {{- $guardAnnotations := deepCopy (.Values.ingress.annotations | default dict) -}}
 {{- $_ := set $guardAnnotations "traefik.ingress.kubernetes.io/router.priority" "9223372036854774807" -}}
 {{- $hosts := .Values.ingress.hosts | default list -}}
 {{- if and (eq (len $hosts) 0) .Values.ingress.hostname -}}
 {{- $hosts = list (dict "host" .Values.ingress.hostname "paths" (list (dict "path" "/" "pathType" "Prefix"))) -}}
+{{- end -}}
+{{- range $hostConfig := $hosts -}}
+{{- range ($hostConfig.paths | default (list (dict "path" "/" "pathType" "Prefix"))) -}}
+{{- if or (ne (.path | default "/") "/") (ne (.pathType | default "Prefix") "Prefix") -}}
+{{- fail "ingress.hosts paths must be exactly / with pathType Prefix; another path combined with a rewrite could reach /metrics" -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- $tls := .Values.ingress.tls | default list -}}
 {{- if and (eq (len $tls) 0) .Values.ingress.tlsSecretName .Values.ingress.hostname -}}
