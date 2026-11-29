@@ -496,6 +496,18 @@ which satisfies the roadmap wording without touching a shared wire format.
   token tests, 676 workflow-contract tests (1 skipped), 124 script tests (13
   skipped), and 14 lint-actions tests. Commit, push, and the next assessment
   round follow.
+- [ ] (2026-11-29) The fourth completeness assessment (Assessment-ID
+  `ep459-completeness-2026-11-29-05`) found that `config.PORT=01` and a
+  secret-sourced `PORT` could select the guard port, that a zero
+  `net.ipv4.ip_unprivileged_port_start` makes privileged ports bindable, and
+  that the guard missed the main route's TLS and entrypoint annotations.
+  Repairs: `PORT` is validated through integer conversion, `secretEnvFromKeys`
+  rejects `PORT`, the pod sets and requires the 1024 sysctl, and the guard
+  copies the main ingress annotations while the chart keeps the priority.
+  Render tests cover each rejection and the annotation copy, and the Helm tests
+  are split into `test_helm_render.py`, `test_helm_metrics_guard.py`, and
+  `test_helm_assertions.py` to stay under the file limit. Final gates and
+  reassessment remain.
 
 ## Surprises & discoveries
 
@@ -650,10 +662,14 @@ which satisfies the roadmap wording without touching a shared wire format.
   previously allowed the backend to listen on that port. The final design
   selects the backend pods (live endpoints) and forwards to privileged port 1,
   which the non-root backend cannot bind; the chart now fails rendering if the
-  backend would run as root, gain `NET_BIND_SERVICE`, or listen on port 1.
+  backend would run as root, gain `NET_BIND_SERVICE`, listen on port 1 in any
+  decimal form, or supply `PORT` through `secretEnvFromKeys`, and it requires
+  the pod's `net.ipv4.ip_unprivileged_port_start` sysctl to be at least 1024.
   Traefik also rejects user router priorities above `MaxInt-1000` and sorts
   explicit priorities ahead of default ones, so the guard uses `MaxInt-1000`
-  and the chart rejects a user priority annotation on the main ingress.
+  and the chart rejects a user priority annotation on the main ingress. The
+  guard copies the main ingress annotations so both routes match the same TLS
+  mode and entrypoints.
 
 ## Decision log
 
@@ -811,13 +827,16 @@ which satisfies the roadmap wording without touching a shared wire format.
   backend could be configured to listen on it. The final design keeps live
   endpoints by selecting the backend pods, but targets a privileged port the
   non-root backend cannot bind; the chart fails rendering if the backend would
-  run as root, add `NET_BIND_SERVICE`, or set `config.PORT` to the guard port.
-  Traefik rejects user priorities above `MaxInt-1000` and sorts explicit
+  run as root, add `NET_BIND_SERVICE`, configure `PORT` to the guard port in
+  any decimal form, or supply `PORT` through `secretEnvFromKeys`, and it
+  requires the pod sysctl `net.ipv4.ip_unprivileged_port_start` to be at least
+  1024. Traefik rejects user priorities above `MaxInt-1000` and sorts explicit
   priorities ahead of default ones, so the guard uses `MaxInt-1000` and the
-  chart rejects a user `router.priority` annotation on the main ingress. It
-  needs no middleware, and the in-cluster ServiceMonitor still scrapes the main
-  ClusterIP service. Date/Author: 2026-11-29, execution lead, responding to the
-  third assessment.
+  chart rejects a user `router.priority` annotation on the main ingress. The
+  guard copies the main ingress annotations so it matches the same entrypoints
+  and TLS mode. It needs no middleware, and the in-cluster ServiceMonitor still
+  scrapes the main ClusterIP service. Date/Author: 2026-11-29, execution lead,
+  responding to the third and fourth assessments.
 
 - Decision (2026-11-29): add a real-adapter traversal test to discharge
   V-COUNTS-MATCH at the Prometheus boundary. Rationale: the embedded-PostgreSQL

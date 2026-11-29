@@ -357,10 +357,13 @@ backend pods but forwards to privileged port 1, which the non-root backend
 cannot bind, so the connection is refused before it can reach the Prometheus
 handler. The guard route does not depend on a separately resolved middleware or
 on empty-service handling, and it holds the highest router priority Traefik
-accepts. The chart rejects a user router priority on the main ingress and fails
-rendering if the backend is configured to run as root, gain `NET_BIND_SERVICE`,
-or listen on port 1. This instrumentation does not change client pagination
-behaviour.
+accepts. It copies the main ingress annotations, so both routes match the same
+TLS mode and entrypoints. The chart rejects a user router priority on the main
+ingress and fails rendering if the backend would run as root, gain
+`NET_BIND_SERVICE`, listen on port 1 (including numeric forms such as `01`),
+supply `PORT` through `secretEnvFromKeys`, or lower the pod's
+`net.ipv4.ip_unprivileged_port_start` sysctl below 1024. This instrumentation
+does not change client pagination behaviour.
 
 The chart requires `service.type: ClusterIP`; it rejects `NodePort` and
 `LoadBalancer` because either would expose the shared API and metrics port

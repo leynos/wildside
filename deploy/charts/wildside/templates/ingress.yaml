@@ -11,9 +11,21 @@
 {{- if has "NET_BIND_SERVICE" (.Values.securityContext.capabilities.add | default list) -}}
 {{- fail "securityContext.capabilities.add must not include NET_BIND_SERVICE; the metrics guard relies on privileged ports being unbindable" -}}
 {{- end -}}
-{{- if eq (toString (.Values.config.PORT | default "8080")) "1" -}}
-{{- fail "config.PORT must not be 1; the metrics guard reserves that privileged port" -}}
+{{- if eq (int (.Values.config.PORT | default "8080")) 1 -}}
+{{- fail "config.PORT must not resolve to 1; the metrics guard reserves that privileged port" -}}
 {{- end -}}
+{{- if hasKey (.Values.secretEnvFromKeys | default dict) "PORT" -}}
+{{- fail "secretEnvFromKeys must not supply PORT; the metrics guard relies on the listener port being chart-controlled" -}}
+{{- end -}}
+{{- $portStart := "" -}}
+{{- range (.Values.podSecurityContext.sysctls | default list) -}}
+{{- if eq .name "net.ipv4.ip_unprivileged_port_start" -}}{{- $portStart = toString .value -}}{{- end -}}
+{{- end -}}
+{{- if or (eq $portStart "") (lt (int $portStart) 1024) -}}
+{{- fail "podSecurityContext.sysctls must set net.ipv4.ip_unprivileged_port_start to at least 1024 so the non-root backend cannot bind the metrics guard port" -}}
+{{- end -}}
+{{- $guardAnnotations := deepCopy (.Values.ingress.annotations | default dict) -}}
+{{- $_ := set $guardAnnotations "traefik.ingress.kubernetes.io/router.priority" "9223372036854774807" -}}
 {{- $hosts := .Values.ingress.hosts | default list -}}
 {{- if and (eq (len $hosts) 0) .Values.ingress.hostname -}}
 {{- $hosts = list (dict "host" .Values.ingress.hostname "paths" (list (dict "path" "/" "pathType" "Prefix"))) -}}
@@ -104,10 +116,9 @@ metadata:
     {{- include "wildside.labels" . | nindent 4 }}
     app.kubernetes.io/component: metrics-protection
   annotations:
-    # Traefik rejects user priorities above MaxInt-1000 and sorts explicit
-    # priorities ahead of default ones. The chart reserves this annotation on
-    # the main ingress so no chart-managed route can match or outrank it.
-    traefik.ingress.kubernetes.io/router.priority: "9223372036854774807"
+    # The guard copies the main ingress annotations so both routes match the
+    # same entrypoints and TLS mode; the priority is chart-owned.
+    {{- toYaml $guardAnnotations | nindent 4 }}
 spec:
   ingressClassName: {{ .Values.ingress.className | quote }}
   {{- with $tls }}
