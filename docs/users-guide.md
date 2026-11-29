@@ -370,8 +370,10 @@ environment cannot choose the listener port, and it fails rendering if the
 backend would run as root (including a numeric `runAsUser: 0`), use privileged
 mode, gain `NET_BIND_SERVICE`, listen on port 1 in any decimal form, supply
 `PORT` through `secretEnvFromKeys`, or lower the pod's
-`net.ipv4.ip_unprivileged_port_start` sysctl below 1024. This instrumentation
-does not change client pagination behaviour.
+`net.ipv4.ip_unprivileged_port_start` sysctl below 1024. The boundary is
+verified against Traefik v3.8; other ingress controllers rely on exact-path
+precedence and the chart's render checks, not on a live test. This
+instrumentation does not change client pagination behaviour.
 
 The chart requires `service.type: ClusterIP`; it rejects `NodePort` and
 `LoadBalancer` because either would expose the shared API and metrics port

@@ -1,5 +1,6 @@
 //! Seeded, listening-server pagination telemetry acceptance.
 
+use std::collections::BTreeMap;
 use std::net::TcpListener;
 use std::time::Duration;
 
@@ -174,6 +175,7 @@ async fn scrape(client: &Client, base: &str) -> String {
 }
 
 fn assert_gathered_metrics(metrics: &str) {
+    let samples = samples(metrics);
     for (series, expected) in [
         (
             format!(
@@ -212,23 +214,20 @@ fn assert_gathered_metrics(metrics: &str) {
             "2",
         ),
     ] {
-        assert_series(metrics, &series, expected);
+        assert_eq!(
+            samples.get(series.as_str()).copied(),
+            Some(expected),
+            "the listening-server scrape must report exactly {expected} for {series}"
+        );
     }
 }
 
-fn assert_series(metrics: &str, series: &str, expected: &str) {
-    let value = metrics.lines().find_map(|line| {
-        line.strip_prefix(series)
-            .and_then(|rest| rest.strip_prefix(' '))
-    });
-    let Some(value) = value else {
-        panic!("the listening-server scrape must contain {series}");
-    };
-    assert_eq!(
-        value.trim(),
-        expected,
-        "the listening-server scrape must report exactly {expected} for {series}"
-    );
+fn samples(metrics: &str) -> BTreeMap<&str, &str> {
+    metrics
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.rsplit_once(' '))
+        .collect()
 }
 
 #[test]

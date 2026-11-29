@@ -384,14 +384,16 @@ which satisfies the roadmap wording without touching a shared wire format.
   and routes the exact public `/metrics` path to a guard service that selects
   the backend pods but forwards to privileged port 1, which the non-root
   backend cannot bind. Public connections are therefore refused before reaching
-  the handler, on any ingress controller, while the in-cluster ServiceMonitor
-  scrapes the ClusterIP service directly. A new `pagination-image` CI job
-  builds the production image, waits for liveness, and asserts `GET /metrics`
-  exposes `wildside_pagination_pages_total` (V-IMAGE-SCRAPE; hosted run pending
-  on the pushed head). The workflow-inventory doctests were updated for the new
-  CI job. `googletest` 0.14 is used by the focused observation invariant, and
-  the developers' guide records the `#[gtest]`-before-`#[rstest]` convention.
-  Gate evidence: `make check-fmt`, `make lint` (exit 0; only the pre-existing
+  the handler on the verified Traefik v3.8 configuration (other controllers
+  rely on exact-path precedence and the same render checks but are not
+  live-verified), while the in-cluster ServiceMonitor scrapes the ClusterIP
+  service directly. A new `pagination-image` CI job builds the production
+  image, waits for liveness, and asserts `GET /metrics` exposes
+  `wildside_pagination_pages_total` (V-IMAGE-SCRAPE; hosted run pending on the
+  pushed head). The workflow-inventory doctests were updated for the new CI job.
+  `googletest` 0.14 is used by the focused observation invariant, and the
+  developers' guide records the `#[gtest]`-before-`#[rstest]` convention. Gate
+  evidence: `make check-fmt`, `make lint` (exit 0; only the pre-existing
   Dependabot workflow truthy warning), `make typecheck`, `make test`,
   `cargo check -p backend --no-default-features`, `make markdownlint`,
   `make nixie`, `helm lint --strict`, and `make yamllint` all passed
@@ -453,18 +455,18 @@ which satisfies the roadmap wording without touching a shared wire format.
   pre-repair candidate. Repairs now in the tree: a guard service that selects
   the backend pods but forwards to privileged port 1, which the non-root
   backend cannot bind replaces the Traefik middleware route so protection fails
-  closed on any controller; a real-adapter traversal test discharges
-  V-COUNTS-MATCH at the Prometheus boundary; the derived PromQL aggregates
-  compatible labels and includes the first page; the `record`-to-`increment`
-  mutation failed the log test while leaving the counter test green, with both
-  outcomes recorded; the ingress guard-removal mutation failed both guard
-  tests; the trace-ID formatting is behind `tracing::enabled!`; and the scope
-  disposition is in the Decision log. All nine gates passed on the repaired tree
-  (`repair3-final` logs): nextest 2,791 passed (4 skipped), the three
-  compile-fail targets, 92 Vitest cases, 170 Bun tests, 3 token tests, 676
-  workflow-contract tests (1 skipped), 120 script tests (13 skipped), and 14
-  lint-actions tests. Commit, the repaired-head assessment renewal, and hosted
-  checks follow.
+  closed on the verified Traefik v3.8 controller; a real-adapter traversal test
+  discharges V-COUNTS-MATCH at the Prometheus boundary; the derived PromQL
+  aggregates compatible labels and includes the first page; the
+  `record`-to-`increment` mutation failed the log test while leaving the
+  counter test green, with both outcomes recorded; the ingress guard-removal
+  mutation failed both guard tests; the trace-ID formatting is behind
+  `tracing::enabled!`; and the scope disposition is in the Decision log. All
+  nine gates passed on the repaired tree (`repair3-final` logs): nextest 2,791
+  passed (4 skipped), the three compile-fail targets, 92 Vitest cases, 170 Bun
+  tests, 3 token tests, 676 workflow-contract tests (1 skipped), 120 script
+  tests (13 skipped), and 14 lint-actions tests. Commit, the repaired-head
+  assessment renewal, and hosted checks follow.
 - [x] (2026-11-29) The second completeness assessment (Assessment-ID
   `ep459-completeness-2026-11-29-03`) found two issues: a selector-less guard
   service fails open because Traefik's default `allowEmptyServices=false` skips
@@ -531,6 +533,18 @@ which satisfies the roadmap wording without touching a shared wire format.
   lint-actions tests. The listening-server test was then split into small
   helpers to clear CodeScene's large-method advisory, with the focused test and
   `make lint` re-run green. Commit, push, and reassessment follow.
+- [x] (2026-11-29) Live ingress verification on a kind cluster with Traefik
+  v3.8 (chart 43.0.0). Public `/metrics` returned `502` with no pagination
+  family, `/health/live` returned `200`, and `/api/v1/users` returned `401`;
+  `/metrics/` and `/foo/metrics` returned `404`. The in-cluster ClusterIP
+  service returned `/metrics` with the family. Traefik's router table showed
+  the guard `Path("/metrics")` at priority `MaxInt-1000` and the main
+  `PathPrefix("/")` at `15`. After setting `router.tls=true` and
+  `router.entrypoints=websecure`, both routers moved to the TLS entrypoint,
+  public HTTPS `/metrics` stayed `502`, HTTPS `/health/live` was `200`, and the
+  web entrypoint exposed no route. ServiceMonitor discovery by a live
+  Prometheus was not exercised; the in-cluster endpoint and render tests cover
+  the target. Evidence: `/tmp/live-ingress-verification.out`.
 
 ## Surprises & discoveries
 
@@ -928,11 +942,13 @@ used a Traefik `Middleware` rewrite, but review showed that a missing
 middleware reference can fail open and that a fixed router priority is not a
 controller-independent guarantee. The final design points the exact route at a
 service that selects the backend pods but forwards to privileged port 1, which
-the non-root backend cannot bind, so it fails closed on any ingress controller
-and needs no controller-specific configuration. Second, Helm validates
-`values.schema.json` before rendering templates, so a schema enum produces a
-`service/type` error path rather than the template guard's `service.type`
-message; the render test accepts either spelling because both guards exist.
+the non-root backend cannot bind, so it fails closed on the verified Traefik
+v3.8 controller; other controllers rely on exact-path precedence and the
+chart's render checks and needs no controller-specific configuration. Second,
+Helm validates `values.schema.json` before rendering templates, so a schema
+enum produces a `service/type` error path rather than the template guard's
+`service.type` message; the render test accepts either spelling because both
+guards exist.
 
 ## Context and orientation
 
@@ -1463,8 +1479,10 @@ Conventions belong in the developers' guide.
   `pagination-image` job on `d698c92`. Conformance: the ingress change was
   confirmed by the requester directing execution of this plan on 2026-11-22;
   the final design routes the exact public path to a closed-port guard service
-  with maximum router priority, so it fails closed on any ingress controller.
-  Recovery: revert; the container returns to a default-feature build.
+  with maximum router priority, so it fails closed on the verified Traefik v3.8
+  controller; other controllers remain covered by exact-path precedence and the
+  render checks, not by a live test. Recovery: revert; the container returns to
+  a default-feature build.
 
 Each milestone is committed separately with gates run beforehand. No
 compatibility machinery is introduced at any milestone: every interface touched
