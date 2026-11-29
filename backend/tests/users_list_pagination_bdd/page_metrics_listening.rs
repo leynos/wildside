@@ -137,9 +137,9 @@ impl Session {
         let first = self
             .get(format!("{}/api/v1/users?limit=2", self.base))
             .await;
-        let middle = self.get(link(&first, "next")).await;
-        let final_page = self.get(link(&middle, "next")).await;
-        let _previous = self.get(link(&final_page, "prev")).await;
+        let middle = self.get(link(&first, Rel::Next)).await;
+        let final_page = self.get(link(&middle, Rel::Next)).await;
+        let _previous = self.get(link(&final_page, Rel::Prev)).await;
     }
 
     async fn get(&self, url: String) -> Value {
@@ -254,13 +254,29 @@ fn an_incorrect_sample_total_is_rejected() {
     assert_gathered_metrics(&metrics);
 }
 
-fn link(page: &Value, rel: &str) -> String {
+#[derive(Clone, Copy)]
+enum Rel {
+    Next,
+    Prev,
+}
+
+impl Rel {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Next => "next",
+            Self::Prev => "prev",
+        }
+    }
+}
+
+fn link(page: &Value, rel: Rel) -> String {
+    let name = rel.as_str();
     let Some(link) = page
         .get("links")
-        .and_then(|links| links.get(rel))
+        .and_then(|links| links.get(name))
         .and_then(Value::as_str)
     else {
-        panic!("the page must expose a {rel} link");
+        panic!("the page must expose a {name} link");
     };
     link.to_owned()
 }
