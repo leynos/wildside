@@ -164,6 +164,24 @@ def test_ingress_renders_with_any_controller_class() -> None:
     )
 
 
+def test_ingress_omits_an_unconfigured_controller_class() -> None:
+    """Leave the class unset so Kubernetes can apply its default class."""
+    rendered = require_success(render_chart("--set", "ingress.enabled=true"))
+    ingresses = [
+        manifest
+        for manifest in manifests_of(rendered)
+        if manifest.get("kind") == "Ingress"
+    ]
+
+    assert len(ingresses) == 2, "the chart must render the main and guard ingresses"
+    for ingress in ingresses:
+        spec = ingress.get("spec")
+        assert isinstance(spec, dict), "an ingress spec must be a mapping"
+        assert "ingressClassName" not in spec, (
+            "an unconfigured class must be omitted rather than rendered empty"
+        )
+
+
 def test_pod_keeps_privileged_ports_unbindable(
     pagination_metrics_render: str,
 ) -> None:
