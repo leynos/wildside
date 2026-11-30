@@ -578,6 +578,24 @@ which satisfies the roadmap wording without touching a shared wire format.
   subsection. Focused suites passed: 106 pagination and startup-composition
   tests, plus the adapter snapshot suite (3 tests). Full gates, commit, push,
   and review replies follow.
+- [x] (2026-11-30) The first review reconciliation at `df03f92` cleared the
+  nine inline findings but CodeRabbit identified three documentation defects
+  and asked for boundary revalidation. The migration guide now says the guard
+  Service selects the backend pods and forwards to privileged port 1, uses
+  `pathType: Prefix`, and warns that a separate Ingress with a `StripPrefix`
+  middleware can forward `/api/metrics` as `/metrics` and needs equivalent
+  protection. The developers' guide now describes `UserStatePortsBundle` as
+  login, users, profile, interests, preferences, and route-annotation services,
+  notes that `compose_user_state_ports` takes the pagination-error recorder,
+  and places page-metrics wiring in the parent `HttpStateExtraPorts`. Boundary
+  revalidation: rendering the chart at the live-verified head (`9ca891d`, whose
+  chart is unchanged from live head `f7a98eb`) and at the repaired tree with
+  `values.local.yaml`, `--kube-version 1.31.0`, and the ServiceMonitor API
+  produces byte-identical output (zero-line diff), so the previously verified
+  Traefik v3.8 router priorities, exact `/metrics` guard, and ServiceMonitor
+  discovery still describe the rendered resources. Evidence:
+  `/tmp/chart-boundary.diff` (empty). Markdown format and lint gates re-run
+  after the edits; commit and reply follow.
 
 ## Surprises & discoveries
 

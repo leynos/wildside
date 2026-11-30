@@ -1525,12 +1525,14 @@ exception to a module, and do not let one spread into domain or service code.
 
 `backend/src/server/state_builders/user_state.rs` owns the users HTTP state
 assembly extracted from `state_builders.rs`. `UserStatePortsBundle` groups the
-ports that state needs: the users query, profile, interests, pagination error
-metrics, and pagination page metrics. `compose_user_state_ports` builds the
-bundle from configuration and the selected adapters.
-`build_http_state_with_metrics` remains the composition entry point and passes
-the bundle to `HttpState`; keep new user-state dependencies in this module
-rather than growing `state_builders.rs`.
+service ports that state needs: login, users query, profile, interests,
+preferences, preferences query, and route annotations and query.
+`compose_user_state_ports` builds the bundle from configuration and the
+selected adapters, taking the pagination-error recorder because the Diesel
+adapters report pagination failures through it. The parent
+`build_http_state_with_metrics` composes that bundle and wires the pagination
+page recorder separately through `HttpStateExtraPorts`. Keep new user-state
+dependencies in this module rather than growing `state_builders.rs`.
 
 ### Moved idempotency configuration API
 

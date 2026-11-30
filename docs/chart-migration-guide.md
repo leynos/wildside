@@ -18,7 +18,7 @@ ignored.
 
 - Set `service.type: ClusterIP` (the only accepted value).
 - Review `ingress.annotations` against the allowlist below and point every
-  ingress path at `/` with `type: Prefix`.
+  ingress path at `/` with `pathType: Prefix`.
 - Keep the listener port in `config.PORT`; remove any `PORT` entry from
   `secretEnvFromKeys`.
 - Keep the backend non-root and unprivileged; do not lower
@@ -41,10 +41,11 @@ it at the ingress rather than at the Service.
 
 ### Ingress annotations and paths are restricted
 
-Public protection depends on the exact `/metrics` route reaching an
-endpoint-less guard target. A path rewrite could forward a different public
-path to the backend as `/metrics`, so the chart accepts only non-rewriting
-annotations:
+Public protection depends on the exact `/metrics` route reaching the chart's
+guard Service, which selects the backend pods but forwards to privileged port
+1, so the non-root backend cannot serve that route. A path rewrite could
+forward a different public path to the backend as `/metrics`, so the chart
+accepts only non-rewriting annotations:
 
 - `cert-manager.io/*`
 - `traefik.ingress.kubernetes.io/router.tls`
@@ -64,9 +65,14 @@ Every entry in `ingress.hosts[].paths` must be exactly `/` with
 Migration: remove rewrite and middleware annotations, including
 `traefik.ingress.kubernetes.io/router.middlewares`,
 `nginx.ingress.kubernetes.io/rewrite-target`, and any `configuration-snippet` or
-`server-snippet`. Collapse additional paths into the `/` prefix rule, or
-manage those routes in a separate Ingress outside this chart. Certificate
-issuance and TLS settings remain supported through the allowlisted keys.
+`server-snippet`. Collapse additional paths into the `/` prefix rule.
+
+A route managed in a separate Ingress is outside this chart's guard. A separate
+`/api` route with a `StripPrefix` middleware can forward `/api/metrics` to the
+backend as `/metrics`, bypassing the exact-path guard. Give any separate route
+that can reach the backend equivalent protection and verify it on the target
+controller before relying on this guard. Certificate issuance and TLS settings
+remain supported through the allowlisted keys.
 
 ### `PORT` is chart-owned
 
