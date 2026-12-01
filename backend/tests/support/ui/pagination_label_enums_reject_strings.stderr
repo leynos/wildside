@@ -1,0 +1,23 @@
+error[E0308]: mismatched types
+  --> tests/support/ui/pagination_label_enums_reject_strings.rs:12:19
+   |
+12 |         endpoint: "users",
+   |                   ^^^^^^^ expected `PaginatedEndpoint`, found `&str`
+
+error[E0308]: mismatched types
+  --> tests/support/ui/pagination_label_enums_reject_strings.rs:13:20
+   |
+13 |         traversal: "first",
+   |                    ^^^^^^^ expected `PageTraversal`, found `&str`
+
+error[E0308]: mismatched types
+  --> tests/support/ui/pagination_label_enums_reject_strings.rs:14:18
+   |
+14 |         outcome: "terminal",
+   |                  ^^^^^^^^^^ expected `PageOutcome`, found `&str`
+
+error[E0308]: mismatched types
+  --> tests/support/ui/pagination_label_enums_reject_strings.rs:15:23
+   |
+15 |         limit_source: "default",
+   |                       ^^^^^^^^^ expected `LimitSource`, found `&str`

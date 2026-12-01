@@ -1122,11 +1122,15 @@ non-vacuity argument.
   `rows_returned_total` (3 traversals). Method: exhaustive table-driven sweep
   over the full Cartesian product, asserting each combination produces a
   distinct, gatherable series, plus the compile-time closure that every label
-  value originates from a fieldless enum with `const fn as_label`. Rationale:
-  the domain is finite and small, so enumeration is complete; property
-  generation would add nothing a full sweep does not already give. Domain: all
-  12 and all 3 combinations. Artefact:
-  `backend/tests/prometheus_pagination_pages_unit.rs`. Evidence: red — the
+  value originates from a fieldless enum with `const fn as_label`.
+  `backend/tests/pagination_labels_compile_fail.rs` pins that closure with two
+  trybuild fixtures: one passes strings where each label enum is required, and
+  one names variants outside every enum, including the removed
+  `LimitSource::Clamped`. Rationale: the domain is finite and small, so
+  enumeration is complete; property generation would add nothing a full sweep
+  does not already give. Domain: all 12 and all 3 combinations. Artefact:
+  `backend/tests/prometheus_pagination_pages_unit.rs` and
+  `backend/tests/pagination_labels_compile_fail.rs`. Evidence: red — the
   focused test failed to compile before the adapter existed, as expected; see
   `/tmp/red-prometheus-pagination-pages-wildside-27cb0c3f-4b57-47b1-80aa-abdfa4947e44.out`;
   green — the strengthened `make test` passed; `Registry::gather` reported 15

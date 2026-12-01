@@ -295,6 +295,7 @@ fn assert_page_metrics_scrape(scrape: &PageMetricsScrape) {
     );
 }
 
+#[cfg(feature = "metrics")]
 fn samples(exposition: &str) -> std::collections::BTreeMap<&str, &str> {
     exposition
         .lines()

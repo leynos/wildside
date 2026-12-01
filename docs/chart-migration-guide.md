@@ -77,7 +77,10 @@ remain supported through the allowlisted keys.
 ### `PORT` is chart-owned
 
 The chart always sets the pod's `PORT` from `config.PORT` (default `8080`), so
-an image environment cannot choose the listener. A `PORT` entry in
+an image environment cannot choose the listener. The Deployment derives its
+container port from the same value, and the Service and health probes target
+the named `http` port, so a non-default `config.PORT` routes traffic and passes
+probes without further changes. When ingress is enabled, a `PORT` entry in
 `secretEnvFromKeys` fails rendering, and `config.PORT` must not resolve to `1`,
 the privileged port reserved by the metrics guard.
 
@@ -88,7 +91,9 @@ set `config.PORT` explicitly.
 ### Pod security is part of the guard boundary
 
 The guard Service targets privileged port 1, which the backend must not be able
-to bind. The chart therefore:
+to bind. When `ingress.enabled` is true, the chart's ingress validation fails
+rendering unless the pod security settings preserve that boundary. The chart
+therefore:
 
 - requires `securityContext.runAsNonRoot: true` and a non-zero `runAsUser`;
 - rejects `securityContext.privileged: true`;
@@ -97,6 +102,8 @@ to bind. The chart therefore:
 - sets `net.ipv4.ip_unprivileged_port_start` to `1024` in
   `podSecurityContext.sysctls` and fails rendering if it is absent or lower.
 
+These rejections are conditional on the ingress being enabled; the pod still
+uses the chart's default security context and sysctl when ingress is disabled.
 Migration: remove root, privileged, and capability overrides, and keep the
 default sysctl. If the cluster forbids that namespaced sysctl, the chart cannot
 install until the cluster permits it; do not lower the value.

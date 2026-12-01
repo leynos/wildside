@@ -207,17 +207,19 @@ response.
 For the chart changes that accompany this instrumentation, see the
 [Helm chart migration guide](chart-migration-guide.md).
 
-The shipped backend image enables the `metrics` feature. The in-cluster
-ServiceMonitor scrapes `/metrics` from the ClusterIP service. When the ingress
-is enabled, an exact `/metrics` route targets a guard service that selects the
-backend pods but forwards to privileged port 1, which the non-root backend
-cannot bind, so the connection is refused before it can reach the Prometheus
-handler. The guard route does not depend on a separately resolved middleware or
-on empty-service handling, and it holds the highest router priority Traefik
-accepts. It copies the main ingress annotations, so both routes match the same
-TLS mode and entrypoints. Only non-rewriting annotations are accepted:
-`cert-manager.io/*`, `traefik.ingress.kubernetes.io/router.tls` (and
-`.tls.options` or `.entrypoints`), and the nginx SSL-redirect annotations.
+The shipped backend image enables the `metrics` feature. When the Prometheus
+Operator API is available, the chart renders a ServiceMonitor that scrapes
+`/metrics` from the ClusterIP service; when that API is absent, no
+ServiceMonitor is created and that in-cluster scrape does not occur. When the
+ingress is enabled, an exact `/metrics` route targets a guard service that
+selects the backend pods but forwards to privileged port 1, which the non-root
+backend cannot bind, so the connection is refused before it can reach the
+Prometheus handler. The guard route does not depend on a separately resolved
+middleware or on empty-service handling, and it holds the highest router
+priority Traefik accepts. It copies the main ingress annotations, so both
+routes match the same TLS mode and entrypoints. Only non-rewriting annotations
+are accepted: `cert-manager.io/*`, `traefik.ingress.kubernetes.io/router.tls`
+(and `.tls.options` or `.entrypoints`), and the nginx SSL-redirect annotations.
 Other annotations, including any path rewrite, fail rendering, and every
 ingress path must be exactly `/` with path type `Prefix`; a rewritten
 `/api/metrics` would otherwise bypass the guard.

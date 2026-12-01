@@ -80,3 +80,32 @@ def test_local_render_omits_service_monitor_without_operator_api(
     assert not any(
         manifest.get("kind") == "ServiceMonitor" for manifest in manifests
     ), "ServiceMonitor must be conditional on the Prometheus Operator API"
+
+
+def test_non_default_config_port_sets_the_container_port() -> None:
+    """Derive the named HTTP port from config.PORT so routing stays aligned."""
+    rendered = require_success(render_chart("--set", "config.PORT=9000"))
+    manifests = manifests_of(rendered)
+    deployment = first_of_kind(manifests, "Deployment")
+
+    containers = dig(deployment, "spec", "template", "spec", "containers")
+    assert isinstance(containers, list), "the Deployment must declare containers"
+    container = containers[0]
+    assert isinstance(container, dict), "each container must be a mapping"
+    ports = container.get("ports")
+    assert isinstance(ports, list), "the backend container must declare its ports"
+    port = ports[0]
+    assert isinstance(port, dict), "each container port must be a mapping"
+    assert port.get("name") == "http", "the listener port must keep its name"
+    assert port.get("containerPort") == 9000, (
+        "the container port must follow config.PORT"
+    )
+
+    service = first_of_kind(manifests, "Service")
+    service_ports = dig(service, "spec", "ports")
+    assert isinstance(service_ports, list), "the Service must declare ports"
+    service_port = service_ports[0]
+    assert isinstance(service_port, dict), "each Service port must be a mapping"
+    assert service_port.get("targetPort") == "http", (
+        "the Service must follow the container's named HTTP port"
+    )

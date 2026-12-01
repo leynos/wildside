@@ -76,10 +76,10 @@ spec:
           {{- $tag := .Values.image.tag | default .Chart.AppVersion }}
           image: "{{ .Values.image.repository }}:{{$tag}}"
           imagePullPolicy: {{ .Values.image.pullPolicy | default (ternary "Always" "IfNotPresent" (eq $tag "latest")) }}
+          {{- $cfg := .Values.config | default dict }}
           ports:
             - name: http
-              containerPort: 8080
-          {{- $cfg := .Values.config | default dict }}
+              containerPort: {{ $cfg.PORT | default "8080" | int }}
           {{- $sec := .Values.secretEnvFromKeys | default dict }}
           {{- $name := include "wildside.effectiveSecretName" . }}
           {{- include "wildside.validateSecrets" . }}

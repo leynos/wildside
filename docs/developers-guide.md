@@ -1379,12 +1379,14 @@ Three pieces cooperate here:
   suite. It requires the same feature, compiles
   `tests/support/ui/retry_const_api_const_context.rs` as a passing fixture, and
   requires `tests/support/ui/jitter_sample_private_constructor.rs` to fail with
-  the committed `.stderr`. Nextest never runs it: `test-rust` and the CI
-  `build` job exclude the binary by name in full, because the explicit
-  compile-fail step is the only place these suites execute. Add a new
-  compile-fail suite to both the exclusion expression and that step; a pattern
-  in place of the enumerated list would silently absorb a suite and run it
-  nowhere.
+  the committed `.stderr`. `backend/tests/pagination_labels_compile_fail.rs` is
+  the fourth suite: its fixtures prove the pagination label enums reject
+  free-form strings and any variant outside the declared vocabulary. Nextest
+  never runs any of these binaries: `test-rust` and the CI `build` job exclude
+  each by name in full, because the explicit compile-fail step is the only
+  place these suites execute. Add a new compile-fail suite to both the
+  exclusion expression and that step; a pattern in place of the enumerated list
+  would silently absorb a suite and run it nowhere.
 
 - **Shared embedded-cluster password repair** lives in
   `backend/tests/support/stable_cluster_env.rs`

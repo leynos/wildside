@@ -40,6 +40,8 @@ COMPILE_FAIL_SCRIPT = (
     "sha2_digest_formatting_compile_fail\n"
     "cargo test --locked --all-features -p backend --test "
     "retry_const_api_ui\n"
+    "cargo test --locked --all-features -p backend --test "
+    "pagination_labels_compile_fail\n"
     "cargo test --locked --features trybuild-tests -p pagination "
     "cursor_trait_bound_compile_fail_tests\n"
 )
@@ -80,7 +82,8 @@ COVERAGE_ACTOR_CLAUSE = "github.actor != 'dependabot[bot]'"
 #: would let the reference point somewhere else.
 NEXTEST_EXCLUSION = (
     "not (binary(declare_test_support_compile_fail) | binary(compile_fail_tests) "
-    "| binary(sha2_digest_formatting_compile_fail) | binary(retry_const_api_ui))"
+    "| binary(sha2_digest_formatting_compile_fail) | binary(retry_const_api_ui) "
+    "| binary(pagination_labels_compile_fail))"
 )
 
 #: The variable the lane declares the expression in, and the shell word
