@@ -2104,7 +2104,7 @@ wire format or response envelope.
 
 The Helm chart protects the public `/metrics` path with an exact route to a
 guard Service that selects the backend pods but targets privileged port 1. The
-chart's default pod security context runs the backend non-root with all
+chart's default container security context runs the backend non-root with all
 capabilities dropped, and the pod sets `net.ipv4.ip_unprivileged_port_start` to
 `1024`. When ingress is enabled, the chart rejects root, privileged mode, and
 `ALL` or `NET_BIND_SERVICE` capability additions, a conflicting `PORT`,
