@@ -82,9 +82,9 @@ def test_local_render_omits_service_monitor_without_operator_api(
     ), "ServiceMonitor must be conditional on the Prometheus Operator API"
 
 
-def test_non_default_config_port_sets_the_container_port() -> None:
-    """Derive the named HTTP port from config.PORT so routing stays aligned."""
-    rendered = require_success(render_chart("--set", "config.PORT=9000"))
+def _render_with_config_port(value: str) -> tuple[list[Manifest], int]:
+    """Render the chart with a config.PORT and return its container port."""
+    rendered = require_success(render_chart("--set-string", f"config.PORT={value}"))
     manifests = manifests_of(rendered)
     deployment = first_of_kind(manifests, "Deployment")
 
@@ -97,9 +97,15 @@ def test_non_default_config_port_sets_the_container_port() -> None:
     port = ports[0]
     assert isinstance(port, dict), "each container port must be a mapping"
     assert port.get("name") == "http", "the listener port must keep its name"
-    assert port.get("containerPort") == 9000, (
-        "the container port must follow config.PORT"
-    )
+    container_port = port.get("containerPort")
+    assert isinstance(container_port, int), "containerPort must be an integer"
+    return manifests, container_port
+
+
+def test_non_default_config_port_sets_the_container_port() -> None:
+    """Derive the named HTTP port from config.PORT so routing stays aligned."""
+    manifests, container_port = _render_with_config_port("9000")
+    assert container_port == 9000, "the container port must follow config.PORT"
 
     service = first_of_kind(manifests, "Service")
     service_ports = dig(service, "spec", "ports")
@@ -113,18 +119,8 @@ def test_non_default_config_port_sets_the_container_port() -> None:
 
 def test_leading_zero_config_port_is_decimal() -> None:
     """Parse config.PORT as decimal, matching the backend listener."""
-    rendered = require_success(render_chart("--set-string", "config.PORT=08080"))
-    deployment = first_of_kind(manifests_of(rendered), "Deployment")
-
-    containers = dig(deployment, "spec", "template", "spec", "containers")
-    assert isinstance(containers, list), "the Deployment must declare containers"
-    container = containers[0]
-    assert isinstance(container, dict), "each container must be a mapping"
-    ports = container.get("ports")
-    assert isinstance(ports, list), "the backend container must declare its ports"
-    port = ports[0]
-    assert isinstance(port, dict), "each container port must be a mapping"
-    assert port.get("containerPort") == 8080, (
+    _, container_port = _render_with_config_port("08080")
+    assert container_port == 8080, (
         "a leading-zero PORT must be parsed as decimal, not octal or zero"
     )
 
@@ -132,17 +128,7 @@ def test_leading_zero_config_port_is_decimal() -> None:
 def test_invalid_or_zero_config_port_falls_back_to_8080() -> None:
     """Never render a container port outside the Kubernetes range."""
     for value in ("70000", "0", "not-a-port"):
-        rendered = require_success(render_chart("--set-string", f"config.PORT={value}"))
-        deployment = first_of_kind(manifests_of(rendered), "Deployment")
-
-        containers = dig(deployment, "spec", "template", "spec", "containers")
-        assert isinstance(containers, list), "the Deployment must declare containers"
-        container = containers[0]
-        assert isinstance(container, dict), "each container must be a mapping"
-        ports = container.get("ports")
-        assert isinstance(ports, list), "the backend container must declare its ports"
-        port = ports[0]
-        assert isinstance(port, dict), "each container port must be a mapping"
-        assert port.get("containerPort") == 8080, (
+        _, container_port = _render_with_config_port(value)
+        assert container_port == 8080, (
             f"config.PORT={value} must fall back to the backend default 8080"
         )
