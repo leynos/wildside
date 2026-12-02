@@ -218,18 +218,19 @@ Prometheus handler. The guard route does not depend on a separately resolved
 middleware or on empty-service handling, and it holds the highest router
 priority Traefik accepts. It copies the main ingress annotations, so both
 routes match the same TLS mode and entrypoints. Only non-rewriting annotations
-are accepted: `cert-manager.io/*`, `traefik.ingress.kubernetes.io/router.tls`
-(and `.tls.options` or `.entrypoints`), and the nginx SSL-redirect annotations.
-Other annotations, including any path rewrite, fail rendering, and every
-ingress path must be exactly `/` with path type `Prefix`; a rewritten
+are accepted: `cert-manager.io/*`, `traefik.ingress.kubernetes.io/router.tls`,
+`traefik.ingress.kubernetes.io/router.tls.options`,
+`traefik.ingress.kubernetes.io/router.entrypoints`, and the nginx SSL-redirect
+annotations. Other annotations, including any path rewrite, fail rendering, and
+every ingress path must be exactly `/` with path type `Prefix`; a rewritten
 `/api/metrics` would otherwise bypass the guard.
 
 The chart always sets `PORT` from `config.PORT` (default `8080`), so an image
-environment cannot choose the listener port, and it fails rendering if the
-backend would run as root (including a numeric `runAsUser: 0`), use privileged
-mode, gain `NET_BIND_SERVICE`, listen on port 1 in any decimal form, supply
-`PORT` through `secretEnvFromKeys`, or lower the pod's
-`net.ipv4.ip_unprivileged_port_start` sysctl below 1024. The boundary is
+environment cannot choose the listener port. When ingress is enabled, it fails
+rendering if the backend would run as root (including a numeric
+`runAsUser: 0`), use privileged mode, gain `NET_BIND_SERVICE`, listen on port 1
+in any decimal form, supply `PORT` through `secretEnvFromKeys`, or lower the
+pod's `net.ipv4.ip_unprivileged_port_start` sysctl below 1024. The boundary is
 verified against Traefik v3.8; other ingress controllers rely on exact-path
 precedence and the chart's render checks, not on a live test. This
 instrumentation does not change client pagination behaviour.

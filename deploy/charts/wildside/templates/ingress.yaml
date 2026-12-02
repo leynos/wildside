@@ -16,7 +16,7 @@
 {{- if or (has "ALL" $addedCapabilities) (has "NET_BIND_SERVICE" $addedCapabilities) (has "CAP_NET_BIND_SERVICE" $addedCapabilities) -}}
 {{- fail "securityContext.capabilities.add must not include ALL, NET_BIND_SERVICE, or CAP_NET_BIND_SERVICE; the metrics guard relies on privileged ports being unbindable" -}}
 {{- end -}}
-{{- if eq (int ($cfg.PORT | default "8080")) 1 -}}
+{{- if eq (atoi ($cfg.PORT | default "8080" | toString)) 1 -}}
 {{- fail "config.PORT must not resolve to 1; the metrics guard reserves that privileged port" -}}
 {{- end -}}
 {{- if hasKey (.Values.secretEnvFromKeys | default dict) "PORT" -}}

@@ -79,7 +79,7 @@ spec:
           {{- $cfg := .Values.config | default dict }}
           ports:
             - name: http
-              containerPort: {{ $cfg.PORT | default "8080" | int }}
+              containerPort: {{ atoi ($cfg.PORT | default "8080" | toString) }}
           {{- $sec := .Values.secretEnvFromKeys | default dict }}
           {{- $name := include "wildside.effectiveSecretName" . }}
           {{- include "wildside.validateSecrets" . }}

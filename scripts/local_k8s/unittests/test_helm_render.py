@@ -109,3 +109,21 @@ def test_non_default_config_port_sets_the_container_port() -> None:
     assert service_port.get("targetPort") == "http", (
         "the Service must follow the container's named HTTP port"
     )
+
+
+def test_leading_zero_config_port_is_decimal() -> None:
+    """Parse config.PORT as decimal, matching the backend listener."""
+    rendered = require_success(render_chart("--set-string", "config.PORT=08080"))
+    deployment = first_of_kind(manifests_of(rendered), "Deployment")
+
+    containers = dig(deployment, "spec", "template", "spec", "containers")
+    assert isinstance(containers, list), "the Deployment must declare containers"
+    container = containers[0]
+    assert isinstance(container, dict), "each container must be a mapping"
+    ports = container.get("ports")
+    assert isinstance(ports, list), "the backend container must declare its ports"
+    port = ports[0]
+    assert isinstance(port, dict), "each container port must be a mapping"
+    assert port.get("containerPort") == 8080, (
+        "a leading-zero PORT must be parsed as decimal, not octal or zero"
+    )
