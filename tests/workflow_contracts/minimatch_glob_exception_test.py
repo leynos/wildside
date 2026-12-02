@@ -23,14 +23,12 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 LEDGER_PATH = REPOSITORY_ROOT / "security" / "audit-exceptions.json"
 PNPM_LOCK_PATH = REPOSITORY_ROOT / "pnpm-lock.yaml"
 
-MINIMATCH_EXCEPTION_IDS = (
-    "TYPEDOC_MINIMATCH_GLOBPARTS_2026_12",
-    "TYPEDOC_MINIMATCH_ESCAPE_2026_12",
-)
+#: Each exception's first fixed `minimatch` release, from its own advisory.
+FIRST_PATCHED_MINIMATCH = {
+    "TYPEDOC_MINIMATCH_GLOBPARTS_2026_12": (11, 0, 1),
+    "TYPEDOC_MINIMATCH_ESCAPE_2026_12": (11, 0, 8),
+}
 MINIMATCH_TRACKING_ISSUE = "https://github.com/leynos/wildside/issues/576"
-
-#: The first release carrying the later of the two fixes (GHSA-c859-jr93-m5j4).
-FIRST_PATCHED_MINIMATCH = (11, 0, 8)
 
 
 @pytest.fixture(scope="module")
@@ -64,23 +62,25 @@ def _pnpm_resolved_versions(package: str) -> list[lock.Version]:
     return sorted(versions)
 
 
-@pytest.mark.parametrize("exception_id", MINIMATCH_EXCEPTION_IDS)
+@pytest.mark.parametrize("exception_id", sorted(FIRST_PATCHED_MINIMATCH))
 def test_the_minimatch_exceptions_are_void_once_no_vulnerable_release_resolves(
     exception_id: str, ledger_ids: frozenset[str]
 ) -> None:
-    """The entries rest on typedoc holding `minimatch` below 11.0.8.
+    """Each entry rests on typedoc holding `minimatch` below its own fix.
 
     bun.lock resolves only 11.x because Bun cannot scope the override, so
     pnpm-lock.yaml is the lockfile that shows the exposure. The day it
-    resolves only 11.0.8 or later, typedoc has caught up and the entry is
-    unnecessary.
+    resolves nothing below the entry's fix release, typedoc has caught up and
+    the entry is unnecessary.
     """
     if exception_id not in ledger_ids:
         pytest.skip(f"{exception_id} is no longer excepted")
 
     resolved = _pnpm_resolved_versions("minimatch")
-    assert any(version < FIRST_PATCHED_MINIMATCH for version in resolved), (
+    first_patched = FIRST_PATCHED_MINIMATCH[exception_id]
+    assert any(version < first_patched for version in resolved), (
         f"{exception_id} excepts a minimatch advisory, but pnpm-lock.yaml now "
-        f"resolves only {resolved}, all of which carry the fix. Remove the "
-        f"entry and close {MINIMATCH_TRACKING_ISSUE}."
+        f"resolves only {resolved}, all of which carry the fix "
+        f"({first_patched}). Remove the entry and close "
+        f"{MINIMATCH_TRACKING_ISSUE}."
     )
