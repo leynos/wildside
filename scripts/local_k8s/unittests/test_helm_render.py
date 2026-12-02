@@ -127,3 +127,22 @@ def test_leading_zero_config_port_is_decimal() -> None:
     assert port.get("containerPort") == 8080, (
         "a leading-zero PORT must be parsed as decimal, not octal or zero"
     )
+
+
+def test_invalid_or_zero_config_port_falls_back_to_8080() -> None:
+    """Never render a container port outside the Kubernetes range."""
+    for value in ("70000", "0", "not-a-port"):
+        rendered = require_success(render_chart("--set-string", f"config.PORT={value}"))
+        deployment = first_of_kind(manifests_of(rendered), "Deployment")
+
+        containers = dig(deployment, "spec", "template", "spec", "containers")
+        assert isinstance(containers, list), "the Deployment must declare containers"
+        container = containers[0]
+        assert isinstance(container, dict), "each container must be a mapping"
+        ports = container.get("ports")
+        assert isinstance(ports, list), "the backend container must declare its ports"
+        port = ports[0]
+        assert isinstance(port, dict), "each container port must be a mapping"
+        assert port.get("containerPort") == 8080, (
+            f"config.PORT={value} must fall back to the backend default 8080"
+        )

@@ -77,9 +77,16 @@ spec:
           image: "{{ .Values.image.repository }}:{{$tag}}"
           imagePullPolicy: {{ .Values.image.pullPolicy | default (ternary "Always" "IfNotPresent" (eq $tag "latest")) }}
           {{- $cfg := .Values.config | default dict }}
+          {{- $port := atoi ($cfg.PORT | default "8080" | toString) }}
+          {{- if or (lt $port 1) (gt $port 65535) }}
+          {{- $port = 8080 }}
+          {{- end }}
           ports:
             - name: http
-              containerPort: {{ atoi ($cfg.PORT | default "8080" | toString) }}
+              # Match the backend's parse_port_with_fallback: invalid, zero,
+              # and out-of-range values use 8080, and Kubernetes never sees a
+              # container port outside 1-65535.
+              containerPort: {{ $port }}
           {{- $sec := .Values.secretEnvFromKeys | default dict }}
           {{- $name := include "wildside.effectiveSecretName" . }}
           {{- include "wildside.validateSecrets" . }}

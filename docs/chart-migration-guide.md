@@ -105,9 +105,11 @@ therefore:
 These rejections are conditional on the ingress being enabled. The chart's
 default security context and sysctl remain available when ingress is disabled,
 but operators can override them without these render checks. Migration: remove
-root, privileged, and capability overrides, and keep the default sysctl. If the
-cluster forbids that namespaced sysctl, the chart cannot install until the
-cluster permits it; do not lower the value.
+root, privileged, and capability overrides, and keep the default sysctl. When
+ingress is enabled, the pods cannot start until the cluster permits that
+namespaced sysctl; do not lower the value. With ingress disabled, setting
+`podSecurityContext.sysctls` to an empty list omits the sysctl from the
+Deployment, so the cluster does not need to permit it.
 
 ## Metrics ingress and scraping
 
