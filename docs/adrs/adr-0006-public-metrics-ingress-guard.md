@@ -17,9 +17,10 @@ Prometheus exposition on the same HTTP listener as the API. The chart's public
 ingress is a `PathPrefix("/")` catch-all, so an unprotected `/metrics` would be
 reachable from outside the cluster. A route that depends on a separately
 resolved middleware can fail open: if the middleware object is missing, the
-router may skip the route and let the catch-all serve the request instead.
-Kubernetes also skips a route whose Service has no endpoints, so the guard must
-not rely on an empty backend to refuse traffic.
+router may skip the route and let the catch-all serve the request instead. An
+ingress controller may also skip a route whose Service has no endpoints;
+Traefik's `allowEmptyServices` defaults to false in the verified v3.8
+configuration, so the guard must not rely on an empty backend to refuse traffic.
 
 ## Decision
 
@@ -38,13 +39,14 @@ fall back to the catch-all.
 
 The chart enforces the rest of the boundary when ingress is enabled: the
 backend runs non-root with privilege escalation disabled and all capabilities
-dropped; the pod sets `net.ipv4.ip_unprivileged_port_start` to `1024`; `PORT`
-is chart-owned and cannot resolve to the guard port; ingress annotations are
-limited to non-rewriting TLS and certificate keys; and every path is exactly
-`/` with `PathType: Prefix`. The guard copies the allowlisted main-ingress
-annotations so both routes use the same entrypoints and TLS mode. The
-in-cluster ServiceMonitor scrapes the backend ClusterIP service directly and is
-rendered only when the Prometheus Operator API is available.
+dropped; the pod's `net.ipv4.ip_unprivileged_port_start` must be at least
+`1024` (the chart default is `1024`); `PORT` is chart-owned and cannot resolve
+to the guard port; ingress annotations are limited to non-rewriting TLS and
+certificate keys; and every path is exactly `/` with `PathType: Prefix`. The
+guard copies the allowlisted main-ingress annotations so both routes use the
+same entrypoints and TLS mode. The in-cluster ServiceMonitor scrapes the
+backend ClusterIP service directly and is rendered only when the Prometheus
+Operator API is available.
 
 ## Consequences
 

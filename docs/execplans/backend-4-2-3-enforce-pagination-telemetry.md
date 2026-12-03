@@ -1548,9 +1548,9 @@ Delegate mechanical documentation edits to `scribe`. Run gates through
 - `docs/developers-guide.md` — extend the "Metrics conventions" subsection
   created by `competing-metrics-patterns` with the closed-label-enum rule, the
   derive-in-the-query-layer preference over histograms for bounded small
-  integers, and the `googletest` convention including the requirement that
-  `#[gtest]` precede `#[rstest]`, since the reverse order registers the test
-  twice.
+  integers, and the `googletest` convention: prefer `#[gtest]` before
+  `#[rstest]`; a probe against the pinned versions registered one test in
+  either order, and `googletest::test` is not exported.
 - `docs/keyset-pagination-design.md` — record that traversal depth is
   deliberately *not* carried in the cursor, with the reasons, so the question
   is not reopened without new evidence.
@@ -1563,10 +1563,11 @@ Delegate mechanical documentation edits to `scribe`. Run gates through
   `keyset-pagination-design.md` and `developers-guide.md`.
 - `docs/backend-roadmap.md:246-247` — mark 4.2.3 done on completion.
 
-No architectural decision record is required. The one decision that would have
-warranted an ADR — changing the opaque cursor wire format — was rejected, and
-the metrics pattern itself is settled by `competing-metrics-patterns`.
-Conventions belong in the developers' guide.
+An ADR was initially considered unnecessary. That conclusion is superseded:
+[ADR 006](../adrs/adr-0006-public-metrics-ingress-guard.md) now records the
+public metrics ingress guard decision. The cursor wire-format decision was
+rejected, and the metrics pattern itself is settled by
+`competing-metrics-patterns`; conventions belong in the developers' guide.
 
 ## Milestones and plateaus
 
