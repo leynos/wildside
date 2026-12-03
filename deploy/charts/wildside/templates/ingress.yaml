@@ -16,6 +16,13 @@
 {{- if or (has "ALL" $addedCapabilities) (has "NET_BIND_SERVICE" $addedCapabilities) (has "CAP_NET_BIND_SERVICE" $addedCapabilities) -}}
 {{- fail "securityContext.capabilities.add must not include ALL, NET_BIND_SERVICE, or CAP_NET_BIND_SERVICE; the metrics guard relies on privileged ports being unbindable" -}}
 {{- end -}}
+{{- if not (eq .Values.securityContext.allowPrivilegeEscalation false) -}}
+{{- fail "securityContext.allowPrivilegeEscalation must be false so file capabilities cannot reacquire a privileged-port grant" -}}
+{{- end -}}
+{{- $droppedCapabilities := .Values.securityContext.capabilities.drop | default list -}}
+{{- if not (has "ALL" $droppedCapabilities) -}}
+{{- fail "securityContext.capabilities.drop must include ALL so the bounding set cannot retain a privileged-port capability" -}}
+{{- end -}}
 {{- if eq (atoi ($cfg.PORT | default "8080" | toString)) 1 -}}
 {{- fail "config.PORT must not resolve to 1; the metrics guard reserves that privileged port" -}}
 {{- end -}}

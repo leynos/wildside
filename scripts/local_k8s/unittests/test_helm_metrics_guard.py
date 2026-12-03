@@ -197,6 +197,23 @@ def test_pod_keeps_privileged_ports_unbindable(
         "the pod must refuse privileged-port binding below 1024"
     )
 
+    containers = dig(deployment, "spec", "template", "spec", "containers")
+    assert isinstance(containers, list), "the Deployment must declare containers"
+    container = containers[0]
+    assert isinstance(container, dict), "each container must be a mapping"
+    container_security = dig(container, "securityContext")
+    assert isinstance(container_security, dict), (
+        "the container security context must be a mapping"
+    )
+    assert container_security.get("allowPrivilegeEscalation") is False, (
+        "the container must disable privilege escalation"
+    )
+    capabilities = dig(container_security, "capabilities")
+    assert isinstance(capabilities, dict), "capabilities must be a mapping"
+    dropped = capabilities.get("drop")
+    assert isinstance(dropped, list), "capabilities.drop must be a list"
+    assert "ALL" in dropped, "the container must drop all capabilities"
+
 
 def test_service_rejects_external_exposure_of_the_metrics_port() -> None:
     """Keep the backend's shared API and metrics port cluster-only."""
@@ -290,6 +307,16 @@ def test_service_rejects_external_exposure_of_the_metrics_port() -> None:
             ("--set", "securityContext.capabilities.add[0]=NET_BIND_SERVICE"),
             "must not include ALL",
             id="bind-capability",
+        ),
+        pytest.param(
+            ("--set", "securityContext.allowPrivilegeEscalation=true"),
+            "securityContext.allowPrivilegeEscalation must be false",
+            id="privilege-escalation",
+        ),
+        pytest.param(
+            ("--set-json", 'securityContext.capabilities.drop=["CHOWN"]'),
+            "securityContext.capabilities.drop must include ALL",
+            id="capability-drop",
         ),
         pytest.param(
             (

@@ -614,6 +614,18 @@ which satisfies the roadmap wording without touching a shared wire format.
   passed. The local Biome 2.4.13 binary aborts with a native stack overflow on
   this host even for one file; Biome 2.4.9 completes cleanly, and hosted CI
   uses the pinned toolchain, so the hosted result is the deciding evidence.
+- [x] (2026-12-03) The rebase completeness assessment
+  (`ep459-completeness-2026-12-03-rebase655`) returned two findings. The chart
+  now requires `securityContext.allowPrivilegeEscalation: false` and
+  `securityContext.capabilities.drop` to include `ALL` whenever ingress is
+  enabled, closing the file-capability route back to the privileged guard port;
+  render tests cover both rejections and the default container context. The
+  migration guide, users guide, and architecture note record the new
+  requirements. The V-WIRED deletion mutation was re-run and both outcomes are
+  recorded above: the scrape test fails while the port and adapter unit suites
+  pass. The chart test modules pass (28 tests), and `make check-fmt`,
+  `make typecheck`, `make lint-python`, `make markdownlint`,
+  `helm lint --strict`, and `make yamllint` pass.
 
 ## Surprises & discoveries
 
@@ -1369,10 +1381,17 @@ Non-blocking pre-existing noise: two Redocly `no-unused-components` warnings in
   metrics-enabled composition with and without a database pool. Artefact:
   `backend/src/tests.rs`, the two composition suites. Evidence: red — the
   scrape assertion fails before EP-M5 wires anything; green — both family names
-  appear in the response body. Non-vacuity: deleting the wiring line in the
-  composition root must make this fail while every unit test still passes. That
-  is precisely the historical failure this obligation exists to catch, so the
-  mutation must be performed and recorded.
+  appear in the response body. The deletion mutation was repeated at `b6475df`
+  on 2026-12-03: making `build_pagination_page_metrics` ignore the registry made
+  `create_server_scrape_contains_pagination_metrics_for_delivered_page` fail at
+  `backend/src/tests.rs:280` (`scrape_exit=100`, log
+  `/tmp/vwired-mutation-scrape2.out`), while `pagination_page_metrics_unit` and
+  `prometheus_pagination_pages_unit` stayed green with 8 of 8 tests passing
+  (`unit_exit=0`, log `/tmp/vwired-mutation-unit.out`). The source was restored
+  and `git diff --exit-code -- backend/src/server/mod.rs` passed. Non-vacuity:
+  deleting the wiring line in the composition root must make this fail while
+  every unit test still passes. That is precisely the historical failure this
+  obligation exists to catch, so the mutation must be performed and recorded.
 
 - Obligation: V-FEATURE-OFF — the crate builds and its tests pass without
   the `metrics` feature, and page telemetry still logs. Method:

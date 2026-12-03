@@ -99,17 +99,19 @@ therefore:
 - rejects `securityContext.privileged: true`;
 - rejects adding `ALL`, `NET_BIND_SERVICE`, or `CAP_NET_BIND_SERVICE` to
   `securityContext.capabilities.add`;
+- requires `securityContext.allowPrivilegeEscalation: false`;
+- requires `securityContext.capabilities.drop` to include `ALL`;
 - sets `net.ipv4.ip_unprivileged_port_start` to `1024` in
   `podSecurityContext.sysctls` and fails rendering if it is absent or lower.
 
 These rejections are conditional on the ingress being enabled. The chart's
 default security context and sysctl remain available when ingress is disabled,
 but operators can override them without these render checks. Migration: remove
-root, privileged, and capability overrides, and keep the default sysctl. When
-ingress is enabled, the pods cannot start until the cluster permits that
-namespaced sysctl; do not lower the value. With ingress disabled, setting
-`podSecurityContext.sysctls` to an empty list omits the sysctl from the
-Deployment, so the cluster does not need to permit it.
+root, privileged, privilege-escalation, and capability-drop overrides, and keep
+the default sysctl. When ingress is enabled, the pods cannot start until the
+cluster permits that namespaced sysctl; do not lower the value. With ingress
+disabled, setting `podSecurityContext.sysctls` to an empty list omits the
+sysctl from the Deployment, so the cluster does not need to permit it.
 
 ## Metrics ingress and scraping
 
