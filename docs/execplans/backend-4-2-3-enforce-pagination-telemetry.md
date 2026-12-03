@@ -596,6 +596,24 @@ which satisfies the roadmap wording without touching a shared wire format.
   discovery still describe the rendered resources. Evidence:
   `/tmp/chart-boundary.diff` (empty). Markdown format and lint gates re-run
   after the edits; commit and reply follow.
+- [x] (2026-12-03) Rebased the 35 non-audit commits onto `main` at `12cb0ca`
+  after #655 landed the glob/minimatch/cross-spawn overrides and the expired
+  exception removals. The branch-local audit commits were dropped because #655
+  supersedes them: `28a6523` (frontend overrides), `76c7c86` (void glob
+  exception), `244ec5a` and `2427c84` (the interim minimatch-escape exception
+  and its plan record). The replay was clean, with no conflicts; the old head
+  `7b52cc5` is preserved at
+  `refs/recovery/backend-4-2-3-before-655-rebase-2026-12-03`, and the replayed
+  head is `82e1ef6`. The PR is retargeted to `main`; #649 is closed and #655 is
+  merged, so GitHub cannot form a stack with either, and a one-PR stack is not
+  supported. The branch is therefore a single layer on `main`. Local evidence:
+  `make audit`, `make check-fmt`, `make typecheck`, `make test` (2,794 nextest
+  cases, all four compile-fail suites, frontend/workflow/script/lint-action
+  phases), `cargo check -p backend --no-default-features`, `make markdownlint`,
+  `make nixie`, `helm lint --strict`, `make yamllint`, and `make spelling`
+  passed. The local Biome 2.4.13 binary aborts with a native stack overflow on
+  this host even for one file; Biome 2.4.9 completes cleanly, and hosted CI
+  uses the pinned toolchain, so the hosted result is the deciding evidence.
 
 ## Surprises & discoveries
 
