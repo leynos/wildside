@@ -2107,12 +2107,11 @@ guard Service that selects the backend pods but targets privileged port 1. The
 chart's default container security context runs the backend non-root with all
 capabilities dropped, and the pod sets `net.ipv4.ip_unprivileged_port_start` to
 `1024`. When ingress is enabled, the chart rejects root, privileged mode, and
-`ALL` or `NET_BIND_SERVICE` capability additions, privilege escalation, a
-capability drop list without `ALL`, a conflicting `PORT`, path-rewriting
-annotations, and ingress paths other than `/` with `Prefix`. The guard copies
-the allowlisted ingress annotations, so it matches the same entrypoints and TLS
-mode as the main route, and it holds `MaxInt-1000`, the highest priority
-Traefik accepts.
+any capability additions, privilege escalation, a capability drop list without
+`ALL`, a conflicting `PORT`, path-rewriting annotations, and ingress paths
+other than `/` with `Prefix`. The guard copies the allowlisted ingress
+annotations, so it matches the same entrypoints and TLS mode as the main route,
+and it holds `MaxInt-1000`, the highest priority Traefik accepts.
 
 This boundary is live-verified against Traefik v3.8. Other ingress controllers
 rely on exact-path precedence and the chart's render checks rather than a live

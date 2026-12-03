@@ -626,6 +626,19 @@ which satisfies the roadmap wording without touching a shared wire format.
   pass. The chart test modules pass (28 tests), and `make check-fmt`,
   `make typecheck`, `make lint-python`, `make markdownlint`,
   `helm lint --strict`, and `make yamllint` pass.
+- [x] (2026-12-03) Follow-up assessment
+      `ep459-completeness-2026-12-03- rebase655-r2` found that `NET_ADMIN`
+      additions still passed the guard
+      validation and that pinned Biome 2.4.13 had not been exercised. Ingress
+      validation now rejects any non-empty `securityContext.capabilities.add`
+      list, and a render test covers `NET_ADMIN` alongside `ALL` and
+      `NET_BIND_SERVICE`. Biome 2.4.13 reproducibly aborts with a native stack
+      overflow on the repository TypeScript in both the host binary and a clean
+      container, while `biome format` alone succeeds; the nursery rules and the
+      full `ci` command crash. The pin moves to 2.5.1 in `package.json`,
+      `BIOME_VERSION`, `pnpm-lock.yaml`, and `bun.lock`, which runs the
+      unchanged configuration cleanly. `make check-fmt` and
+      `make lint-frontend` pass with the new pin.
 
 ## Surprises & discoveries
 

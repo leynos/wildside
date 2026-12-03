@@ -97,8 +97,7 @@ therefore:
 
 - requires `securityContext.runAsNonRoot: true` and a non-zero `runAsUser`;
 - rejects `securityContext.privileged: true`;
-- rejects adding `ALL`, `NET_BIND_SERVICE`, or `CAP_NET_BIND_SERVICE` to
-  `securityContext.capabilities.add`;
+- rejects any entry in `securityContext.capabilities.add`;
 - requires `securityContext.allowPrivilegeEscalation: false`;
 - requires `securityContext.capabilities.drop` to include `ALL`;
 - sets `net.ipv4.ip_unprivileged_port_start` to `1024` in

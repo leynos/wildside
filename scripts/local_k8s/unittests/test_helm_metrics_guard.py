@@ -300,13 +300,18 @@ def test_service_rejects_external_exposure_of_the_metrics_port() -> None:
         ),
         pytest.param(
             ("--set", "securityContext.capabilities.add[0]=ALL"),
-            "must not include ALL",
+            "securityContext.capabilities.add must be empty",
             id="all-capabilities",
         ),
         pytest.param(
             ("--set", "securityContext.capabilities.add[0]=NET_BIND_SERVICE"),
-            "must not include ALL",
+            "securityContext.capabilities.add must be empty",
             id="bind-capability",
+        ),
+        pytest.param(
+            ("--set", "securityContext.capabilities.add[0]=NET_ADMIN"),
+            "securityContext.capabilities.add must be empty",
+            id="network-admin-capability",
         ),
         pytest.param(
             ("--set", "securityContext.allowPrivilegeEscalation=true"),

@@ -84,8 +84,8 @@ endef
 # Run Biome through $(BIOME_VERSION), whatever the PATH happens to hold.
 #
 # Formatter output differs between Biome releases, and the differences are
-# not upward-compatible: code shaped by 2.4.13 is reported as unformatted by
-# 2.3.1 and vice versa. Preferring a PATH binary therefore makes `check-fmt`
+# not upward-compatible: code shaped by 2.5.1 is reported as unformatted by
+# 2.4.13 and vice versa. Preferring a PATH binary therefore makes `check-fmt`
 # fail on files that CI, which resolves the pin through `bun x`, accepts.
 #
 # Parameters:
@@ -123,7 +123,7 @@ REDOCLY_CLI_VERSION ?= 2.19.0
 # the ephemeral `bun x` fallback runs when orval is not on PATH, and 8.22.0
 # is the first release clearing the September 2026 advisory cluster.
 ORVAL_VERSION ?= 8.27.0
-BIOME_VERSION ?= 2.4.13
+BIOME_VERSION ?= 2.5.1
 TSC_VERSION ?= 5.9.2
 MARKDOWNLINT_CLI2_VERSION ?= 0.14.0
 YAMLLINT_VERSION ?= 1.35.1
