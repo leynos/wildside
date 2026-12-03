@@ -1471,10 +1471,11 @@ V-LOG-ALWAYS and V-OBS-SATURATES first. No caller changes at this plateau.
 `backend/src/outbound/metrics/prometheus_pagination_pages.rs` mirroring the
 shape of `prometheus_idempotency.rs`:
 `new(registry: &Registry) -> Result<Self, prometheus::Error>` constructing both
-`IntCounterVec`s and registering them. Resolve all 21 label children in `new`
-and index by discriminant, so the hot path is two `fetch_add` operations with
-no lock acquisition. Declare it in `backend/src/outbound/metrics/mod.rs` behind
-the same feature gating as its siblings. Red: V-LABEL-CLOSED.
+`IntCounterVec`s and registering them. Resolve all 15 label children in `new`
+(12 page series and three row series) and index by discriminant, so the hot
+path is two `fetch_add` operations with no lock acquisition. Declare it in
+`backend/src/outbound/metrics/mod.rs` behind the same feature gating as its
+siblings. Red: V-LABEL-CLOSED.
 
 **EP-M3 — one traversal type.** Move `PageTraversal` into the domain port
 module and delete `UsersPageDirection` from
