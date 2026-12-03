@@ -21,11 +21,12 @@ After this change, an operator can answer those questions from the Prometheus
 exposition, and an engineer can answer them from structured logs even in a
 build without the `metrics` cargo feature.
 
-The counters report the effective limit and the delivered rows, so they do not
-recover the raw requested limit when a request is clamped or rejected; only the
-`default` and `explicit` provenance labels are emitted. Page and row totals
-also give an aggregate estimate of traversal length, not the length of any
-individual traversal, because requests are not correlated by traversal. A
+The counters record limit provenance and the delivered rows, not the numeric
+effective limit, so they do not recover the raw requested limit when a request
+is clamped or rejected; only the `default` and `explicit` provenance labels are
+emitted. The debug event carries the numeric effective limit. Page and row
+totals also give an aggregate estimate of traversal length, not the length of
+any individual traversal, because requests are not correlated by traversal. A
 separate requested-limit or per-traversal measurement would be needed to answer
 those narrower questions.
 
@@ -1568,10 +1569,11 @@ Conventions belong in the developers' guide.
   Compatibility: none required; pre-1.0 and application-internal.
 
 - EP-M2 — Prometheus adapter exists and is tested against a fresh registry;
-  still uncalled. Acceptance: V-LABEL-CLOSED and V-LABEL-CORRECT discharged, 21
-  series confirmed, and the label-transposition mutation recorded as failing
-  V-LABEL-CORRECT while leaving V-LABEL-CLOSED green. Conformance: adapter
-  confined to `outbound::metrics`. Recovery: revert. Remaining: wiring.
+  still uncalled. Acceptance: V-LABEL-CLOSED and V-LABEL-CORRECT discharged, 15
+  series confirmed (12 page and 3 row series), and the label-transposition
+  mutation recorded as failing V-LABEL-CORRECT while leaving V-LABEL-CLOSED
+  green. Conformance: adapter confined to `outbound::metrics`. Recovery:
+  revert. Remaining: wiring.
 
 - EP-M3 — one traversal enum in the repository.
   Acceptance: `rg UsersPageDirection backend/` returns nothing; gates green.
