@@ -2117,8 +2117,10 @@ This boundary is live-verified against Traefik v3.8. Other ingress controllers
 rely on exact-path precedence and the chart's render checks rather than a live
 test. The in-cluster ServiceMonitor scrapes the backend ClusterIP service
 directly and is rendered only when the Prometheus Operator API is available.
-The design decision and its evolution are recorded in
-`docs/execplans/backend-4-2-3-enforce-pagination-telemetry.md`.
+The accepted decision is recorded in
+[ADR 006](adrs/adr-0006-public-metrics-ingress-guard.md); the
+[ExecPlan](execplans/backend-4-2-3-enforce-pagination-telemetry.md) records its
+evolution and live evidence.
 
 ##### 3.4.3 Pagination Compatibility Requirements (Phase 4, Future Work)
 

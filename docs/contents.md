@@ -47,6 +47,10 @@
   port](adrs/adr-0005-dead-letters-as-apalis-rows-behind-a-domain-port.md) –
   terminal jobs, guarded transitions, and requeue provenance. _Audience:
   backend developers and operators._
+- [Architecture Decision Record (ADR) 006: Guard the public metrics path with an
+  exact route to a closed port](adrs/adr-0006-public-metrics-ingress-guard.md)
+  – the guard Service, rejected middleware rewrite, and controller-dependent
+  consequences. _Audience: backend developers and platform engineers._
 
 ## Frontend development
 

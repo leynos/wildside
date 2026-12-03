@@ -3018,8 +3018,10 @@ small, bounded integer facts such as page size and returned-row counts, prefer
 recording counters and deriving the value in query-layer semantics over adding
 a histogram solely to recover the integer.
 
-When a backend test combines `googletest` and `rstest`, put `#[gtest]` before
-`#[rstest]`. Reversing the attribute order registers the test twice.
+When a backend test combines `googletest` and `rstest`, use `#[gtest]` before
+`#[rstest]`. The pinned `rstest` 0.26.1 and `googletest` 0.14.3 accept either
+order and each registration ran once in a probe; `googletest::test` is not
+exported in 0.14.3, so the attribute name is `gtest`.
 
 Queue observability:
 
@@ -3100,7 +3102,8 @@ Pagination observability:
   label enums with `const fn as_label`. They keep the label set closed and
   cardinality reviewable.
 - `NoOpPaginationPageMetrics` – The no-op implementation used in tests and
-  metrics-disabled builds; it still emits the provided `record` event.
+  metrics-disabled builds; it still calls the provided recording method, which
+  emits the page-delivery debug event when the subscriber enables it.
 - `PrometheusPaginationPageMetrics` – The feature-gated adapter in
   `outbound::metrics`. It takes a `prometheus::Registry`, registers and
   resolves every bounded label child at construction, and exposes

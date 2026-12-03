@@ -5,8 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & Retrospective`, `Conformance Basis`, and `Verification Plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS (implementation and local gates complete; hosted
-V-IMAGE-SCRAPE and PR readiness pending)
+Status: IN PROGRESS (implementation and hosted gates complete; final CodeRabbit
+review and merge pending)
 
 ## Purpose / big picture
 
@@ -18,8 +18,9 @@ large the delivered pages are, whether clients navigate forwards or backwards,
 or how many pages are delivered across first-page requests.
 
 After this change, an operator can answer those questions from the Prometheus
-exposition, and an engineer can answer them from structured logs even in a
-build without the `metrics` cargo feature.
+exposition, and an engineer can answer them from structured logs, when the
+subscriber enables the page-delivery debug event, even in a build without the
+`metrics` cargo feature.
 
 The counters record limit provenance and the delivered rows, not the numeric
 effective limit, so they do not recover the raw requested limit when a request
@@ -44,7 +45,8 @@ The completed work is observable through the following.
 4. Omitting `limit` records `limit_source="default"`; supplying one records
    `limit_source="explicit"`.
 5. A build without the `metrics` feature still emits one structured
-   `tracing` event per page delivery carrying the same fields.
+   `tracing` event per page delivery carrying the same fields, when the
+   subscriber enables the debug event.
 6. `make check-fmt`, `make lint`, and `make test` all pass from the
    repository root, with output captured under `/tmp`.
 
@@ -640,6 +642,18 @@ which satisfies the roadmap wording without touching a shared wire format.
       `BIOME_VERSION`, `pnpm-lock.yaml`, and `bun.lock`, which runs the
       unchanged configuration cleanly. `make check-fmt` and
       `make lint-frontend` pass with the new pin.
+- [x] (2026-12-03) The formal review at `ff28a39` asked for a debug-logging
+  qualification, a resolved combined-attribute rule, and an ADR for the ingress
+  guard. ADR 006 records the exact `/metrics` guard decision, the rejected
+  middleware rewrite, and the controller-dependent consequences; the
+  architecture section now links it, and `docs/contents.md` indexes it. The
+  plan and developers' guide qualify page-delivery logging as available when
+  the subscriber enables the debug event. A probe against the pinned `rstest`
+  0.26.1 and `googletest` 0.14.3 showed both attribute orders compile and
+  register one test, and `googletest::test` is not exported, so the guide now
+  specifies `#[gtest]` before `#[rstest]`. The ExecPlan status line records the
+  remaining readiness steps. Markdown format, lint, nixie, and spelling gates
+  pass.
 
 ## Surprises & discoveries
 
@@ -985,6 +999,7 @@ which satisfies the roadmap wording without touching a shared wire format.
   and TLS mode. It needs no middleware, and the in-cluster ServiceMonitor still
   scrapes the main ClusterIP service. Date/Author: 2026-11-29, execution lead,
   responding to the third and fourth assessments. The decision is recorded in
+  [ADR 006](../adrs/adr-0006-public-metrics-ingress-guard.md) and summarized in
   `docs/wildside-backend-architecture.md` under "Public metrics ingress
   protection".
 
@@ -1278,19 +1293,19 @@ Non-blocking pre-existing noise: two Redocly `no-unused-components` warnings in
 `make markdownlint`, `make nixie`, `helm lint --strict`, and `make yamllint`.
 
 - Obligation: V-RECORD-NOT-INCREMENT — the inbound adapter reaches the port
-  through `record`, so the structured log is emitted on every delivered page,
-  and passes an observation whose fields match the response actually returned.
-  Method: unit test with a `mockall` mock of the port, asserting `record` is
-  called exactly once per delivered page with the expected observation, and that
-  `increment` is never called directly by inbound code. Rationale: the
-  provided-method idiom is only load-bearing if call sites use it; a caller
-  that reaches for `increment` compiles, passes every counter assertion, and
-  silently loses logging in all builds. No type check catches this. Domain: one
-  call per traversal variant. Artefact:
-  `backend/src/inbound/http/users_pagination/telemetry.rs` tests. Evidence: red
-  — fails before emission exists; green — the three traversal cases pass.
-  Non-vacuity (recorded 2026-11-29): rewriting the call site to `increment`
-  failed all three cases with "No matching expectation found"
+  through `record`, so the structured log is emitted on every delivered page
+  when the subscriber enables the debug event, and passes an observation whose
+  fields match the response actually returned. Method: unit test with a
+  `mockall` mock of the port, asserting `record` is called exactly once per
+  delivered page with the expected observation, and that `increment` is never
+  called directly by inbound code. Rationale: the provided-method idiom is only
+  load-bearing if call sites use it; a caller that reaches for `increment`
+  compiles, passes every counter assertion, and silently loses logging in all
+  builds. No type check catches this. Domain: one call per traversal variant.
+  Artefact: `backend/src/inbound/http/users_pagination/telemetry.rs` tests.
+  Evidence: red — fails before emission exists; green — the three traversal
+  cases pass. Non-vacuity (recorded 2026-11-29): rewriting the call site to
+  `increment` failed all three cases with "No matching expectation found"
   (`/tmp/mutation-record-to-increment-record-test.out`) while the real-adapter
   traversal test still passed
   (`/tmp/mutation-record-to-increment-counters-test.out`); reverting the call
@@ -1339,12 +1354,13 @@ Non-blocking pre-existing noise: two Redocly `no-unused-components` warnings in
 
 - Obligation: V-LOG-ALWAYS — the provided `record` method emits the
   structured event with correct field values for every implementation, including
-  `NoOp`, and therefore in builds without the `metrics` feature. Method: unit
-  test capturing `tracing` output with the already-present `tracing-test`
-  dev-dependency, asserting on the `endpoint`, `traversal`, `outcome`,
-  `limit_source`, and `rows` field values. Rationale: the invariant concerns an
-  observable side effect that no type check can see. Domain: one call per
-  traversal variant against `NoOpPaginationPageMetrics`. Artefact:
+  `NoOp`, and therefore in builds without the `metrics` feature, whenever the
+  subscriber enables the debug event. Method: unit test capturing `tracing`
+  output with the already-present `tracing-test` dev-dependency, asserting on
+  the `endpoint`, `traversal`, `outcome`, `limit_source`, and `rows` field
+  values. Rationale: the invariant concerns an observable side effect that no
+  type check can see. Domain: one call per traversal variant against
+  `NoOpPaginationPageMetrics`. Artefact:
   `backend/src/domain/ports/pagination_page_metrics.rs` tests. Evidence: red —
   fails to compile against the absent port; green — passes. Non-vacuity:
   asserting field *values* rather than mere event presence means both a silent
