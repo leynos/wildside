@@ -1,3 +1,6 @@
+{{- if ne (.Values.service.type | default "ClusterIP") "ClusterIP" -}}
+{{- fail "service.type must be ClusterIP because the backend metrics endpoint shares its HTTP port" -}}
+{{- end -}}
 apiVersion: v1
 kind: Service
 metadata:

@@ -1,4 +1,64 @@
 {{- if .Values.ingress.enabled -}}
+{{- $cfg := .Values.config | default dict -}}
+{{- if hasKey (.Values.ingress.annotations | default dict) "traefik.ingress.kubernetes.io/router.priority" -}}
+{{- fail "ingress.annotations must not set traefik.ingress.kubernetes.io/router.priority; the chart reserves it for the metrics guard" -}}
+{{- end -}}
+{{- if not .Values.securityContext.runAsNonRoot -}}
+{{- fail "securityContext.runAsNonRoot must be true so the metrics guard port cannot be bound by the backend" -}}
+{{- end -}}
+{{- if and (hasKey .Values.securityContext "runAsUser") (eq (int .Values.securityContext.runAsUser) 0) -}}
+{{- fail "securityContext.runAsUser must not be 0 so the metrics guard port cannot be bound by the backend" -}}
+{{- end -}}
+{{- if .Values.securityContext.privileged -}}
+{{- fail "securityContext.privileged must be false; a privileged backend receives NET_BIND_SERVICE and could bind the metrics guard port" -}}
+{{- end -}}
+{{- $addedCapabilities := .Values.securityContext.capabilities.add | default list -}}
+{{- if $addedCapabilities -}}
+{{- fail "securityContext.capabilities.add must be empty when ingress is enabled; any added capability can bypass the guard port boundary" -}}
+{{- end -}}
+{{- if not (eq .Values.securityContext.allowPrivilegeEscalation false) -}}
+{{- fail "securityContext.allowPrivilegeEscalation must be false so file capabilities cannot reacquire a privileged-port grant" -}}
+{{- end -}}
+{{- $droppedCapabilities := .Values.securityContext.capabilities.drop | default list -}}
+{{- if not (has "ALL" $droppedCapabilities) -}}
+{{- fail "securityContext.capabilities.drop must include ALL so the bounding set cannot retain a privileged-port capability" -}}
+{{- end -}}
+{{- if eq (atoi ($cfg.PORT | default "8080" | toString)) 1 -}}
+{{- fail "config.PORT must not resolve to 1; the metrics guard reserves that privileged port" -}}
+{{- end -}}
+{{- if hasKey (.Values.secretEnvFromKeys | default dict) "PORT" -}}
+{{- fail "secretEnvFromKeys must not supply PORT; the metrics guard relies on the listener port being chart-controlled" -}}
+{{- end -}}
+{{- $portStart := "" -}}
+{{- range (.Values.podSecurityContext.sysctls | default list) -}}
+{{- if eq .name "net.ipv4.ip_unprivileged_port_start" -}}{{- $portStart = toString .value -}}{{- end -}}
+{{- end -}}
+{{- if or (eq $portStart "") (lt (int $portStart) 1024) -}}
+{{- fail "podSecurityContext.sysctls must set net.ipv4.ip_unprivileged_port_start to at least 1024 so the non-root backend cannot bind the metrics guard port" -}}
+{{- end -}}
+{{- $allowedAnnotations := list "traefik.ingress.kubernetes.io/router.tls" "traefik.ingress.kubernetes.io/router.tls.options" "traefik.ingress.kubernetes.io/router.entrypoints" "nginx.ingress.kubernetes.io/ssl-redirect" "nginx.ingress.kubernetes.io/force-ssl-redirect" -}}
+{{- range $key, $_ := (.Values.ingress.annotations | default dict) -}}
+{{- if not (or (hasPrefix "cert-manager.io/" $key) (has $key $allowedAnnotations)) -}}
+{{- fail (printf "ingress.annotations key %q is not permitted; path-rewriting annotations could bypass the metrics guard" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- $guardAnnotations := deepCopy (.Values.ingress.annotations | default dict) -}}
+{{- $_ := set $guardAnnotations "traefik.ingress.kubernetes.io/router.priority" "9223372036854774807" -}}
+{{- $hosts := .Values.ingress.hosts | default list -}}
+{{- if and (eq (len $hosts) 0) .Values.ingress.hostname -}}
+{{- $hosts = list (dict "host" .Values.ingress.hostname "paths" (list (dict "path" "/" "pathType" "Prefix"))) -}}
+{{- end -}}
+{{- range $hostConfig := $hosts -}}
+{{- range ($hostConfig.paths | default (list (dict "path" "/" "pathType" "Prefix"))) -}}
+{{- if or (ne (.path | default "/") "/") (ne (.pathType | default "Prefix") "Prefix") -}}
+{{- fail "ingress.hosts paths must be exactly / with pathType Prefix; another path combined with a rewrite could reach /metrics" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $tls := .Values.ingress.tls | default list -}}
+{{- if and (eq (len $tls) 0) .Values.ingress.tlsSecretName .Values.ingress.hostname -}}
+{{- $tls = list (dict "secretName" .Values.ingress.tlsSecretName "hosts" (list .Values.ingress.hostname)) -}}
+{{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -13,17 +73,9 @@ spec:
   {{- with .Values.ingress.className }}
   ingressClassName: {{ . | quote }}
   {{- end }}
-  {{- $hosts := .Values.ingress.hosts | default list }}
-  {{- if and (eq (len $hosts) 0) .Values.ingress.hostname }}
-  {{- $hosts = list (dict "host" .Values.ingress.hostname "paths" (list (dict "path" "/" "pathType" "Prefix"))) }}
-  {{- end }}
-  {{- $tls := .Values.ingress.tls | default list }}
-  {{- if and (eq (len $tls) 0) .Values.ingress.tlsSecretName .Values.ingress.hostname }}
-  {{- $tls = list (dict "secretName" .Values.ingress.tlsSecretName "hosts" (list .Values.ingress.hostname)) }}
-  {{- end }}
-  {{- if $tls }}
+  {{- with $tls }}
   tls:
-    {{- toYaml $tls | nindent 4 }}
+    {{- toYaml . | nindent 4 }}
   {{- end }}
   {{- if $hosts }}
   rules:
@@ -44,7 +96,7 @@ spec:
           {{- end }}
     {{- end }}
   {{- else }}
-  # Leave host unset to apply the rule to all hosts
+  # Leave host unset to apply the rule to all hosts.
   rules:
     - http:
         paths:
@@ -53,6 +105,80 @@ spec:
             backend:
               service:
                 name: {{ include "wildside.fullname" . }}
+                port:
+                  name: {{ .Values.service.portName | default "http" | quote }}
+  {{- end }}
+---
+# The exact public metrics route targets this service. It selects the backend
+# pods so every controller sees live endpoints, but forwards to privileged
+# port 1, which the non-root backend cannot bind, so the connection is refused
+# instead of reaching the Prometheus handler. The service's own labels omit the
+# selector labels, keeping it out of the ServiceMonitor's service selection.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wildside.fullname" . }}-metrics-guard
+  labels:
+    app.kubernetes.io/component: metrics-guard
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "wildside.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: {{ .Values.service.portName | default "http" | quote }}
+      port: {{ .Values.service.port | default 80 }}
+      # Privileged port; the non-root backend cannot bind it.
+      targetPort: 1
+      protocol: TCP
+---
+# The guard route uses the highest priority Traefik accepts, and the chart
+# rejects a user priority on the main ingress, so the guard wins for /metrics
+# while the catch-all continues to serve the API. The in-cluster ServiceMonitor
+# scrapes the backend service directly.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "wildside.fullname" . }}-metrics-ingress
+  labels:
+    {{- include "wildside.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics-protection
+  annotations:
+    # The guard copies the main ingress annotations so both routes match the
+    # same entrypoints and TLS mode; the priority is chart-owned.
+    {{- toYaml $guardAnnotations | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- with $tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if $hosts }}
+  rules:
+    {{- range $hostConfig := $hosts }}
+    - {{- with $hostConfig.host }}
+      host: {{ . | quote }}
+      {{- end }}
+      http:
+        paths:
+          - path: /metrics
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "wildside.fullname" $ }}-metrics-guard
+                port:
+                  name: {{ $.Values.service.portName | default "http" | quote }}
+    {{- end }}
+  {{- else }}
+  rules:
+    - http:
+        paths:
+          - path: /metrics
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "wildside.fullname" . }}-metrics-guard
                 port:
                   name: {{ .Values.service.portName | default "http" | quote }}
   {{- end }}

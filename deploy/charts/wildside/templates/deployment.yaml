@@ -42,7 +42,17 @@ spec:
       terminationGracePeriodSeconds: 30
       {{- with .Values.podSecurityContext }}
       securityContext:
-{{ toYaml . | nindent 8 }}
+{{- $remainder := omit . "sysctls" }}
+{{- with $remainder }}
+{{- toYaml . | nindent 8 }}
+{{- end }}
+      {{- with .sysctls }}
+        sysctls:
+        {{- range . }}
+          - name: {{ .name }}
+            value: {{ .value | quote }}
+        {{- end }}
+      {{- end }}
       {{- end }}
       topologySpreadConstraints:
         - maxSkew: 1
@@ -66,21 +76,33 @@ spec:
           {{- $tag := .Values.image.tag | default .Chart.AppVersion }}
           image: "{{ .Values.image.repository }}:{{$tag}}"
           imagePullPolicy: {{ .Values.image.pullPolicy | default (ternary "Always" "IfNotPresent" (eq $tag "latest")) }}
+          {{- $cfg := .Values.config | default dict }}
+          {{- $port := atoi ($cfg.PORT | default "8080" | toString) }}
+          {{- if or (lt $port 1) (gt $port 65535) }}
+          {{- $port = 8080 }}
+          {{- end }}
           ports:
             - name: http
-              containerPort: 8080
-          {{- $cfg := .Values.config | default dict }}
+              # Match the backend's parse_port_with_fallback: invalid, zero,
+              # and out-of-range values use 8080, and Kubernetes never sees a
+              # container port outside 1-65535.
+              containerPort: {{ $port }}
           {{- $sec := .Values.secretEnvFromKeys | default dict }}
           {{- $name := include "wildside.effectiveSecretName" . }}
-          {{- include "wildside.validateSecrets" . -}}
-          {{- if or (gt (len $cfg) 0) (gt (len $sec) 0) }}
+          {{- include "wildside.validateSecrets" . }}
           env:
+            # The listener port is chart-owned so an image ENV cannot select
+            # the privileged port reserved by the metrics guard.
+            - name: PORT
+              value: {{ $cfg.PORT | default "8080" | quote }}
             {{- range $k, $_ := $cfg }}
+            {{- if ne $k "PORT" }}
             - name: {{ $k }}
               valueFrom:
                 configMapKeyRef:
                   name: {{ include "wildside.fullname" $ }}-config
                   key: {{ $k }}
+            {{- end }}
             {{- end }}
             {{- range $k, $secretKey := $sec }}
             - name: {{ $k }}
@@ -90,7 +112,6 @@ spec:
                   key: {{ $secretKey | quote }}
                   optional: {{ $.Values.allowMissingSecret | default true }}
             {{- end }}
-          {{- end }}
 {{- with .Values.securityContext }}
           securityContext:
 {{ toYaml . | replace "drop:\n  -" "drop:\n    -" | nindent 12 }}

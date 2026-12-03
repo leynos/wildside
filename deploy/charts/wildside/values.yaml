@@ -46,6 +46,8 @@ ingress:
 # Non-secret configuration. Keys become environment variables via a ConfigMap.
 config:
   APP_ENV: "development"
+  # Chart-owned listener port; the image ENV must not choose it.
+  PORT: "8080"
 
 # Reference an externally managed Secret; map environment variables to keys.
 existingSecretName: ""
@@ -83,6 +85,11 @@ podSecurityContext:
   seccompProfile:
     type: RuntimeDefault
   fsGroup: 1000
+  # Keep privileged ports unbindable for the non-root backend; the metrics
+  # guard forwards to port 1 and relies on this.
+  sysctls:
+    - name: net.ipv4.ip_unprivileged_port_start
+      value: "1024"
 
 securityContext:
   runAsNonRoot: true

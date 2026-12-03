@@ -14,6 +14,9 @@ ignore = [
   # word; match only the identifiers that carry it, so prose stays checked.
   "-fuse-ld=mold",
   "\\binstall-mold\\b",
+  # The backend Dockerfile installs the Debian package named on this exact
+  # continuation line; prose using the bare word stays checked.
+  '(?m)^\s*mold\s*\\\s*$',
   "backspace\\-pulverize\\-grime",
   "use\\ color_eyre::eyre::",
   "types:\\ \\[opened,\\ reopened,\\ synchronize,\\ labeled,\\ ready_for_review\\]",

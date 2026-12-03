@@ -62,7 +62,7 @@ def load_workflow(filename: str) -> dict[str, typ.Any]:
     --------
     >>> workflow = load_workflow("ci.yml")
     >>> sorted(workflow["jobs"])
-    ['build', 'coverage']
+    ['build', 'coverage', 'pagination-image']
     """
     document = strict_yaml.load((WORKFLOWS_DIR / filename).read_text(encoding="utf-8"))
     if not isinstance(document, dict):
@@ -200,7 +200,7 @@ def workflow_jobs(filename: str) -> list[tuple[str, dict[str, typ.Any]]]:
     Examples
     --------
     >>> [job_id for job_id, _ in workflow_jobs("ci.yml")]
-    ['build', 'coverage']
+    ['build', 'coverage', 'pagination-image']
     """
     jobs = load_workflow(filename).get("jobs", {})
     if not isinstance(jobs, dict):

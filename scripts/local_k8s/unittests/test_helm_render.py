@@ -1,75 +1,31 @@
 """Helm render smoke checks for the local preview chart values.
 
 These render the wildside chart with ``values.local.yaml`` and assert the
-session-secret mount path and session-key environment survive templating, so a
-values regression that breaks the local preview is caught before deploy.
+session-secret mount path and session-key environment survive templating.
+Production metrics contracts live in ``test_helm_metrics_guard.py``.
 """
 
 from __future__ import annotations
 
-import shutil
-import subprocess  # ruff: ignore[suspicious-subprocess-import] - test drives helm via subprocess.
-from pathlib import Path
-
 import pytest
-import yaml
+from test_helm_assertions import (
+    CHART_DIR,
+    Manifest,
+    dig,
+    first_of_kind,
+    manifests_of,
+    render_chart,
+    require_success,
+)
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-CHART_DIR = REPO_ROOT / "deploy" / "charts" / "wildside"
 LOCAL_VALUES = CHART_DIR / "values.local.yaml"
 SESSION_MOUNT_PATH = "/var/run/secrets/wildside-session"
-HELM_TEMPLATE_TIMEOUT_SECONDS = 120
-
-type YamlScalar = str | int | float | bool | None
-type YamlValue = YamlScalar | list[YamlValue] | dict[str, YamlValue]
-type Manifest = dict[str, YamlValue]
-
-
-def _manifests(rendered: str) -> list[Manifest]:
-    """Return the rendered multi-document YAML as a list of manifest mappings."""
-    return [doc for doc in yaml.safe_load_all(rendered) if isinstance(doc, dict)]
-
-
-def _first_of_kind(manifests: list[Manifest], kind: str) -> Manifest:
-    """Return the first rendered manifest with the given ``kind``."""
-    return next(manifest for manifest in manifests if manifest.get("kind") == kind)
-
-
-def _dig(mapping: dict[str, YamlValue], *keys: str) -> YamlValue:
-    """Walk nested YAML mappings by ``keys``, asserting each level is a mapping."""
-    value: YamlValue = mapping
-    for key in keys:
-        assert isinstance(value, dict), (
-            f"expected a mapping while walking to {key!r} via {keys!r}, "
-            f"got {type(value).__name__}"
-        )
-        value = value[key]
-    return value
 
 
 @pytest.fixture(scope="module")
 def local_preview_render() -> str:
     """Render the wildside chart with the local preview values."""
-    helm = shutil.which("helm")
-    if helm is None:
-        pytest.skip("helm is required to render the local preview chart")
-    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - argv is fixed by the test.
-        [
-            helm,
-            "template",
-            "wildside",
-            str(CHART_DIR),
-            "--values",
-            str(LOCAL_VALUES),
-            "--kube-version",
-            "1.31.0",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=HELM_TEMPLATE_TIMEOUT_SECONDS,
-    )
-    return completed.stdout
+    return require_success(render_chart("--values", str(LOCAL_VALUES)))
 
 
 def test_local_render_mounts_session_secret_path(local_preview_render: str) -> None:
@@ -81,11 +37,11 @@ def test_local_render_mounts_session_secret_path(local_preview_render: str) -> N
 
 def test_local_render_wires_session_key_env(local_preview_render: str) -> None:
     """Verify the backend resolves SESSION_KEY_FILE to the mounted session key."""
-    manifests = _manifests(local_preview_render)
-    deployment = _first_of_kind(manifests, "Deployment")
-    config_map = _first_of_kind(manifests, "ConfigMap")
+    manifests = manifests_of(local_preview_render)
+    deployment = first_of_kind(manifests, "Deployment")
+    config_map = first_of_kind(manifests, "ConfigMap")
 
-    containers = _dig(deployment, "spec", "template", "spec", "containers")
+    containers = dig(deployment, "spec", "template", "spec", "containers")
     assert isinstance(containers, list), (
         "Deployment spec.template.spec.containers must be a list"
     )
@@ -104,13 +60,75 @@ def test_local_render_wires_session_key_env(local_preview_render: str) -> None:
             )
             env_by_name[name] = entry
     session_env = env_by_name["SESSION_KEY_FILE"]
-    config_map_key = _dig(session_env, "valueFrom", "configMapKeyRef", "key")
+    config_map_key = dig(session_env, "valueFrom", "configMapKeyRef", "key")
     assert isinstance(config_map_key, str), (
         "SESSION_KEY_FILE valueFrom.configMapKeyRef.key must be a string"
     )
 
-    data = _dig(config_map, "data")
+    data = dig(config_map, "data")
     assert isinstance(data, dict), "ConfigMap 'data' must be a mapping"
     assert data[config_map_key] == f"{SESSION_MOUNT_PATH}/session_key", (
         "SESSION_KEY_FILE must resolve to the mounted session key path"
     )
+
+
+def test_local_render_omits_service_monitor_without_operator_api(
+    local_preview_render: str,
+) -> None:
+    """Do not render a custom resource when its CRD is not advertised."""
+    manifests = manifests_of(local_preview_render)
+    assert not any(
+        manifest.get("kind") == "ServiceMonitor" for manifest in manifests
+    ), "ServiceMonitor must be conditional on the Prometheus Operator API"
+
+
+def _render_with_config_port(value: str) -> tuple[list[Manifest], int]:
+    """Render the chart with a config.PORT and return its container port."""
+    rendered = require_success(render_chart("--set-string", f"config.PORT={value}"))
+    manifests = manifests_of(rendered)
+    deployment = first_of_kind(manifests, "Deployment")
+
+    containers = dig(deployment, "spec", "template", "spec", "containers")
+    assert isinstance(containers, list), "the Deployment must declare containers"
+    container = containers[0]
+    assert isinstance(container, dict), "each container must be a mapping"
+    ports = container.get("ports")
+    assert isinstance(ports, list), "the backend container must declare its ports"
+    port = ports[0]
+    assert isinstance(port, dict), "each container port must be a mapping"
+    assert port.get("name") == "http", "the listener port must keep its name"
+    container_port = port.get("containerPort")
+    assert isinstance(container_port, int), "containerPort must be an integer"
+    return manifests, container_port
+
+
+def test_non_default_config_port_sets_the_container_port() -> None:
+    """Derive the named HTTP port from config.PORT so routing stays aligned."""
+    manifests, container_port = _render_with_config_port("9000")
+    assert container_port == 9000, "the container port must follow config.PORT"
+
+    service = first_of_kind(manifests, "Service")
+    service_ports = dig(service, "spec", "ports")
+    assert isinstance(service_ports, list), "the Service must declare ports"
+    service_port = service_ports[0]
+    assert isinstance(service_port, dict), "each Service port must be a mapping"
+    assert service_port.get("targetPort") == "http", (
+        "the Service must follow the container's named HTTP port"
+    )
+
+
+def test_leading_zero_config_port_is_decimal() -> None:
+    """Parse config.PORT as decimal, matching the backend listener."""
+    _, container_port = _render_with_config_port("08080")
+    assert container_port == 8080, (
+        "a leading-zero PORT must be parsed as decimal, not octal or zero"
+    )
+
+
+def test_invalid_or_zero_config_port_falls_back_to_8080() -> None:
+    """Never render a container port outside the Kubernetes range."""
+    for value in ("70000", "0", "not-a-port"):
+        _, container_port = _render_with_config_port(value)
+        assert container_port == 8080, (
+            f"config.PORT={value} must fall back to the backend default 8080"
+        )

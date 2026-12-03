@@ -33,6 +33,10 @@ mod flow_support;
 #[path = "startup_mode_composition_bdd/flows.rs"]
 mod flows;
 
+#[cfg(feature = "metrics")]
+#[path = "startup_mode_composition_bdd/pagination_metrics.rs"]
+mod pagination_metrics;
+
 use db_support::{seed_route, seed_user, setup_db_context};
 use flow_support::{
     FIXTURE_AUTH_ID, World, assert_internal, assert_user_state_adapter_selection,

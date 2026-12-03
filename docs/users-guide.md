@@ -202,6 +202,44 @@ Unauthenticated requests return `401`, repository availability failures return
 `503`, and unexpected persistence query failures return a redacted `500`
 response.
 
+### Pagination metrics for operators
+
+For the chart changes that accompany this instrumentation, see the
+[Helm chart migration guide](chart-migration-guide.md).
+
+The shipped backend image enables the `metrics` feature. When the Prometheus
+Operator API is available, the chart renders a ServiceMonitor that scrapes
+`/metrics` from the ClusterIP service; when that API is absent, no
+ServiceMonitor is created and that in-cluster scrape does not occur. When the
+ingress is enabled, an exact `/metrics` route targets a guard service that
+selects the backend pods but forwards to privileged port 1, which the non-root
+backend cannot bind, so the connection is refused before it can reach the
+Prometheus handler. The guard route does not depend on a separately resolved
+middleware or on empty-service handling, and it holds the highest router
+priority Traefik accepts. It copies the main ingress annotations, so both
+routes match the same TLS mode and entrypoints. Only non-rewriting annotations
+are accepted: `cert-manager.io/*`, `traefik.ingress.kubernetes.io/router.tls`,
+`traefik.ingress.kubernetes.io/router.tls.options`,
+`traefik.ingress.kubernetes.io/router.entrypoints`, and the nginx SSL-redirect
+annotations. Other annotations, including any path rewrite, fail rendering, and
+every ingress path must be exactly `/` with path type `Prefix`; a rewritten
+`/api/metrics` would otherwise bypass the guard.
+
+The chart always sets `PORT` from `config.PORT` (default `8080`), so an image
+environment cannot choose the listener port. When ingress is enabled, it fails
+rendering if the backend would run as root (including a numeric
+`runAsUser: 0`), use privileged mode, add any capability (including
+`NET_BIND_SERVICE` or `NET_ADMIN`), enable privilege escalation, drop less than
+all capabilities, listen on port 1 in any decimal form, supply `PORT` through
+`secretEnvFromKeys`, or lower the pod's `net.ipv4.ip_unprivileged_port_start`
+sysctl below 1024. The boundary is verified against Traefik v3.8; other ingress
+controllers rely on exact-path precedence and the chart's render checks, not on
+a live test. This instrumentation does not change client pagination behaviour.
+
+The chart requires `service.type: ClusterIP`; it rejects `NodePort` and
+`LoadBalancer` because either would expose the shared API and metrics port
+outside the cluster.
+
 ## Job retries and dead letters
 
 Background jobs run through Apalis on PostgreSQL. The retry and dead-letter

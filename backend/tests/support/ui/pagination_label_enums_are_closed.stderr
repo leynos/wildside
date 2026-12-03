@@ -1,0 +1,23 @@
+error[E0599]: no variant, associated function, or constant named `WalkSessions` found for enum `PaginatedEndpoint` in the current scope
+  --> tests/support/ui/pagination_label_enums_are_closed.rs:10:32
+   |
+10 |     let _ = PaginatedEndpoint::WalkSessions;
+   |                                ^^^^^^^^^^^^ variant, associated function, or constant not found in `PaginatedEndpoint`
+
+error[E0599]: no variant, associated function, or constant named `Backward` found for enum `PageTraversal` in the current scope
+  --> tests/support/ui/pagination_label_enums_are_closed.rs:11:28
+   |
+11 |     let _ = PageTraversal::Backward;
+   |                            ^^^^^^^^ variant, associated function, or constant not found in `PageTraversal`
+
+error[E0599]: no variant, associated function, or constant named `Exhausted` found for enum `PageOutcome` in the current scope
+  --> tests/support/ui/pagination_label_enums_are_closed.rs:12:26
+   |
+12 |     let _ = PageOutcome::Exhausted;
+   |                          ^^^^^^^^^ variant, associated function, or constant not found in `PageOutcome`
+
+error[E0599]: no variant, associated function, or constant named `Clamped` found for enum `LimitSource` in the current scope
+  --> tests/support/ui/pagination_label_enums_are_closed.rs:13:26
+   |
+13 |     let _ = LimitSource::Clamped;
+   |                          ^^^^^^^ variant, associated function, or constant not found in `LimitSource`

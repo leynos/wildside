@@ -1,12 +1,15 @@
 ARG RUST_VERSION=1.90.0
 FROM rust:${RUST_VERSION}-bookworm AS build
 
+# `.cargo/config.toml` selects `-fuse-ld=mold` for Linux builds, so the build
+# image must provide that linker as the developer and CI images do.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
         libpq-dev \
         libsqlite3-dev \
         libssl-dev \
+        mold \
         pkg-config \
         protobuf-compiler && \
     rm -rf /var/lib/apt/lists/*
@@ -15,7 +18,7 @@ WORKDIR /app
 # exactly as they do in local and CI builds.
 COPY . .
 RUN cargo fetch --locked --manifest-path backend/Cargo.toml && \
-    cargo build --locked --release --bin backend --manifest-path backend/Cargo.toml
+    cargo build --locked --release --bin backend --features metrics --manifest-path backend/Cargo.toml
 
 FROM debian:bookworm-slim AS runtime
 

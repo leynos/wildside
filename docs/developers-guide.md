@@ -122,6 +122,12 @@ membership rather than by value, because `NEXTEST_PROFILE: ""` and a valueless
 `NEXTEST_PROFILE:` are both declarations that mask an outer scope and the
 second parses to `None`.
 
+The `pagination-image` job sits outside both test lanes. It builds
+`deploy/docker/backend.Dockerfile` with the metrics feature, runs the
+container, waits for `/health/live`, and asserts that `GET /metrics` contains
+`wildside_pagination_pages_total`. It is the only check that exercises the
+shipped image rather than a `--all-features` test build.
+
 ### Read a command, not the text around it
 
 `shell_commands.py` is the answer to a defect this branch shipped and the
@@ -578,6 +584,12 @@ The `rust-build-defaults` rule sets the compiler and linker defaults:
   Windows keep their platform linker. CI installs `mold` through `setup-rust`'s
   `install-mold` input, and through the mutation workflow's input of the same
   name.
+- The production image in `deploy/docker/backend.Dockerfile` follows the same
+  standard: it installs Debian's `mold` package because `.cargo/config.toml`
+  links Linux builds with `-fuse-ld=mold`, and it builds the binary with
+  `--features metrics` so the Prometheus adapters are present in the shipped
+  image. The gates build with `--all-features`, so omitting the feature here
+  would compile the counters out of production while CI stayed green.
 
 Cargo applies a single `rustflags` source rather than merging them, and an
 assigned `RUSTFLAGS` replaces every source. So each source repeats the frontend
@@ -1131,9 +1143,10 @@ gate, update this guide and the corresponding phase ExecPlan under
 ### Pinned front-end tool versions
 
 `make check-fmt` and `make lint` run Biome through `BIOME_VERSION` (currently
-`2.4.13`), not through whatever `biome` the `PATH` happens to hold. Formatter
-output is not upward-compatible across Biome releases: code shaped by `2.4.13`
-is reported as unformatted by `2.3.1` and vice versa, so preferring a `PATH`
+`2.5.1`; `2.4.13` aborts with a native stack overflow on the repository's
+TypeScript), not through whatever `biome` the `PATH` happens to hold. Formatter
+output is not upward-compatible across Biome releases: code shaped by `2.5.1`
+is reported as unformatted by `2.4.13` and vice versa, so preferring a `PATH`
 binary makes local checks fail on files that CI, which resolves the pin,
 accepts. The `biome_cmd` macro in the `Makefile` selects the pinned version and
 falls back to `bun x --package=@biomejs/biome@$(BIOME_VERSION)` when no
@@ -1367,12 +1380,14 @@ Three pieces cooperate here:
   suite. It requires the same feature, compiles
   `tests/support/ui/retry_const_api_const_context.rs` as a passing fixture, and
   requires `tests/support/ui/jitter_sample_private_constructor.rs` to fail with
-  the committed `.stderr`. Nextest never runs it: `test-rust` and the CI
-  `build` job exclude the binary by name in full, because the explicit
-  compile-fail step is the only place these suites execute. Add a new
-  compile-fail suite to both the exclusion expression and that step; a pattern
-  in place of the enumerated list would silently absorb a suite and run it
-  nowhere.
+  the committed `.stderr`. `backend/tests/pagination_labels_compile_fail.rs` is
+  the fourth suite: its fixtures prove the pagination label enums reject
+  free-form strings and any variant outside the declared vocabulary. Nextest
+  never runs any of these binaries: `test-rust` and the CI `build` job exclude
+  each by name in full, because the explicit compile-fail step is the only
+  place these suites execute. Add a new compile-fail suite to both the
+  exclusion expression and that step; a pattern in place of the enumerated list
+  would silently absorb a suite and run it nowhere.
 
 - **Shared embedded-cluster password repair** lives in
   `backend/tests/support/stable_cluster_env.rs`
@@ -1508,6 +1523,19 @@ An `#[allow]` would silence the call permanently, which is why `backend` and
 `architecture-lint` deny `clippy::allow_attributes` and
 `clippy::allow_attributes_without_reason` alongside the policy. Do not widen an
 exception to a module, and do not let one spread into domain or service code.
+
+### User state composition
+
+`backend/src/server/state_builders/user_state.rs` owns the users HTTP state
+assembly extracted from `state_builders.rs`. `UserStatePortsBundle` groups the
+service ports that state needs: login, users query, profile, interests,
+preferences, preferences query, and route annotations and query.
+`compose_user_state_ports` builds the bundle from configuration and the
+selected adapters, taking the pagination-error recorder because the Diesel
+adapters report pagination failures through it. The parent
+`build_http_state_with_metrics` composes that bundle and wires the pagination
+page recorder separately through `HttpStateExtraPorts`. Keep new user-state
+dependencies in this module rather than growing `state_builders.rs`.
 
 ### Moved idempotency configuration API
 
@@ -2983,6 +3011,18 @@ Use ports in `domain::ports`, `NoOp` defaults, and Prometheus adapters in
 of process globals and Prometheus out of domain/inbound code. Outbound adapter
 tests may use Prometheus to assert isolated registries.
 
+Keep metric label values closed at compile time. Use fieldless enums with
+explicit label conversions rather than accepting arbitrary strings; this keeps
+cardinality reviewable and prevents request data from becoming labels. For
+small, bounded integer facts such as page size and returned-row counts, prefer
+recording counters and deriving the value in query-layer semantics over adding
+a histogram solely to recover the integer.
+
+When a backend test combines `googletest` and `rstest`, use `#[gtest]` before
+`#[rstest]`. The pinned `rstest` 0.26.1 and `googletest` 0.14.3 accept either
+order and each registration ran once in a probe; `googletest::test` is not
+exported in 0.14.3, so the attribute name is `gtest`.
+
 Queue observability:
 
 - `RouteQueueMetrics` – The domain-owned metrics port used by queue adapters
@@ -3045,6 +3085,30 @@ Queue observability:
 - `tracing` – The adapter emits `debug` on enqueue success and `warn` on
   failure points (serialization, push, and setup failures), including latency
   and the adapter outcome.
+
+Pagination observability:
+
+- `PaginationPageMetrics` – The domain-owned port in
+  `domain::ports::pagination_page_metrics` for recording delivered pages. Call
+  `record`, never `increment`: `record` emits the structured event and then
+  calls the required `increment` hook.
+- `PaginationPageObservation` – The bounded page facts recorded by adapters:
+  endpoint, traversal, outcome, limit source, effective limit, and returned
+  rows. `PaginationPageObservation::new` saturates inconsistent rows and marks
+  a short page terminal instead of panicking.
+- `PaginationPageDelivery` – The value type grouping the limit, returned rows,
+  and continuation signal passed to the observation constructor.
+- `PaginatedEndpoint`, `PageTraversal`, `PageOutcome`, `LimitSource` – Fieldless
+  label enums with `const fn as_label`. They keep the label set closed and
+  cardinality reviewable.
+- `NoOpPaginationPageMetrics` – The no-op implementation used in tests and
+  metrics-disabled builds; it still calls the provided recording method, which
+  emits the page-delivery debug event when the subscriber enables it.
+- `PrometheusPaginationPageMetrics` – The feature-gated adapter in
+  `outbound::metrics`. It takes a `prometheus::Registry`, registers and
+  resolves every bounded label child at construction, and exposes
+  `wildside_pagination_pages_total{endpoint,traversal,outcome,limit_source}` and
+  `wildside_pagination_rows_returned_total{endpoint,traversal}`.
 
 ### Queue build requirements
 

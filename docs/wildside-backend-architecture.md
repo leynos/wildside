@@ -2092,6 +2092,36 @@ Pagination error mapping records structured `info` logs with the current
 also exposes `wildside_pagination_errors_total{code,source}` so maintainers can
 track malformed cursor and unsupported-direction rates by adapter source.
 
+Roadmap 4.2.3 records successful users-page deliveries through the
+`PaginationPageMetrics` domain port and its `PrometheusPaginationPageMetrics`
+outbound adapter. With the `metrics` feature enabled, the adapter exposes
+`wildside_pagination_pages_total{endpoint,traversal,outcome,limit_source}` and
+`wildside_pagination_rows_returned_total{endpoint,traversal}`. Their closed
+label sets keep series cardinality bounded; neither metric changes the cursor
+wire format or response envelope.
+
+###### Public metrics ingress protection
+
+The Helm chart protects the public `/metrics` path with an exact route to a
+guard Service that selects the backend pods but targets privileged port 1. The
+chart's default container security context runs the backend non-root with all
+capabilities dropped, and the pod sets `net.ipv4.ip_unprivileged_port_start` to
+`1024`. When ingress is enabled, the chart rejects root, privileged mode, and
+any capability additions, privilege escalation, a capability drop list without
+`ALL`, a conflicting `PORT`, path-rewriting annotations, and ingress paths
+other than `/` with `Prefix`. The guard copies the allowlisted ingress
+annotations, so it matches the same entrypoints and TLS mode as the main route,
+and it holds `MaxInt-1000`, the highest priority Traefik accepts.
+
+This boundary is live-verified against Traefik v3.8. Other ingress controllers
+rely on exact-path precedence and the chart's render checks rather than a live
+test. The in-cluster ServiceMonitor scrapes the backend ClusterIP service
+directly and is rendered only when the Prometheus Operator API is available.
+The accepted decision is recorded in
+[ADR 006](adrs/adr-0006-public-metrics-ingress-guard.md); the
+[ExecPlan](execplans/backend-4-2-3-enforce-pagination-telemetry.md) records its
+evolution and live evidence.
+
 ##### 3.4.3 Pagination Compatibility Requirements (Phase 4, Future Work)
 
 Opaque pagination remains deferred future work. The current public contract for
@@ -2625,7 +2655,8 @@ We define **custom application metrics** for domain-specific
 monitoring([3](https://github.com/leynos/wildside/blob/9aa9fcecfdec116e4b35b2fde63f11fa7f495aaa/docs/wildside-backend-design.md#L727-L735)):
 
 Application metrics use injected ports, `NoOp` defaults, and Prometheus
-adapters in `outbound::metrics`; pagination uses `PaginationErrorMetrics`.
+adapters in `outbound::metrics`. Pagination uses `PaginationErrorMetrics` for
+rejected cursors and `PaginationPageMetrics` for delivered pages.
 
 - **Job Durations:** Histogram `route_generation_duration_seconds` for route
   computation
@@ -2652,6 +2683,21 @@ adapters in `outbound::metrics`; pagination uses `PaginationErrorMetrics`.
   [3](https://github.com/leynos/wildside/blob/9aa9fcecfdec116e4b35b2fde63f11fa7f495aaa/docs/wildside-backend-design.md#L741-L744)),
   indicating data growth (this can be updated after each enrichment job or
   during nightly metrics collection).
+
+- **Pagination errors:** Counter `wildside_pagination_errors_total{code,source}`
+  records cursor errors mapped by inbound and persistence adapters.
+- **Pagination pages:** Counter
+  `wildside_pagination_pages_total{endpoint,traversal,outcome,limit_source}`
+  counts delivered pages, and
+  `wildside_pagination_rows_returned_total{endpoint,traversal}` counts rows
+  returned. The users endpoint records these through the pagination metrics
+  port.
+- **Idempotency requests:** Counter
+  `wildside_idempotency_requests_total{outcome,user_scope,age_bucket}` records
+  idempotency hits, misses, and conflicts.
+- **Route queue enqueue:** Counter `route_queue_enqueue_total{outcome}` counts
+  enqueue attempts; histogram `route_queue_enqueue_latency_seconds{outcome}`
+  records their duration.
 
 These metrics are updated in code via the `prometheus` crate or similar, and
 the metrics endpoint aggregates them. We implement alerting rules based on

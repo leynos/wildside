@@ -249,7 +249,7 @@ Pagination relies on domain repositories exposing ordered queries via ports; see
 - [x] 4.2.2. Update the repository layer to surface pagination-aware errors
   (for example, invalid cursor format and unsupported direction) with HTTP 400
   responses.
-- [ ] 4.2.3. Ensure pagination telemetry records page size, cursor direction,
+- [x] 4.2.3. Ensure pagination telemetry records page size, cursor direction,
   and page traversal counts for analytics.
 - [ ] 4.2.4. Preserve the shipped admin provenance reporting baseline for
   `GET /api/v1/admin/enrichment/provenance`: keep admin-only access,

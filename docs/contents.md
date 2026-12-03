@@ -16,6 +16,8 @@
 - [Wildside backend architecture](wildside-backend-architecture.md) – hexagonal
   modular monolith overview and domain boundaries. _Audience: backend
   developers._
+- [Keyset pagination design](keyset-pagination-design.md) – cursor, query,
+  and response contracts for backend pagination. _Audience: backend developers._
 - [Backend MVP architecture and observability](backend-design.md) – details
   monolithic backend and observability plan. _Audience: backend developers._
 - [Local Kubernetes preview and Nile Valley integration design](local-k8s-preview-design.md)
@@ -45,6 +47,10 @@
   port](adrs/adr-0005-dead-letters-as-apalis-rows-behind-a-domain-port.md) –
   terminal jobs, guarded transitions, and requeue provenance. _Audience:
   backend developers and operators._
+- [Architecture Decision Record (ADR) 006: Guard the public metrics path with an
+  exact route to a closed port](adrs/adr-0006-public-metrics-ingress-guard.md)
+  – the guard Service, rejected middleware rewrite, and controller-dependent
+  consequences. _Audience: backend developers and platform engineers._
 
 ## Frontend development
 
@@ -125,6 +131,9 @@
   – completed adaptation of Wildside's Nile Valley local preview integration
   for rootless Podman plus `kind`. _Audience: backend developers and platform
   engineers._
+- [Pagination telemetry ExecPlan](execplans/backend-4-2-3-enforce-pagination-telemetry.md)
+  – implementation plan for bounded pagination telemetry and production
+  scraping. _Audience: backend developers and reviewers._
 
 ## Operational runbooks
 
@@ -134,6 +143,10 @@
 - [Backend v0.2.0 migration guide](backend-v0-2-0-migration-guide.md) – upgrades
   the provider constructor, retry wrapper, and dead-letter port from v0.1.0.
   _Audience: backend developers and consumers of the `backend` crate._
+- [Helm chart migration guide](chart-migration-guide.md) – breaking chart
+  changes for the metrics-enabled image, the guarded `/metrics` route, and the
+  restricted ingress and pod-security settings. _Audience: platform engineers
+  and operators._
 - [OSM ingestion end-to-end runbook](runbooks/osm-ingestion-e2e.md) – operator
   procedure for executing and verifying `ingest-osm` runs, including
   deterministic reruns. _Audience: backend operators and developers._
@@ -146,6 +159,8 @@
 
 ## Developer guidelines and tooling
 
+- [Developers' guide](developers-guide.md) – repository conventions, testing,
+  and development workflows. _Audience: all contributors._
 - [Documentation style guide](documentation-style-guide.md) – conventions for
   clear, consistent docs. _Audience: all contributors._
 - [PWA assistant instructions](../frontend-pwa/AGENTS.md) – scoped TypeScript,
