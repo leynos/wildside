@@ -808,6 +808,11 @@ block tag, which is usually a misspelled one, and uses `emit: "none"` so it
 never writes documentation artefacts. Generated files must remain excluded
 rather than receiving handwritten comments that would be overwritten.
 
+TypeDoc 0.28.20 calls `minimatch.matchOne`, which `minimatch` 11 removed, so
+`make docs-check` fails with `mini.matchOne is not a function` if `minimatch`
+11 is forced onto it. The `typedoc>minimatch` pin in `pnpm.overrides` prevents
+that, and issue #576 tracks its removal.
+
 Three keys decide what fails, and each catches one thing:
 
 | Key                        | What clearing it would admit                     |
@@ -2474,6 +2479,15 @@ bare key collapses every consumer onto one version and breaks the consumers
 that need the other major. Such advisories need a time-bound entry in
 `security/audit-exceptions.json` rather than a resolution.
 
+`pnpm.overrides` also carries one scoped key, `typedoc>minimatch`, which holds
+TypeDoc on `minimatch` 10.2.5 while everything else resolves 11.0.10: TypeDoc
+0.28.20 calls `minimatch.matchOne`, which `minimatch` 11 removed. Bun cannot
+express a scoped override alongside pnpm's, because pnpm also reads
+`resolutions` and rejects Bun's `typedoc/minimatch` form, so `bun.lock` resolves
+`minimatch` 11.0.10 everywhere. That divergence is accepted until TypeDoc
+supports `minimatch` 11; `pnpm audit` covers the residual copy through the two
+`TYPEDOC_MINIMATCH_*` ledger entries.
+
 Bun audit exceptions are handled by `runBunAudit()` in
 `security/run-bun-audit.js`. It first calls `assertNoExpired()`, defined in
 `security/audit-exception-policy.js` and also used by
@@ -2525,12 +2539,20 @@ indefensible fails the test suite instead of waiting for its expiry:
   reachable. The Style Dictionary entry was of this kind and is gone: the
   patched release (5.4.4 and later) needs glob 13, so the repository-wide
   `glob` resolution moved to 13.0.6 in both the pnpm overrides and the Bun
-  `resolutions`, `packages/tokens` takes `^5.4.4`, and the exception was
-  removed (#471). The glob CLI command-injection advisory the old pin existed
-  for (GHSA-5j98-mcp5-4vw2) does not reach 13.x. `packages/tokens/test` holds
-  the generated token files byte for byte, so a later Style Dictionary change
-  that alters the CSS variables, the Tailwind preset or the daisyUI theme fails
-  a test instead of passing unseen.
+  `resolutions` (it is 14.0.6 now, with `minimatch` 11.0.10, after the 13 line
+  collected its own advisories), `packages/tokens` takes `^5.4.4`, and the
+  exception was removed (#471). The glob CLI command-injection advisory the old
+  pin existed for (GHSA-5j98-mcp5-4vw2) does not reach 13.x.
+  `packages/tokens/test` holds the generated token files byte for byte, so a
+  later Style Dictionary change that alters the CSS variables, the Tailwind
+  preset or the daisyUI theme fails a test instead of passing unseen.
+- The two `TYPEDOC_MINIMATCH_*` entries (expiring 2027-01-01, tracked in #576)
+  cover the `minimatch` 10.2.5 copy that TypeDoc keeps. Each is void once
+  `pnpm-lock.yaml` resolves no `minimatch` below its own fix: 11.0.1 for
+  GHSA-g3hv-75wg-m249 and 11.0.8 for GHSA-c859-jr93-m5j4. The invariant lives in
+  `tests/workflow_contracts/minimatch_glob_exception_test.py`; remove the
+  entries and the `typedoc>minimatch` pin together when TypeDoc supports
+  `minimatch` 11.
 - Entries that rest on one argument stand or fall together. The two
   Picomatch entries are checked as a group, so a ledger holding one of a pair
   fails rather than quietly keeping an argument for one advisory that it
