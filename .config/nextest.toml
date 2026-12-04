@@ -9,7 +9,7 @@ global-timeout = "60m"
 # Embedded Postgres test binaries. pg-embed-setup-unpriv (0.8.0) gives every
 # test process its own data directory under /var/tmp/pg-embed-{uid}/ and stops
 # its postmaster at process exit, so binaries and tests no longer have to be
-# serialised to keep from sharing one cluster. Each process still starts a
+# serialized to keep from sharing one cluster. Each process still starts a
 # postmaster of its own, so the group caps how many run at once: this is a
 # memory and connection bound sized for the 4 vCPU, 16 GB CI runner, not a
 # mutual-exclusion lock. Raise it only with the runner.
