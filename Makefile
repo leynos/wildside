@@ -437,8 +437,8 @@ test-frontend: deps typecheck
 # this suite back to pytest 8 and split the repository across two majors.
 test-workflow-contracts:
 	$(PYTHON_NO_BYTECODE_ENV) uv run --no-project --with 'pytest>=8,<10' --with 'pyyaml>=6,<7' \
-		--with 'hypothesis>=6,<7' \
-		python -m pytest --doctest-modules tests/workflow_contracts -q
+		--with 'hypothesis>=6,<7' --with 'pytest-xdist>=3,<4' \
+		python -m pytest --doctest-modules tests/workflow_contracts -q -n auto --dist loadfile
 
 # Python unit tests for the local Kubernetes preview helper
 # (scripts/local_k8s), and the doctests in the helper scripts beside it. Run
