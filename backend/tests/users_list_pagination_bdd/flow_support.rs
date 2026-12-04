@@ -23,7 +23,7 @@ use url::Url;
 use uuid::Uuid;
 
 use super::page_metrics::RecordingPageMetrics;
-use super::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+use super::support::atexit_cleanup::bootstrap_shared_cluster;
 use super::support::embedded_postgres::provision_template_database;
 use super::support::format_postgres_error;
 use super::support::session_middleware::build_session_middleware;
@@ -75,7 +75,6 @@ fn with_world<F: FnOnce(&mut World)>(world: &mut World, f: F) {
 }
 
 pub(crate) fn setup_db_context() -> Result<DbContext, String> {
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let cluster = bootstrap_shared_cluster().map_err(|error| error.to_string())?;
     let database = provision_template_database(cluster).map_err(|error| error.to_string())?;
     let database_url = database.url().to_owned();

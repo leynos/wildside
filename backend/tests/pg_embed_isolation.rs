@@ -4,15 +4,13 @@ include!("support/entrypoint.rs");
 declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
 
 use postgres::{Client, NoTls};
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+use support::atexit_cleanup::bootstrap_shared_cluster;
 use support::cluster_skip::handle_cluster_setup_failure;
 use support::embedded_postgres::provision_template_database;
 use support::format_postgres_error;
 
 #[test]
 fn temporary_databases_are_isolated_from_template() {
-    ensure_stable_cluster_environment()
-        .expect("reconcile stable cluster environment before cluster access");
     let cluster = match bootstrap_shared_cluster() {
         Ok(cluster) => cluster,
         Err(reason) => {
@@ -80,8 +78,6 @@ fn temporary_databases_are_isolated_from_template() {
 /// suites can rely on UTC support without probing again.
 #[test]
 fn shared_cluster_accepts_the_utc_timezone() {
-    ensure_stable_cluster_environment()
-        .expect("reconcile stable cluster environment before cluster access");
     let cluster = match bootstrap_shared_cluster() {
         Ok(cluster) => cluster,
         Err(reason) => {

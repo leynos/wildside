@@ -27,7 +27,7 @@ use tokio::runtime::Runtime;
 include!("support/entrypoint.rs");
 declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
 
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+use support::atexit_cleanup::bootstrap_shared_cluster;
 use support::cluster_skip::handle_cluster_setup_failure;
 use support::embedded_postgres::drop_users_table;
 use support::embedded_postgres::provision_template_database;
@@ -110,7 +110,6 @@ fn with_context_async<F, R, U>(
 
 fn setup_test_context() -> Result<TestContext, String> {
     // Repair stale shared-cluster password state before acquiring the cluster.
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let runtime = Runtime::new().map_err(|err| err.to_string())?;
     let cluster = bootstrap_shared_cluster().map_err(|e| e.to_string())?;
     let temp_db = provision_template_database(cluster).map_err(|err| err.to_string())?;

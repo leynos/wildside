@@ -23,7 +23,7 @@ use serde_json::Value;
 include!("support/entrypoint.rs");
 declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
 
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+use support::atexit_cleanup::bootstrap_shared_cluster;
 use support::cluster_skip::handle_cluster_setup_failure;
 use support::embedded_postgres::drop_users_table;
 use support::embedded_postgres::provision_template_database;
@@ -230,8 +230,6 @@ async fn run_flow(
 }
 
 fn setup_db_context() -> Option<DbContext> {
-    ensure_stable_cluster_environment()
-        .expect("reconcile stable cluster environment before cluster access");
     let cluster = match bootstrap_shared_cluster() {
         Ok(cluster) => cluster,
         Err(error) => {

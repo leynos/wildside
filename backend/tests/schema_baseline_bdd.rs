@@ -10,7 +10,7 @@ use uuid::Uuid;
 include!("support/entrypoint.rs");
 declare_test_support!(atexit_cleanup, embedded_postgres);
 
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+use crate::support::atexit_cleanup::bootstrap_shared_cluster;
 use crate::support::embedded_postgres::provision_template_database;
 use crate::support::format_postgres_error;
 
@@ -69,8 +69,6 @@ impl BaselineWorld {
 
 #[fixture]
 fn world() -> BaselineWorld {
-    ensure_stable_cluster_environment()
-        .expect("reconcile stable cluster environment before cluster access");
     let cluster =
         bootstrap_shared_cluster().expect("embedded postgres cluster should be available");
     let database = provision_template_database(cluster)

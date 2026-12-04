@@ -1389,18 +1389,15 @@ Three pieces cooperate here:
   exclusion expression and that step; a pattern in place of the enumerated list
   would silently absorb a suite and run it nowhere.
 
-- **Shared embedded-cluster password repair** lives in
-  `backend/tests/support/stable_cluster_env.rs`
-  (`ensure_stable_cluster_environment_with`): it resolves the stable
-  `PG_PASSWORD` through an injected reader, then repairs stale password and
-  data-directory state before the cluster bootstraps. It writes nothing to the
-  process, so there is no ordering rule against Tokio runtime construction:
-  call it wherever setup needs it. `backend/tests/support/atexit_cleanup.rs`
-  owns both the `libc::atexit` process-exit machinery and the zero-argument
-  `ensure_stable_cluster_environment` wrapper that supplies
-  `support::process_env` to those pure helpers. The helpers are unit-tested by
-  the dedicated `atexit_cleanup_tests` target, which drives them entirely from
-  stub readers and sandbox directories.
+- **Embedded clusters are per process.** `pg-embed-setup-unpriv` 0.8.0 gives
+  every test process its own data directory under
+  `/var/tmp/pg-embed-<uid>/data/` and stops that process's postmaster at exit,
+  so tests need no cross-process lock, no stale-password repair and no `atexit`
+  handler of their own. `backend/tests/support/atexit_cleanup.rs` (the name is
+  historical) only wraps `shared_cluster_handle()` in a bounded retry and the
+  `UTC` readiness check. The `pg-embed` nextest group in `.config/nextest.toml`
+  is a cap on concurrent postmasters sized for the CI runner, not a
+  mutual-exclusion lock.
 - **Embedded PostgreSQL settings are composed by the runner**, not by test
   code. `.cargo/config.toml` supplies non-forcing defaults for `PG_VERSION_REQ`
   and `POSTGRESQL_RELEASES_URL` on direct Cargo runs from the workspace root or
@@ -1448,19 +1445,7 @@ Three pieces cooperate here:
   configuration from the current directory and its ancestors; invoking it from
   elsewhere with `--manifest-path` alone does not load the version and mirror
   defaults. Supply the environment explicitly in that case or when invoking a
-  test binary directly. `ensure_stable_cluster_environment` reconciles retained
-  cluster state only: a stale `.pgpass`, and a default data directory the next
-  bootstrap could not reuse. A data directory is unusable when it has no
-  `postgresql.conf` — a bootstrap that never finished — or when its
-  `PG_VERSION` names a different major version from `PG_VERSION_REQ`. The
-  default is a per-user shared path (`/var/tmp/pg-embed-<uid>`), so another
-  project on the same host can leave a cluster there. The repair keeps a
-  directory whose `postmaster.pid`, at the top level or one level down, names a
-  running process, but a stopped cluster that fails the reuse test is removed
-  even when another project created it. Set `PG_DATA_DIR` and `PG_RUNTIME_DIR`
-  to project-specific paths when several projects share a host; the repair
-  never removes an explicitly configured `PG_DATA_DIR`, and it does not mutate
-  the test process environment. The environment policy contract tests guard the
+  test binary directly. The environment policy contract tests guard the
   Makefile password and all non-forcing defaults.
 
 ## Environment seams
