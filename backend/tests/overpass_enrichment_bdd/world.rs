@@ -18,7 +18,7 @@ use postgres::NoTls;
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+use crate::support::atexit_cleanup::bootstrap_shared_cluster;
 use crate::support::cluster_skip::handle_cluster_setup_failure;
 use crate::support::embedded_postgres::provision_template_database;
 use crate::{
@@ -39,8 +39,6 @@ impl OverpassEnrichmentWorld {
         source_data: Vec<Result<EnrichmentResponse, EnrichmentSourceError>>,
     ) {
         // Repair stale shared-cluster password state before acquiring the cluster.
-        ensure_stable_cluster_environment()
-            .expect("reconcile stable cluster environment before cluster access");
         let runtime = Runtime::new().expect("create runtime");
 
         let cluster = match bootstrap_shared_cluster() {

@@ -17,7 +17,7 @@ use tokio::runtime::Runtime;
 include!("support/entrypoint.rs");
 declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
 
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+use support::atexit_cleanup::bootstrap_shared_cluster;
 use support::cluster_skip::handle_cluster_setup_failure;
 use support::embedded_postgres::provision_template_database;
 
@@ -55,13 +55,6 @@ struct ExampleDataRunsWorld {
 
 impl ExampleDataRunsWorld {
     fn setup_fresh_database(&self) {
-        // Repair stale shared-cluster password state before acquiring the cluster.
-        if let Err(error) = ensure_stable_cluster_environment() {
-            let message = error.to_string();
-            let _: Option<()> = handle_cluster_setup_failure(&message);
-            self.setup_error.set(message);
-            return;
-        }
         let runtime = Runtime::new().expect("create runtime");
 
         let cluster = match bootstrap_shared_cluster() {

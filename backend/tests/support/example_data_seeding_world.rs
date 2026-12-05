@@ -20,7 +20,7 @@ use rstest_bdd_macros::{ScenarioState, given, then, when};
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
-use super::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+use super::atexit_cleanup::bootstrap_shared_cluster;
 use super::cluster_skip::handle_cluster_setup_failure;
 use super::embedded_postgres::provision_template_database;
 
@@ -65,8 +65,6 @@ impl ExampleDataSeedingWorld {
     fn setup_fresh_database(&self) {
         // Repair stale shared-cluster password state before acquiring the
         // cluster.
-        ensure_stable_cluster_environment()
-            .expect("reconcile stable cluster environment before cluster access");
         let runtime = Runtime::new().expect("create runtime");
         let cluster = match bootstrap_shared_cluster() {
             Ok(c) => c,

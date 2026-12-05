@@ -20,7 +20,6 @@ declare_test_support!(
     session_middleware,
 );
 
-use support::atexit_cleanup::ensure_stable_cluster_environment;
 use support::cluster_skip::handle_cluster_setup_failure;
 use support::embedded_postgres::drop_users_table;
 
@@ -49,11 +48,6 @@ const FIXTURE_PROFILE_NAME: &str = "Ada Lovelace";
 
 #[fixture]
 fn world() -> World {
-    // Repair stale shared-cluster password state before acquiring the cluster;
-    // a repair failure skips the scenario rather than panicking.
-    let skip_reason = ensure_stable_cluster_environment()
-        .err()
-        .map(|error| error.to_string());
     let runtime = Arc::new(tokio::runtime::Runtime::new().expect("tokio runtime for BDD scenario"));
     World {
         runtime,
@@ -72,7 +66,7 @@ fn world() -> World {
         route_annotations: None,
         route_submission: None,
         validation_baseline: None,
-        skip_reason,
+        skip_reason: None,
     }
 }
 

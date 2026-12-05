@@ -123,7 +123,7 @@ jobs:
           language: rust
           output-path: lcov.info
           format: lcov
-          # nextest is required: .config/nextest.toml serializes the
+          # nextest is required: .config/nextest.toml bounds the
           # embedded-Postgres test binaries via the pg-embed test-group.
           use-cargo-nextest: 'true'
           # Mirror ci.yml's coverage job (all features except pagination's

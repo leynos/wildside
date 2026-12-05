@@ -381,7 +381,7 @@ lint-actions:
 	$(LINT_ACTIONS_CMD)
 
 PG_WORKER_PATH ?= $(CURDIR)/target/pg_worker
-PG_EMBED_SETUP_UNPRIV_VERSION ?= 0.5.2
+PG_EMBED_SETUP_UNPRIV_VERSION ?= 0.8.0
 NEXTEST_TEST_THREADS ?= 1
 
 # Embedded PostgreSQL configuration is composed by the runner, not mutated
