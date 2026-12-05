@@ -1260,11 +1260,11 @@ The warm-up step pins:
 - `GITHUB_TOKEN` so GitHub release requests use the Actions token and avoid
   anonymous rate limits.
 
-Keep PostgreSQL-backed nextest binaries in the `pg-embedded` test group in
-`.config/nextest.toml`, and keep that group serialized. First-use cluster
-bootstrap is process-local and expensive; serial execution avoids concurrent
-setup attempts competing for the same warmed cache, filesystem paths, and
-worker process.
+Keep PostgreSQL-backed nextest binaries in the `pg-embed` test group in
+`.config/nextest.toml`. That group is a cap of four concurrent postmasters, not
+a mutual-exclusion lock: every test process owns its own data directory, so the
+cap only bounds the memory and CPU that first-use cluster bootstrap spends on
+the CI runner.
 
 If CI reports `error decoding response body`, treat it as a likely download
 stall or timeout from `reqwest` rather than as JSON/body corruption. Check the
