@@ -1262,9 +1262,11 @@ The warm-up step pins:
 
 Keep PostgreSQL-backed nextest binaries in the `pg-embed` test group in
 `.config/nextest.toml`. That group is a cap of four concurrent postmasters, not
-a mutual-exclusion lock: every test process owns its own data directory, so the
-cap only bounds the memory and CPU that first-use cluster bootstrap spends on
-the CI runner.
+a mutual-exclusion lock: with the default paths every test process owns its own
+data directory, so the cap only bounds the memory and CPU that first-use
+cluster bootstrap spends on the CI runner. An explicit `PG_DATA_DIR` is used
+unchanged by every process that exports it, so keep parallel runs on the
+default paths or give each process its own `PG_DATA_DIR`.
 
 If CI reports `error decoding response body`, treat it as a likely download
 stall or timeout from `reqwest` rather than as JSON/body corruption. Check the
