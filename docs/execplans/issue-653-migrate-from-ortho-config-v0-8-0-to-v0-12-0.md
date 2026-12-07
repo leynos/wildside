@@ -5,8 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: APPROVED (the issue asks for implementation and a tested migration PR;
-that instruction authorizes execution)
+Status: IN PROGRESS (the issue asks for implementation and a tested migration
+PR; that instruction authorizes execution)
 
 Branch: `issue-653-migrate-from-ortho-config-v0-8-0-to-v0-12-0`
 
@@ -400,22 +400,25 @@ required candidate; automatic candidates are optional.
   Method: `rstest` parameterized unit tests over explicit layer lists and
   injected `MapEnv` sources. Rationale: the domain is a finite set of named
   precedence partitions. Artefact: tests in
-  `backend/src/example_data/config.rs` and `backend/src/bin/er_snapshots.rs`.
-  Evidence: tests fail before the regression test is added and pass after.
-  Non-vacuity: each test supplies at least one value per competing layer and
-  asserts the winning value; a mutation that reverses layer order or drops the
-  CLI layer must fail.
+  `backend/src/example_data/config_tests.rs`,
+  `backend/src/example_data/config_env_tests.rs`, and
+  `backend/src/bin/er_snapshots.rs`. Evidence: the alias tests fail if
+  `supersede_count_spelling` is removed and pass after it is restored; a
+  companion test pins that the raw `merge_value` leaves both spellings, so the
+  reason for the helper is explicit. Non-vacuity: each test supplies at least
+  one value per competing layer and asserts the winning value; a mutation that
+  reverses layer order or drops the CLI layer must fail.
 - Obligation `INV-selector-required`.
   Method: `rstest` cases with a temporary directory containing a valid dotfile
   and a selector naming a missing file. Rationale: a small finite truth table.
-  Artefact: `config.rs` tests. Evidence: the v0.12.0 fail-closed case errors;
+  Artefact: `config_tests.rs`. Evidence: the v0.12.0 fail-closed case errors;
   the empty-selector case loads. Non-vacuity: the automatic candidate is proven
   loadable in the same fixture, so a fallback implementation would incorrectly
   succeed.
 - Obligation `INV-nested-env`.
   Method: provider-level tests through `CsvEnv::with_source(MapEnv)` and
   `Figment::extract::<Value>()`. Rationale: the observable is the provider's
-  produced dictionary. Artefact: `config.rs` tests. Evidence: sibling keys
+  produced dictionary. Artefact: `config_env_tests.rs`. Evidence: sibling keys
   merge; scalar/object conflict errors. Non-vacuity: both keys are present and
   the success case checks both leaves.
 - Obligation `INV-hermetic`.
