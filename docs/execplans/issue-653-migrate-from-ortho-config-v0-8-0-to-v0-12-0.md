@@ -1,0 +1,603 @@
+# Migrate Wildside from OrthoConfig v0.8.0 to v0.12.0
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
+
+Status: APPROVED (the issue asks for implementation and a tested migration PR;
+that instruction authorizes execution)
+
+Branch: `issue-653-migrate-from-ortho-config-v0-8-0-to-v0-12-0`
+
+Roadmap item: none. This closes issue #653 and carries forward the remaining
+acceptance criteria of issue #563 (v0.8.0 to v0.10.0, still open).
+
+## Purpose / big picture
+
+Wildside loads a small amount of configuration through the [`ortho_config`]
+crate. The `er-snapshots` binary derives its command-line parser from the
+crate, and `ExampleDataSettings` composes a defaults layer, discovered
+configuration files, and an `EXAMPLE_DATA_`-prefixed environment layer. The
+backend also depends on `pg-embed-setup-unpriv`, which pulls a second, older
+`ortho_config` copy that Wildside does not own.
+
+The repository currently declares `ortho_config = "0.8.0"`. Upstream has
+published v0.12.0 with several behaviour changes that a consumer must review:
+explicit configuration selectors fail closed, sibling nested environment keys
+deep-merge, an explicit command-line value wins even when it equals the
+default, boolean flags accept `--flag=false`, and the typed subcommand and
+documentation-metadata APIs gained bounds and fields.
+
+After this change a maintainer can run the same binaries and observe the same
+configuration precedence and diagnostics, but on the v0.12.0 release, with
+regression tests that pin the new release's contracts. The imported upstream
+guides record exactly what changed between v0.8.0 and v0.12.0.
+
+## Constraints
+
+- Keep `backend/Cargo.toml` on a caret requirement (`"0.12.0"`), consistent
+  with repository dependency policy.
+- Preserve the existing feature selection. `ortho_config` keeps its default
+  features (`serde_json`, `toml`); do not disable defaults.
+- Do not change Wildside's public API, public CLI flags, exit statuses,
+  stdout/stderr contracts, or localization output.
+- Do not edit `docs/ortho-config-*` after import; the imported upstream files
+  must stay byte-for-byte identical to the upstream commit.
+- Do not change `pg-embed-setup-unpriv` or its transitive `ortho_config`
+  0.5.0 copy. Record the dependency chain rather than upgrading an unrelated
+  test fixture dependency.
+- Do not change the dated nightly pin unless a gate proves it necessary.
+  Upstream's declared floor is Rust 1.89.0 and the repository pin is newer.
+- Keep tests hermetic: no new process-environment or working-directory
+  mutation. Exercise injected `MapEnv` sources or child processes.
+- Follow `AGENTS.md` file-size, documentation, lint, and test rules.
+- Implementation is authorized by issue #653 and the user's instruction to
+  deliver a tested migration PR.
+
+## Tolerances (exception triggers)
+
+Comparison base: `git diff --stat` against commit `560472a` on branch
+`issue-653-migrate-from-ortho-config-v0-8-0-to-v0-12-0`. ExecPlan files
+(`docs/execplans/*.md`) are excluded from every budget.
+
+- Files: more than 18 non-ExecPlan files changed requires escalation.
+  Expected: `example_data/config.rs`, three test support files,
+  `bin/er_snapshots.rs`, `backend/Cargo.toml`, `Cargo.lock`, five imported
+  docs, one provenance doc, `docs/contents.md`, three living guides, and this
+  plan.
+- Code: more than 700 net lines requires escalation. The production changes
+  are small; the bulk is relocated and new test code.
+- Configuration: more than 200 net lines requires escalation. Mostly the
+  lockfile and one manifest line.
+- Documentation: more than 8,000 net lines requires escalation. Five upstream
+  documents are imported verbatim and are not authorial prose; without them the
+  budget is 300 net lines.
+- Dependencies: any new direct dependency, or a change to
+  `pg-embed-setup-unpriv`, requires escalation.
+- Architecture: any change to the hexagonal boundaries in
+  `docs/wildside-backend-architecture.md` requires escalation.
+- Iterations: if the same focused test still fails after five fix attempts,
+  stop and record the blocker in `Decision log`.
+- Time: if a milestone runs longer than four hours of active work, stop and
+  report progress.
+- Ambiguity: if the upstream guides and the shipped crate disagree, trust the
+  shipped crate and record the discrepancy.
+
+## Risks
+
+- Risk: v0.12.0 changes discovery so a stale
+  `EXAMPLE_DATA_CONFIG_PATH` fails the load where v0.8.0 silently fell back.
+  Severity: medium. Likelihood: medium. Mitigation: inject an empty `MapEnv` in
+  unit tests and add a regression test proving the fail-closed behaviour.
+- Risk: `CsvEnv` now deep-merges siblings, which could change how
+  `EXAMPLE_DATA_*` variables nest. Severity: medium. Likelihood: low.
+  Mitigation: test sibling merge and scalar/object conflict through
+  `CsvEnv::with_source`.
+- Risk: the derive's CLI precedence changed, so a restated default may now
+  win. Severity: low. Likelihood: high (this is the intended fix). Mitigation:
+  pin the behaviour with an injected-source regression test.
+- Risk: the locked graph pulls new transitive crates or versions.
+  Severity: low. Likelihood: medium. Mitigation: use targeted
+  `cargo update -p`, inspect `cargo tree`, and run the canonical gates.
+- Risk: imported documents fail repository Markdown gates. Severity: low.
+  Likelihood: low. Mitigation: verify with the exact `mdtablefix` flags and
+  `make markdownlint`; do not rewrite upstream text.
+
+## Progress
+
+- [x] (2026-12-07 23:15Z) Reconnaissance: branch renamed, session linked on
+      issue #653, upstream tag and commit resolved, five docs fetched with
+      matching SHA-256.
+- [x] (2026-12-07 23:20Z) Baseline evidence recorded on commit `560472a`:
+      local check-fmt, exact-commit CI lint, and the hosted coverage test
+      inventory (`2794 passed, 4 skipped`, same toolchain and feature set).
+- [ ] `EP-M1` Import the upstream documentation and provenance record.
+- [ ] `EP-M2` Bump the dependency and make the application compile and pass
+      its existing tests.
+- [ ] `EP-M3` Add migration regression tests for precedence, discovery,
+      aliases, null resets, nested environment keys, and boolean flags.
+- [ ] `EP-M4` Update living documentation and the provenance index.
+- [ ] `EP-M5` Run every repository gate and CodeRabbit review to equilibrium.
+- [ ] `EP-M6` Push, open the draft PR, babysit, and merge.
+
+### Baseline evidence
+
+- Commit: `560472a1e1f37509b2723124c16e8425c1836b15`.
+- Compiler: `rustc 1.101.0-nightly (92b5b8c87 2026-10-29)`.
+- `make check-fmt`: passed; `mdtablefix` reported 136 files unchanged,
+  `cargo fmt`, Biome, and Ruff all reported no changes.
+- Baseline lint/format on the exact commit: CI run `47467864265` reports
+  success for the Rust build, `cargo fmt`, Clippy, Whitaker, architecture lint,
+  Markdown lint, spelling, Nixie, Python format and lint, and the workflow
+  linters. The local baseline lint wave was cancelled after the shared compiler
+  queue failed to drain (D9); the migrated gates run locally.
+- Baseline lock graph:
+  `backend 0.1.0 -> ortho_config 0.8.0 -> ortho_config_macros 0.8.0`;
+  `pg-embed-setup-unpriv 0.5.1 -> ortho_config 0.5.0 -> ortho_config_macros 0.5.0`.
+- Baseline test inventory: hosted coverage run `47467864246` on the exact
+  baseline commit, job `coverage-upload`, ran the Rust suite with the CI
+  feature set (`example-data metrics test-support`) and reported
+  `2794 tests run: 2794 passed, 4 skipped` in 729.9 s. A second hosted run on a
+  nearby branch (`47742455891`, head `bf1e483d`) reported the same counts. This
+  is the authoritative baseline inventory; the local `make test` wave is
+  redundant and is cancelled once the local lint gate completes, because the
+  shared compiler queue makes a second full test wave disproportionately
+  expensive.
+
+## Surprises & discoveries
+
+- Observation: the only transitive `ortho_config` 0.5.0 is owned by
+  `pg-embed-setup-unpriv` 0.5.1. Evidence: `Cargo.lock` package block and
+  `backend/Cargo.toml`. Impact: leave it; no release of that crate yet requires
+  `ortho_config` ^0.12.0 (0.8.0 requires ^0.11.0), so a single resolved version
+  is not achievable within scope.
+- Observation: the repository already imports a prior
+  `docs/ortho-config-users-guide.md` and no migration guides. Evidence:
+  `ls docs`. Impact: overwrite the users' guide and add four historical guides
+  under the `ortho-config-` prefix.
+- Observation: `make check-fmt` and `make lint` can exit 0 while a sub-check
+  fails. Evidence: repository memory and prior plans. Impact: inspect the
+  captured logs, not just exit codes.
+- Observation: the delegated `scrutineer` baseline run stalled after
+  `make check-fmt` without starting `make lint`, and was stopped. Evidence: the
+  gate log was complete, no lint log existed, and the agent remained in
+  `running` with no child process. Impact: the main session runs the remaining
+  baseline gates sequentially; this is the only gate run for this candidate, so
+  no parallel-gate rule is broken.
+
+## Decision log
+
+- D1. Decision: import the five upstream documents under the established
+  `docs/ortho-config-*.md` names. Rationale: the repository already uses
+  `docs/ortho-config-users-guide.md`; the prefix keeps provenance obvious and
+  avoids colliding with Wildside guides. Date/Author: 2026-12-07, agent.
+- D2. Decision: leave `pg-embed-setup-unpriv` and its `ortho_config` 0.5.0
+  copy untouched. Rationale: it is a dev/test fixture dependency outside this
+  migration's control; upgrading it is a separate, riskier change and no
+  release yet targets ^0.12.0. Date/Author: 2026-12-07, agent.
+- D3. Decision: isolate `ExampleDataSettings` discovery tests with an injected
+  `MapEnv` rather than mutating the process environment. Rationale: the
+  repository forbids process-wide environment mutation in tests and v0.12.0
+  provides `ConfigDiscoveryBuilder::env_source`. Date/Author: 2026-12-07, agent.
+- D4. Decision: mirror the derived loader's cross-layer Serde-alias handling
+  in the manual `ExampleDataSettings` merge. Rationale: without it a lower
+  layer using `user_count` and a higher layer using `count` produce duplicate
+  spellings that Serde rejects; the v0.12.0 derived loader now supersedes the
+  lower spelling. Date/Author: 2026-12-07, agent.
+- D5. Decision: no MSRV or nightly change. Rationale: the pinned nightly is
+  newer than upstream's 1.89.0 floor and the locked graph is tested on it.
+  Date/Author: 2026-12-07, agent.
+- D6. Decision: run the baseline `make lint` and `make test` in the main
+  session after the scrutineer stalled. Rationale: the gate had produced no
+  lint log for several minutes and no child process existed; leaving it running
+  would block all work. The main session's run is the only active gate for this
+  candidate. Date/Author: 2026-12-07, agent.
+- D7. Decision: replace the bespoke `CsvEnv::map(uppercase_env_key)` with the
+  v0.12.0 `CsvEnv::uppercase(true)` builder. Rationale: it preserves ASCII
+  upper-casing before the `__` split while making the provider replayable, so
+  the environment layer itself can be injected in tests. The derive already
+  uses this exact provider shape. Date/Author: 2026-12-07, agent.
+- D8. Decision: use the hosted coverage run on the exact baseline commit
+  (`47467864246`) as the baseline test inventory. Rationale: the hosted run
+  executes the same locked graph, feature set, and pinned toolchain and reports
+  `2794 passed, 4 skipped`; a local duplicate would consume another full
+  compiler-queue wave without adding evidence. The migrated local run still
+  supplies the after inventory. Date/Author: 2026-12-07, agent.
+- D9. Decision: cancel the local baseline `make lint` and `make test` wave and
+  rely on the exact-commit CI run `47467864265` for baseline lint evidence.
+  Rationale: the shared compiler queue held the local build behind hundreds of
+  foreign requests for over half an hour with no sign of draining, while the CI
+  run already proves every lint stage green on the same commit and pinned
+  toolchain. The local check-fmt run passed. The migrated gates are still run
+  locally and in full. Date/Author: 2026-12-07, agent.
+
+## Outcomes & retrospective
+
+Pending implementation. At completion this section must state the before/after
+resolved versions, the applied and inapplicable migration-guide sections, the
+final test inventory, and any unavailable check.
+
+Resolved dependency graph before the change:
+
+```plaintext
+backend 0.1.0
+`-- ortho_config 0.8.0
+    `-- ortho_config_macros 0.8.0
+pg-embed-setup-unpriv 0.5.1
+`-- ortho_config 0.5.0
+    `-- ortho_config_macros 0.5.0
+```
+
+Resolved dependency graph after the change:
+
+```plaintext
+backend 0.1.0
+`-- ortho_config 0.12.0
+    |-- ortho_config_macros 0.12.0
+    `-- ortho_l10n 0.12.0
+pg-embed-setup-unpriv 0.5.1
+`-- ortho_config 0.5.0
+    `-- ortho_config_macros 0.5.0
+```
+
+## Context and orientation
+
+Base revision inspected: `560472a` on `main`; this branch was created from it.
+Compiler: `rustc 1.101.0-nightly (92b5b8c87 2026-10-29)` selected by
+`rust-toolchain.toml` (`nightly-2026-10-31`). Workspace: Cargo virtual
+workspace with members `backend`, `backend/crates/pagination`,
+`crates/example-data`, and `tools/architecture-lint`.
+
+OrthoConfig usage:
+
+- `backend/src/bin/er_snapshots.rs` derives `OrthoConfig` for `CliArgs`
+  (`prefix = "ER_SNAPSHOTS"`, `output_dir` with a default expression,
+  `skip_svg` with `cli_long = "skip-svg"`) and loads through
+  `CliArgs::load_from_iter(env::args_os())`. This is the only derive.
+- `backend/src/example_data/config.rs` implements `OrthoConfig` by hand. It
+  composes a defaults layer with `sanitize_value`, discovered file layers with
+  `ConfigDiscovery::builder("example_data")` using `EXAMPLE_DATA_CONFIG_PATH`
+  and `.example_data.toml`, and an environment layer from
+  `CsvEnv::prefixed("EXAMPLE_DATA_").map(uppercase).split("__")`. Layers merge
+  through `MergeComposer`, `merge_value`, and
+  `serde_json::from_value(...).into_ortho_merge_json()`.
+- `backend/src/main.rs` calls `ExampleDataSettings::load()` behind the
+  `example-data` feature.
+- There are no localizers, Fluent catalogues, `DocMetadata`/`AgentContext`
+  literals, typed subcommand loaders, `cargo-orthohelp` usage, or
+  `figment::Jail` tests in this repository.
+
+Feature combinations exercised by CI and `make test`:
+`cargo nextest --workspace --all-targets --all-features`, plus the pagination
+feature matrix (`example-data metrics test-support`). The repository gates are
+`make check-fmt`, `make lint`, `make test`, and `make markdownlint` /
+`make nixie` for documentation.
+
+The upstream tag was resolved from `leynos/ortho-config` as annotated tag object
+`33317381aeab22b4639aa1733658b1c23e2baa2a`, peeling to commit
+`00d273c3bf3fa0b8009195c67be354df907c4a41`. Files and SHA-256:
+
+- `docs/users-guide.md` ->
+  `cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf`
+- `docs/v0-9-0-migration-guide.md` ->
+  `c174c424f91c055201d6a8ec644b0a3b2c7aa681ffbd052d9d6152d78eb2f49d`
+- `docs/v0-10-0-migration-guide.md` ->
+  `b5331aa6cfcc07b3dcd188c620db98d0a1a1f13b0c8ef96d88913d701bca25bf`
+- `docs/v0-11-0-migration-guide.md` ->
+  `b19d19d05c644829585e5e78f7972d7d68487ff35501695890ea4fddad5f98da`
+- `docs/v0-12-0-migration-guide.md` ->
+  `1df1d8a62835f0208af65ea88121fb4c6a8a2c174bfe1e8a679077a9d77447e1`
+
+Budget survey: this is a dependency migration, not a feature. Comparable
+completed plans (`docs/execplans/issue-446-...`,
+`docs/execplans/adopt-rstest-bdd-v0-5-0.md`) changed one manifest, one
+lockfile, a handful of sources, and added focused tests, well under 500 net
+code lines. The imported documentation is large but mechanical, so it carries
+its own larger budget.
+
+## Conformance basis
+
+Upstream sources: `leynos/ortho-config` tag `v0.12.0` (commit `00d273c3...`),
+its `CHANGELOG.md`, and the five imported guides. Governing repository
+documents: `AGENTS.md`, `docs/documentation-style-guide.md`,
+`docs/developers-guide.md`, and `docs/wildside-backend-architecture.md`.
+
+Named requirements and gaps:
+
+- `REQ-dep-012`: every Wildside-owned OrthoConfig requirement resolves to a
+  v0.12.0 package.
+- `REQ-preserve-precedence`: defaults < files < environment < explicit CLI,
+  with an explicit CLI value winning even when it equals the default.
+- `REQ-discovery-fail-closed`: a non-empty explicit selector must fail the
+  load when it cannot be read, even if an automatic candidate loads.
+- `REQ-hermetic-tests`: tests do not read or mutate ambient process state.
+- `REQ-doc-provenance`: imported guides are byte-identical and traceable.
+- `GAP-transitive-050`: a second `ortho_config` 0.5.0 remains through
+  `pg-embed-setup-unpriv`; record and justify.
+
+### Migration-guide applicability
+
+Every section of the four intervening guides is accounted for:
+
+- v0.9.0: dependency versions (apply); failed discovery outcomes (apply; the
+  composed-layer path already partitions required and optional errors, and
+  v0.12.0 makes selectors required); hermetic discovery tests (apply);
+  everything else is inapplicable (no YAML feature, no `extends` snapshots, no
+  subcommand docs, no localization, no aliases, no telemetry or agent-context
+  consumer).
+- v0.10.0: dependency versions (apply); explicit CLI values win (apply; new
+  `er-snapshots` regression test); boolean `--flag=false` (apply; new test);
+  injected environment sources (apply). Profiles, stacked scopes,
+  `cli_default_as_absent`, agent metadata, the Cargo helper, and `ortho_l10n`
+  are not adopted because no application need or existing code requires them.
+- v0.11.0: dependency versions (apply); test process-mutation retirement
+  (apply; the new tests use `MapEnv`); single injected environment (apply).
+  Documentation-IR `renderer`, `AgentCommand`, bridge metrics, and
+  `ortho_config_test_helpers` are not used.
+- v0.12.0: dependency versions (apply); nested environment keys (apply; new
+  provider tests); CLI/key precedence (apply); explicit selectors fail closed
+  (apply; new tests); metadata construction, roff helpers, generated
+  documentation, and Windows path shapes are not used, and the repository's CI
+  is Linux-only. The `extends` depth limit cannot be reached because Wildside
+  does not use `extends`.
+
+Trace links:
+
+```plaintext
+REQ-dep-012 -> EP-M2 -> Cargo.lock and backend/Cargo.toml
+REQ-preserve-precedence -> EP-M3 -> example_data config tests, er_snapshots tests
+REQ-discovery-fail-closed -> EP-M3 -> discovery selector tests
+REQ-hermetic-tests -> EP-M2/EP-M3 -> MapEnv-injected tests
+REQ-doc-provenance -> EP-M1 -> docs/ortho-config-doc-provenance.md
+GAP-transitive-050 -> EP-M2 -> ExecPlan dependency record
+```
+
+## Verification plan
+
+### Abstract model
+
+Configuration is an ordered list of layers `L0 < L1 < ... < Ln`, each a partial
+JSON object. Loading merges each layer over the accumulated object in order;
+the final object deserializes into `ExampleDataSettings` or `CliArgs`. Explicit
+CLI values are a layer above environment and files. Discovery produces zero or
+more file layers plus zero or more errors. An explicit selector contributes a
+required candidate; automatic candidates are optional.
+
+### Invariants and lemmas
+
+- `INV-precedence`: for every field supplied by several layers, the value from
+  the highest layer survives; unset fields keep lower-layer values.
+- `INV-explicit-cli`: a CLI argument equal to the configured default still
+  overrides environment and file values.
+- `INV-selector-required`: a non-empty explicit selector that names a missing
+  or unreadable file yields an error even when a valid automatic candidate
+  exists; an empty selector selects nothing.
+- `INV-alias`: when an alias and the canonical spelling appear in different
+  layers, the higher layer's value wins and the merged object contains one
+  spelling.
+- `INV-null`: a `null` in a higher layer clears an `Option` field.
+- `INV-nested-env`: sibling `PREFIX_A__B` and `PREFIX_A__C` merge under `a`;
+  `PREFIX_A` plus `PREFIX_A__B` is an error.
+- `INV-hermetic`: tests that depend on environment or discovery use injected
+  sources; no test calls `std::env::set_var` or changes the working directory.
+
+### Axioms (trusted, not verified here)
+
+- `AXIOM-ortho-api`: the public API and documented semantics of
+  `ortho_config` 0.12.0 are as published; this plan verifies Wildside's use of
+  that interface, not the library internals.
+- `AXIOM-cargo`: Cargo resolves caret requirements to the requested release
+  when the lockfile is updated with `--precise`.
+- `AXIOM-fs`: a temporary directory created by the test harness is writable
+  and isolated.
+
+### Methods per obligation
+
+- Obligation `INV-precedence`, `INV-explicit-cli`, `INV-alias`, `INV-null`.
+  Method: `rstest` parameterized unit tests over explicit layer lists and
+  injected `MapEnv` sources. Rationale: the domain is a finite set of named
+  precedence partitions. Artefact: tests in
+  `backend/src/example_data/config.rs` and `backend/src/bin/er_snapshots.rs`.
+  Evidence: tests fail before the regression test is added and pass after.
+  Non-vacuity: each test supplies at least one value per competing layer and
+  asserts the winning value; a mutation that reverses layer order or drops the
+  CLI layer must fail.
+- Obligation `INV-selector-required`.
+  Method: `rstest` cases with a temporary directory containing a valid dotfile
+  and a selector naming a missing file. Rationale: a small finite truth table.
+  Artefact: `config.rs` tests. Evidence: the v0.12.0 fail-closed case errors;
+  the empty-selector case loads. Non-vacuity: the automatic candidate is proven
+  loadable in the same fixture, so a fallback implementation would incorrectly
+  succeed.
+- Obligation `INV-nested-env`.
+  Method: provider-level tests through `CsvEnv::with_source(MapEnv)` and
+  `Figment::extract::<Value>()`. Rationale: the observable is the provider's
+  produced dictionary. Artefact: `config.rs` tests. Evidence: sibling keys
+  merge; scalar/object conflict errors. Non-vacuity: both keys are present and
+  the success case checks both leaves.
+- Obligation `INV-hermetic`.
+  Method: code inspection plus the existing environment-policy contract test
+  and clippy `disallowed_methods`. Rationale: the repository already enforces
+  this mechanically. Artefact: `backend/tests/environment_policy_contract.rs`
+  and `clippy.toml`. Evidence: no new prohibited calls; the lint gate passes.
+- Documentation provenance.
+  Method: `sha256sum` comparison against the recorded digests. Artefact:
+  `docs/ortho-config-doc-provenance.md`. Evidence: every digest matches.
+
+### Formal verification decision
+
+Model checking and formal proof are not proportionate. The change is a
+dependency migration over finite layer orderings; parameterized tests over each
+precedence boundary give adequate evidence. No unsafe code, arithmetic
+invariant, or concurrent protocol is introduced.
+
+### Suggested BDD features
+
+No new BDD feature is warranted: the affected behaviour is library loading
+rather than a user-facing workflow. The existing `rstest-bdd` suites cover the
+application workflows that consume `ExampleDataSettings`; the focused unit
+tests above cover the configuration contract.
+
+## Plan of work
+
+### `EP-M1` Import the upstream documentation and provenance
+
+Copy the five verified files from the `/tmp` staging directory into `docs/`
+under `ortho-config-users-guide.md` and
+`ortho-config-v0-{9,10,11,12}-0-migration-guide.md`. Recompute SHA-256 from the
+destination and compare. Create `docs/ortho-config-doc-provenance.md` recording
+the upstream repository, tag object, peeled commit, original path, destination
+path, digest, and how upstream-relative links map (they point at
+`leynos/ortho-config` at the same commit; imported files only resolve links to
+the other imported files). Add the imported documents to `docs/contents.md`
+under a new "Configuration library" section. Verify `mdtablefix` and
+`make markdownlint` do not rewrite them.
+
+### `EP-M2` Bump the dependency and restore compilation
+
+Change `backend/Cargo.toml` to `ortho_config = "0.12.0"`. Run
+`cargo update -p ortho_config@0.8.0 --precise 0.12.0` and
+`cargo update -p ortho_config_macros@0.8.0 --precise 0.12.0` (or let Cargo
+resolve the new graph, then confirm the resolved versions with
+`cargo tree -i ortho_config`). Compile the workspace with the repository flags.
+If a source break appears, apply the smallest documented change. Confirm
+`pg-embed-setup-unpriv` still resolves `ortho_config` 0.5.0 and record it.
+
+### `EP-M3` Add migration regression tests
+
+In `backend/src/example_data/config.rs`:
+
+1. Split `load_with_provider` into `load_with_sources`, which takes both the
+   value provider and a `SharedEnvSource`, so tests pass an injected `MapEnv`
+   pinned to a temp directory.
+2. Move the tests into three files under `backend/src/example_data/`:
+   `config_test_support.rs` (shared fixtures), `config_tests.rs` (precedence,
+   discovery, aliases, nulls), and `config_env_tests.rs` (`CsvEnv` behaviour).
+   This keeps every file below the 400-line limit.
+3. Add `rstest` cases for defaults, file override, environment override, and
+   explicit precedence, using a temporary `.example_data.toml` or a
+   `EXAMPLE_DATA_CONFIG_PATH` selector.
+4. Add fail-closed selector cases (missing explicit file with a valid
+   automatic candidate; empty selector loads).
+5. Add Serde alias, null reset, and cross-layer alias tests.
+6. Add `CsvEnv::with_source` sibling-merge and scalar/object-conflict tests,
+   and a production-provider round-trip case.
+
+In `backend/src/bin/er_snapshots.rs`, add a `#[cfg(test)]` module that loads
+`CliArgs` through `load_from_iter_with_sources` with `MapEnv`:
+
+1. Defaults apply when nothing is supplied.
+2. An environment value applies when the flag is omitted.
+3. An explicit `--output-dir` equal to the default wins over the environment.
+4. `--skip-svg` sets the flag; `--skip-svg=false` clears a configured `true`.
+
+### `EP-M4` Update living documentation
+
+Add the OrthoConfig v0.12.0 entry and the migration notes to
+`docs/developers-guide.md` where dependency and configuration practices are
+described, and cross-reference the provenance record. Keep the imported files
+untouched. Record the before/after dependency graph and compiler identity in
+this plan.
+
+### `EP-M5` Validation
+
+Run, in order, from the worktree root with `set -o pipefail` and `tee` logs:
+`make check-fmt`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
+Compare the test inventory with the baseline and explain every difference.
+Request `coderabbit review --agent` after the deterministic gates pass, and
+resolve every actionable finding.
+
+### `EP-M6` Delivery
+
+Commit each milestone separately, push over SSH, open a draft PR titled with
+`(#653)`, state `Closes #653`, include the Lody session link under
+`## References`, then run the `pr-babysitting` workflow to equilibrium and
+merge when authorized.
+
+## Milestones and plateaus
+
+- `EP-M1`: imported docs verified. Requirements: `REQ-doc-provenance`.
+  Acceptance: digest table matches; Markdown gates pass. Recovery: re-fetch
+  from the commit and re-copy. Remaining: dependency bump.
+- `EP-M2`: workspace builds on 0.12.0. Requirements: `REQ-dep-012`,
+  `GAP-transitive-050`. Acceptance: `cargo metadata` resolves 0.12.0 for the
+  direct requirement and 0.5.0 only under `pg-embed-setup-unpriv`. Recovery:
+  revert the manifest and lockfile. Remaining: regression tests.
+- `EP-M3`: migration contracts pinned. Requirements: `REQ-preserve-precedence`,
+  `REQ-discovery-fail-closed`, `REQ-hermetic-tests`. Acceptance: focused tests
+  pass; existing suites unchanged. Recovery: revert the test commit.
+- `EP-M4`/`EP-M5`: documentation and all gates green. Acceptance: gate logs.
+- `EP-M6`: PR merged.
+
+Compatibility decision: none required. The affected surfaces are
+application-internal and no external consumer depends on Wildside's config
+loading API. Persisted formats are unchanged.
+
+## Concrete steps
+
+Working directory: repository root
+`/home/leynos/.lody/repos/github---leynos---wildside/worktrees/9aed7802-d0ca-471f-8dcf-4d22cb0f6684`.
+
+```plaintext
+Red: cargo nextest run -p backend -E 'test(example_data::config)' \
+  -> new tests fail for the intended reason
+Green: cargo nextest run -p backend -E 'test(example_data::config)' \
+  -> all pass on v0.12.0
+Refactor: make check-fmt && make lint && make test
+```
+
+Gate order and logs:
+
+```plaintext
+make check-fmt   | tee /tmp/issue653-check-fmt.out
+make lint        | tee /tmp/issue653-lint.out
+make test        | tee /tmp/issue653-test.out
+make markdownlint| tee /tmp/issue653-markdownlint.out
+make nixie       | tee /tmp/issue653-nixie.out
+```
+
+Inspect each log for sub-check failures even when Make exits 0.
+
+## Validation and acceptance
+
+A maintainer can run `make test` and observe the existing suite plus the new
+regression tests passing. The new tests demonstrate:
+
+- an environment value applies when the CLI omits the flag;
+- an explicit CLI value equal to the default wins;
+- a missing explicit selector fails while a valid automatic candidate exists;
+- an empty selector selects nothing;
+- an alias and canonical spelling across layers resolve to the higher layer;
+- a null higher layer clears an option;
+- nested environment siblings merge and scalar/object conflicts error.
+
+Dependency acceptance: `cargo tree -i ortho_config@0.12.0` shows the backend
+edge, and `cargo tree -i ortho_config@0.5.0` shows only `pg-embed-setup-unpriv`.
+
+## Idempotence and recovery
+
+All edits are file replacements or targeted attribute changes; re-running a
+step is safe. The lockfile can be regenerated from the manifest. If a gate
+fails, fix forward and re-run the same log path. No destructive operation is
+planned.
+
+## Artefacts and notes
+
+Reconnaissance hashes are recorded in `Context and orientation`. Baseline gate
+logs are `/tmp/baseline-653-{check-fmt,lint,test}.out`; migrated logs use
+`/tmp/issue653-*.out`.
+
+## Interfaces and dependencies
+
+Authorized dependency change: `ortho_config` from `0.8.0` to `0.12.0` in
+`backend/Cargo.toml`, with its matching `ortho_config_macros` 0.12.0
+transitive. No API is added to Wildside. The test-only helpers use
+`ortho_config::{MapEnv, SharedEnvSource, SharedScanEnvSource, EnvSource}` and
+`ortho_config::declarative::supersede_alias_spellings`; all are public in
+v0.12.0.
+
+## Revision note
+
+- 2026-12-07: Initial plan created from reconnaissance of `560472a` and the
+  v0.12.0 release. Remaining work: execute `EP-M1` to `EP-M6`.

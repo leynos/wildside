@@ -120,6 +120,27 @@
 - [Mastering test fixtures in Rust with `rstest`](rust-testing-with-rstest-fixtures.md)
   – fixture and parameterized testing techniques. _Audience: Rust developers._
 
+## Configuration reference
+
+- [OrthoConfig user's guide](ortho-config-users-guide.md) – upstream guide to
+  layered configuration, naming, discovery, and localization. _Audience:
+  backend developers._
+- [OrthoConfig v0.9.0 migration guide](ortho-config-v0-9-0-migration-guide.md)
+  – changes from v0.8.0 to v0.9.0, retained as a historical record. _Audience:
+  backend developers._
+- [OrthoConfig v0.10.0 migration guide](ortho-config-v0-10-0-migration-guide.md)
+  – changes from v0.9.0 to v0.10.0, retained as a historical record. _Audience:
+  backend developers._
+- [OrthoConfig v0.11.0 migration guide](ortho-config-v0-11-0-migration-guide.md)
+  – changes from v0.10.0 to v0.11.0, retained as a historical record.
+  _Audience: backend developers._
+- [OrthoConfig v0.12.0 migration guide](ortho-config-v0-12-0-migration-guide.md)
+  – changes from v0.11.0 to v0.12.0, the release Wildside uses. _Audience:
+  backend developers._
+- [OrthoConfig documentation provenance](ortho-config-doc-provenance.md) –
+  upstream revision, digests, and link mapping for the imported guides.
+  _Audience: maintainers._
+
 ## Infrastructure and delivery
 
 - Infrastructure automation, GitOps workflows, and ephemeral preview
