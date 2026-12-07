@@ -230,42 +230,28 @@ fn the_serde_alias_fills_the_count_field() -> TestResult {
     Ok(())
 }
 
-/// Scenario: a lower layer spells the field `count` and a higher layer spells
-/// it `user_count`.
+/// Scenario: an alias and the canonical spelling appear in different layers,
+/// in either direction.
 ///
 /// Invariant: the higher layer wins and the merged document carries only one
 /// spelling, so Serde does not reject a duplicate field.
 #[rstest]
-fn a_higher_layer_alias_supersedes_the_lower_spelling() -> TestResult {
+#[case::higher_alias("count = 3\n", json!({ "user_count": 5 }), 5)]
+#[case::higher_canonical("user_count = 3\n", json!({ "count": 5 }), 5)]
+fn a_higher_layer_spelling_supersedes_the_lower_one(
+    #[case] file_contents: &str,
+    #[case] env_layer: Value,
+    #[case] expected: usize,
+) -> TestResult {
     let dir = tempfile::tempdir()?;
-    write_dotfile(&dir, "count = 3\n")?;
+    write_dotfile(&dir, file_contents)?;
 
-    let settings = load_with_env_layer(json!({ "user_count": 5 }), hermetic_discovery(&dir))?;
+    let settings = load_with_env_layer(env_layer, hermetic_discovery(&dir))?;
 
     assert_eq!(
         settings.count,
-        Some(5),
-        "the higher layer's user_count spelling must win over count"
-    );
-    Ok(())
-}
-
-/// Scenario: a lower layer spells the field `user_count` and a higher layer
-/// spells it `count`.
-///
-/// Invariant: the higher layer wins and the merged document carries only one
-/// spelling.
-#[rstest]
-fn a_higher_canonical_spelling_supersedes_the_lower_alias() -> TestResult {
-    let dir = tempfile::tempdir()?;
-    write_dotfile(&dir, "user_count = 3\n")?;
-
-    let settings = load_with_env_layer(json!({ "count": 5 }), hermetic_discovery(&dir))?;
-
-    assert_eq!(
-        settings.count,
-        Some(5),
-        "the higher layer's count spelling must win over user_count"
+        Some(expected),
+        "the higher layer's spelling must win over the lower layer's spelling"
     );
     Ok(())
 }
