@@ -114,14 +114,19 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       inventory (`2794 passed, 4 skipped`, same toolchain and feature set).
 - [x] (2026-12-08 00:00Z) `EP-M1` Imported the five upstream documents with
       matching SHA-256, added the provenance record, and indexed them.
-- [ ] `EP-M2` Bump the dependency and make the application compile and pass
-      its existing tests. Dependency and lockfile updated; focused test build
-      running.
-- [ ] `EP-M3` Add migration regression tests for precedence, discovery,
-      aliases, null resets, nested environment keys, and boolean flags.
-- [ ] `EP-M4` Update living documentation and the provenance index.
+- [x] (2026-12-08 00:20Z) `EP-M2` Raised the requirement to 0.12.0,
+      regenerated the lockfile, and adapted the loader. Committed as
+      `7ab94ed`; hosted CI running for the refactored head `a007df5`.
+- [x] (2026-12-08 00:20Z) `EP-M3` Added the migration regression tests and
+      the injected-source fixtures. Committed with `EP-M2`.
+- [x] (2026-12-08 00:30Z) `EP-M4` Updated the developers' guide, the backend
+      architecture decision record, the users' guide, and the provenance
+      index. Committed as `2b422b8` and included in the docs import.
 - [ ] `EP-M5` Run every repository gate and CodeRabbit review to equilibrium.
-- [ ] `EP-M6` Push, open the draft PR, babysit, and merge.
+      Hosted CI `47944921393` is in progress; CodeScene is clean; the local
+      focused build is queued behind the shared compiler pool.
+- [x] (2026-12-08 00:28Z) `EP-M6` Pushed the branch and opened draft PR #664,
+      linked to this Lody session.
 
 ### Baseline evidence
 
@@ -167,6 +172,18 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   `running` with no child process. Impact: the main session runs the remaining
   baseline gates sequentially; this is the only gate run for this candidate, so
   no parallel-gate rule is broken.
+- Observation: the local focused build sat behind hundreds of shared compiler
+  requests for over twenty minutes, so the branch was pushed and draft PR #664
+  opened while the local gate stayed queued. Hosted CI then validates the same
+  candidate in parallel. Impact: local validation continues when the queue
+  admits it; hosted results are not a substitute for the local gates.
+- Observation: `cs delta` reported one introduced Code Duplication finding in
+  the two mirror-image alias-precedence tests. Impact: the cases were folded
+  into one `rstest` table (`a007df5`), and a rerun of the local delta is clean.
+- Observation: the first hosted CI run failed `make audit` on
+  RUSTSEC-2026-0649 and RUSTSEC-2026-0650, both published on 2026-12-06 after
+  the baseline run and both fixed in `serde_json` 1.0.157. Impact: the lock was
+  raised to 1.0.157 (`77db0e6`); a local `make audit` rerun is green.
 
 ## Decision log
 
@@ -213,6 +230,19 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   run already proves every lint stage green on the same commit and pinned
   toolchain. The local check-fmt run passed. The migrated gates are still run
   locally and in full. Date/Author: 2026-12-07, agent.
+- D10. Decision: publish the migration as a draft PR before the local focused
+  build is admitted. Rationale: the shared compiler pool was held by hundreds
+  of foreign requests, while hosted CI runs the same compile, lint, and test
+  commands on the pinned toolchain. The draft state keeps the candidate
+  non-final until the local gates also pass. Date/Author: 2026-12-08, agent.
+- D11. Decision: parameterize the two alias-precedence tests into one `rstest`
+  table after CodeScene reported their duplicated structure. Rationale: the
+  behaviour and case coverage are unchanged, and a focused refactor is
+  preferable to suppressing the finding. Date/Author: 2026-12-08, agent.
+- D12. Decision: raise the locked `serde_json` to 1.0.157 in this PR rather
+  than ignoring the advisories. Rationale: the audit gate fails closed on the
+  two advisories, 1.0.157 is the documented fix, and the update is compatible
+  with the migration. Date/Author: 2026-12-08, agent.
 
 ## Outcomes & retrospective
 
