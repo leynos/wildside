@@ -621,6 +621,32 @@ ceiling). `tests/workflow_contracts/build_standard_test.py` holds the
 configuration, the footprint settings, the Makefile composition, the target
 refusal and the CI provisioning.
 
+### OrthoConfig configuration library
+
+The `backend` crate requires `ortho_config = "0.12.0"` with its default
+`serde_json` and `toml` features. It derives the `er-snapshots` command-line
+parser and implements the `ExampleDataSettings` layered loader by hand. Keep
+the direct requirement and any `ortho_config_macros` requirement on the same
+release.
+
+`Cargo.lock` also resolves `ortho_config` 0.5.0 through `pg-embed-setup-unpriv`
+0.5.1. That copy belongs to the embedded PostgreSQL test fixture, is outside
+this repository's control, and must not be aligned with the application release
+or upgraded as part of a configuration change. Record the dependency chain
+rather than forcing a single resolved version.
+
+Tests that exercise discovery or the environment layer inject a `MapEnv` through
+`ConfigDiscoveryBuilder::env_source` or `CsvEnv::with_source`. They never
+mutate the process environment or working directory. An injected map must also
+name `XDG_CONFIG_HOME`, `XDG_CONFIG_DIRS`, and `HOME` so host configuration
+directories cannot contribute a candidate.
+
+The upstream user's guide, the four intervening migration guides, and their
+provenance record are indexed from `docs/contents.md`. Read
+`docs/ortho-config-doc-provenance.md` before re-importing them; the imported
+text is kept byte-for-byte and new Wildside-specific notes belong in this guide
+rather than in the imported copies.
+
 ### Cranelift is not the development backend
 
 The Cranelift codegen backend is not part of this repository's standard,

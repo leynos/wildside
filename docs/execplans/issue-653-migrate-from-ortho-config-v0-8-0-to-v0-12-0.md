@@ -112,9 +112,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 - [x] (2026-12-07 23:20Z) Baseline evidence recorded on commit `560472a`:
       local check-fmt, exact-commit CI lint, and the hosted coverage test
       inventory (`2794 passed, 4 skipped`, same toolchain and feature set).
-- [ ] `EP-M1` Import the upstream documentation and provenance record.
+- [x] (2026-12-08 00:00Z) `EP-M1` Imported the five upstream documents with
+      matching SHA-256, added the provenance record, and indexed them.
 - [ ] `EP-M2` Bump the dependency and make the application compile and pass
-      its existing tests.
+      its existing tests. Dependency and lockfile updated; focused test build
+      running.
 - [ ] `EP-M3` Add migration regression tests for precedence, discovery,
       aliases, null resets, nested environment keys, and boolean flags.
 - [ ] `EP-M4` Update living documentation and the provenance index.

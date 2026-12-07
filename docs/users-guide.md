@@ -385,3 +385,17 @@ budget.
 Retry jitter comes from a `JitterSource`. Use
 `RetryingJobServiceConfig::with_jitter` to replace the default random source
 with a deterministic one, which makes scheduled delays reproducible in a test.
+
+## Example data seeding configuration
+
+When the backend is built with the `example-data` feature, startup reads
+`ExampleDataSettings` through OrthoConfig. Values come, lowest precedence
+first, from built-in defaults, a discovered configuration file, and
+`EXAMPLE_DATA_*` environment variables. The configuration file is either the
+`.example_data.toml` dotfile in the working directory or the file named by
+`EXAMPLE_DATA_CONFIG_PATH`.
+
+A non-empty `EXAMPLE_DATA_CONFIG_PATH` must name a readable file in a format
+the build enables. Startup now fails when that file is missing, unreadable, or
+malformed, even when the dotfile is present. Unset the variable, or set it to
+an empty value, to return to automatic discovery.

@@ -654,6 +654,17 @@ data without rewriting view components.
 > disabled, already applied, or a database URL is missing, the service logs the
 > skip; registry parse failures or missing seeds abort startup to prevent
 > partial demo data.
+>
+> **Design decision (2026-12-07):** `ExampleDataSettings` loads through
+> OrthoConfig v0.12.0 with three precedence tiers: built-in defaults, a
+> discovered configuration file selected by `EXAMPLE_DATA_CONFIG_PATH` or the
+> `.example_data.toml` dotfile, and the `EXAMPLE_DATA_` environment layer. The
+> derived `er-snapshots` command adds the explicit command-line tier. A
+> non-empty selector is a required candidate: a missing, unreadable, or
+> malformed selected file fails startup instead of silently falling back to the
+> dotfile. Tests inject `MapEnv` discovery and merge sources rather than
+> changing the process environment, and the manual loader applies the same
+> cross-layer Serde-alias rule as the derived loader.
 
 #### Demo data flow (startup seeding)
 
