@@ -413,11 +413,12 @@ compiles from source is a policy failure, not a fallback.
 
 There are no exceptions. The last one was the `pg_worker` privilege-demotion
 binary, which was compiled because `pg-embed-setup-unpriv` published no release
-assets. It publishes checksum-verified archives from `v0.5.2`, so
-`make prepare-pg-worker` now installs it with `cargo binstall` and the same
-fail-closed strategy list as every other tool. The binary lands in the cargo
-bin directory, which the tool archives already own, so it needs no cache of its
-own and `target/pg-worker-root` is gone.
+assets. It publishes checksum-verified archives (the repository pins 0.8.0
+through `PG_EMBED_SETUP_UNPRIV_VERSION`), so `make prepare-pg-worker` now
+installs it with `cargo binstall` and the same fail-closed strategy list as
+every other tool. The binary lands in the cargo bin directory, which the tool
+archives already own, so it needs no cache of its own and
+`target/pg-worker-root` is gone.
 
 `pg_worker` has no `--version` flag, so its probe reads cargo's install
 manifest instead: `cargo install --list` must report the pinned version or the
@@ -1206,12 +1207,14 @@ suite truly needs cluster-level isolation (for example, server-wide settings or
 lifecycle-specific assertions).
 
 The shared cluster wrapper checks that PostgreSQL accepts the `UTC` timezone
-before returning its handle. On Unix, it registers process-exit cleanup before
-that check. If the server rejects `UTC`, the test support may add a `UTC` alias
-from `UCT` only after installation metadata confirms that PostgreSQL uses
-bundled timezone data. Reuse the shared cluster wrapper rather than calling the
-readiness helper from individual suites; it is scoped to this test harness and
-never changes host system timezone data.
+before returning its handle. `pg-embed-setup-unpriv` 0.8.0 gives each test
+process its own data directory and stops that process's postmaster at exit, so
+the wrapper adds only a bounded retry and the UTC readiness check. If the
+server rejects `UTC`, the test support may add a `UTC` alias from `UCT` only
+after installation metadata confirms that PostgreSQL uses bundled timezone
+data. Reuse the shared cluster wrapper rather than calling the readiness helper
+from individual suites; it is scoped to this test harness and never changes
+host system timezone data.
 
 ### v0.5.0 migration usage rules
 
@@ -1263,10 +1266,19 @@ The warm-up step pins:
 Keep PostgreSQL-backed nextest binaries in the `pg-embed` test group in
 `.config/nextest.toml`. That group is a cap of four concurrent postmasters, not
 a mutual-exclusion lock: with the default paths every test process owns its own
-data directory, so the cap only bounds the memory and CPU that first-use
-cluster bootstrap spends on the CI runner. An explicit `PG_DATA_DIR` is used
-unchanged by every process that exports it, so keep parallel runs on the
-default paths or give each process its own `PG_DATA_DIR`.
+data directory, so the cap bounds the memory and CPU of the running postmasters
+and their connections, as well as first-use cluster bootstrap, on the CI
+runner. The Makefile defaults `NEXTEST_TEST_THREADS` to 1, which
+`make test-rust` passes to nextest as its test-thread count; set it to 4, for
+example `make test-rust NEXTEST_TEST_THREADS=4`, to exercise the cap locally.
+An explicit `PG_DATA_DIR` is used unchanged by every process that exports it,
+so keep parallel runs on the default paths or give each process its own
+`PG_DATA_DIR`.
+
+Build requirement: `Cargo.lock` pins `smallvec` to `2.0.0-beta.4`, because the
+`2.0.0-rc.1` release needs rustc 1.100 and breaks the nightly Whitaker is
+pinned to. Keep that pin through `cargo update` until the toolchain allows the
+newer release.
 
 If CI reports `error decoding response body`, treat it as a likely download
 stall or timeout from `reqwest` rather than as JSON/body corruption. Check the
@@ -3142,7 +3154,8 @@ PG_PASSWORD="${PG_PASSWORD:-wildside_embedded_test}" PG_EMBEDDED_WORKER="$PWD/ta
 
 On a host shared with other projects, apply the separate data, runtime, and
 temporary paths from the earlier example to every direct run, not only
-concurrent ones, so no run can repair or bootstrap the shared default cluster.
+concurrent ones: separate `PG_DATA_DIR` and `PG_RUNTIME_DIR` values keep
+concurrent runs from sharing one cluster.
 
 ### Queue test infrastructure
 
