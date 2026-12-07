@@ -6,6 +6,9 @@ Accepted — 2026-09-06: prohibit ambient process-environment access with Clippy
 and inject every environment-dependent boundary through one of four seam
 shapes, with a direct read allowed only at a documented composition root.
 
+Amended by ADR-0002 (2026-12-05): see Amendments below. The original decision
+stands.
+
 ## Date
 
 2026-09-06
@@ -125,6 +128,19 @@ per-step defaults so an existing value still wins.
   `bootstrap_for_tests`, with no explicit-settings variant. Runner-level
   composition is the closest available equivalent; an upstream
   explicit-settings API would let the wrapper drop even that.
+
+## Amendments
+
+### 2026-12-05: `pg-embed-setup-unpriv` 0.8.0
+
+`pg-embed-setup-unpriv` 0.8.0 gives every test process its own data directory
+when the default paths are in use, and stops its cluster on exit. An explicit
+`PG_DATA_DIR` keeps the single-directory behaviour. As a result
+`backend/tests/support/stable_cluster_env.rs`,
+`repair_password_state_serialized` and `PasswordStatePaths` were deleted, along
+with the `atexit` machinery that existed to share one cluster. The examples of
+those seams above describe the design at the time of the decision; the seams
+themselves remain valid for the boundaries that still exist.
 
 ## References
 

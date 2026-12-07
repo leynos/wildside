@@ -17,7 +17,7 @@ declare_test_support!(
     table_helpers,
 );
 
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+use support::atexit_cleanup::bootstrap_shared_cluster;
 use support::cluster_skip::handle_cluster_setup_failure;
 use support::embedded_postgres::drop_users_table;
 use support::embedded_postgres::provision_template_database;
@@ -118,11 +118,6 @@ fn assert_users_and_profile_state(
 
 #[fixture]
 fn world() -> UserStateSchemaAuditWorld {
-    if let Err(error) = ensure_stable_cluster_environment() {
-        let message = error.to_string();
-        let _: Option<()> = handle_cluster_setup_failure(&message);
-        return UserStateSchemaAuditWorld::skipped(message);
-    }
     let cluster = match bootstrap_shared_cluster() {
         Ok(cluster) => cluster,
         Err(reason) => {

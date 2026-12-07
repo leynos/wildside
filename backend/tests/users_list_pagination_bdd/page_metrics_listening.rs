@@ -58,8 +58,6 @@ async fn seeded_db() -> Option<DbContext> {
 /// Open the cluster and database pool off the async thread.
 async fn setup_seeded_db() -> Result<DbContext, String> {
     let (database_url, database) = tokio::task::spawn_blocking(|| {
-        crate::support::atexit_cleanup::ensure_stable_cluster_environment()
-            .map_err(|error| error.to_string())?;
         let cluster = crate::support::atexit_cleanup::bootstrap_shared_cluster()
             .map_err(|error| error.to_string())?;
         let database = crate::support::embedded_postgres::provision_template_database(cluster)

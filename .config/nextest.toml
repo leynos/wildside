@@ -6,14 +6,16 @@ slow-timeout = { period = "60s", terminate-after = 1, grace-period = "5s" }
 # Put a hard ceiling on the whole run.
 global-timeout = "60m"
 
-# Embedded Postgres test binaries share a single cluster directory at
-# /var/tmp/pg-embed-{uid}/. The library's shared_cluster_handle() uses
-# in-process locking (OnceLock), but nextest runs each binary in its own
-# process. Serialize these binaries so only one bootstraps the cluster at
-# a time; subsequent binaries reuse the already-running instance.
+# Embedded Postgres test binaries. pg-embed-setup-unpriv (0.8.0) gives every
+# test process its own data directory under /var/tmp/pg-embed-{uid}/ and stops
+# its postmaster at process exit, so binaries and tests no longer have to be
+# serialized to keep from sharing one cluster. Each process still starts a
+# postmaster of its own, so the group caps how many run at once: this is a
+# memory and connection bound sized for the 4 vCPU, 16 GB CI runner, not a
+# mutual-exclusion lock. Raise it only with the runner.
 
 [test-groups.pg-embed]
-max-threads = 1
+max-threads = 4
 
 # The `declare_test_support` compile-fail test drives a full `trybuild` scratch
 # compilation against the backend crate's dependency graph. Even with a warm
@@ -57,5 +59,4 @@ filter = """
   | binary(users_list_pagination_bdd)
 """
 test-group = "pg-embed"
-threads-required = 4
 slow-timeout = { period = "300s", terminate-after = 1, grace-period = "5s" }

@@ -861,10 +861,10 @@ jobs:
           language: rust
           output-path: lcov.info
           format: lcov
-          # nextest is required: .config/nextest.toml serializes the
-          # embedded-Postgres test binaries via the pg-embed test-group;
-          # plain `cargo test` would run them in parallel and race on the
-          # shared cluster directory.
+          # nextest is required: it runs each test in its own process, which
+          # is what gives each one its own embedded-Postgres cluster, and
+          # .config/nextest.toml bounds how many run at once via the pg-embed
+          # test-group.
           use-cargo-nextest: 'true'
           # Mirror ci.yml's --all-features except pagination's
           # trybuild-tests: trybuild scratch compiles under coverage

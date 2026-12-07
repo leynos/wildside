@@ -65,6 +65,9 @@ macro_rules! declare_test_support {
         pub mod redis;
     };
     (@module redis_skip) => {
+        #[path = "../support/test_env.rs"]
+        mod test_env;
+        pub use test_env::process_env;
         #[path = "../support/redis_skip.rs"]
         pub mod redis_skip;
     };

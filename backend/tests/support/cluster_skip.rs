@@ -5,14 +5,17 @@
 //! centralizes the `SKIP_TEST_CLUSTER` policy and error messaging so all test
 //! suites behave consistently.
 
+#[path = "test_env.rs"]
+mod test_env;
+
 /// Returns true when the `SKIP_TEST_CLUSTER` environment variable is set to a
 /// truthy value.
 ///
-/// Reads through `super::process_env`, the test-support tree's single ambient
+/// Reads through `test_env::process_env`, the test-support tree's single ambient
 /// environment read; [`should_skip_test_cluster_with`] holds the policy and is
 /// tested with a stub reader.
 pub fn should_skip_test_cluster() -> bool {
-    should_skip_test_cluster_with(super::process_env)
+    should_skip_test_cluster_with(test_env::process_env)
 }
 
 /// Decide the skip policy from an injected environment reader.

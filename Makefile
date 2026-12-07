@@ -381,7 +381,7 @@ lint-actions:
 	$(LINT_ACTIONS_CMD)
 
 PG_WORKER_PATH ?= $(CURDIR)/target/pg_worker
-PG_EMBED_SETUP_UNPRIV_VERSION ?= 0.5.2
+PG_EMBED_SETUP_UNPRIV_VERSION ?= 0.8.0
 NEXTEST_TEST_THREADS ?= 1
 
 # Embedded PostgreSQL configuration is composed by the runner, not mutated
@@ -484,8 +484,8 @@ test-lint-actions:
 # turns one-shell recipes on for the whole file. `.SHELLFLAGS` at the top is
 # what keeps that from swallowing failures.
 .ONESHELL: prepare-pg-worker
-# pg-embed-setup-unpriv publishes checksum-verified release archives from
-# v0.5.2, so the privilege-demotion worker is downloaded rather than compiled.
+# pg-embed-setup-unpriv publishes checksum-verified release archives (the pin
+# is PG_EMBED_SETUP_UNPRIV_VERSION below), so the privilege-demotion worker is downloaded rather than compiled.
 # The binary lands in the cargo bin directory, which the CI tool archives
 # already own, so no cache of its own is needed.
 #

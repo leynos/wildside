@@ -413,11 +413,12 @@ compiles from source is a policy failure, not a fallback.
 
 There are no exceptions. The last one was the `pg_worker` privilege-demotion
 binary, which was compiled because `pg-embed-setup-unpriv` published no release
-assets. It publishes checksum-verified archives from `v0.5.2`, so
-`make prepare-pg-worker` now installs it with `cargo binstall` and the same
-fail-closed strategy list as every other tool. The binary lands in the cargo
-bin directory, which the tool archives already own, so it needs no cache of its
-own and `target/pg-worker-root` is gone.
+assets. It publishes checksum-verified archives (the repository pins 0.8.0
+through `PG_EMBED_SETUP_UNPRIV_VERSION`), so `make prepare-pg-worker` now
+installs it with `cargo binstall` and the same fail-closed strategy list as
+every other tool. The binary lands in the cargo bin directory, which the tool
+archives already own, so it needs no cache of its own and
+`target/pg-worker-root` is gone.
 
 `pg_worker` has no `--version` flag, so its probe reads cargo's install
 manifest instead: `cargo install --list` must report the pinned version or the
@@ -1206,12 +1207,15 @@ suite truly needs cluster-level isolation (for example, server-wide settings or
 lifecycle-specific assertions).
 
 The shared cluster wrapper checks that PostgreSQL accepts the `UTC` timezone
-before returning its handle. On Unix, it registers process-exit cleanup before
-that check. If the server rejects `UTC`, the test support may add a `UTC` alias
-from `UCT` only after installation metadata confirms that PostgreSQL uses
-bundled timezone data. Reuse the shared cluster wrapper rather than calling the
-readiness helper from individual suites; it is scoped to this test harness and
-never changes host system timezone data.
+before returning its handle. With default paths, `pg-embed-setup-unpriv` 0.8.0
+gives each test process its own data directory (an explicit `PG_DATA_DIR` keeps
+the single-directory behaviour) and stops that process's postmaster at exit, so
+the wrapper adds only a bounded retry and the UTC readiness check. If the
+server rejects `UTC`, the test support may add a `UTC` alias from `UCT` only
+after installation metadata confirms that PostgreSQL uses bundled timezone
+data. Reuse the shared cluster wrapper rather than calling the readiness helper
+from individual suites; it is scoped to this test harness and never changes
+host system timezone data.
 
 ### v0.5.0 migration usage rules
 
@@ -1260,11 +1264,22 @@ The warm-up step pins:
 - `GITHUB_TOKEN` so GitHub release requests use the Actions token and avoid
   anonymous rate limits.
 
-Keep PostgreSQL-backed nextest binaries in the `pg-embedded` test group in
-`.config/nextest.toml`, and keep that group serialized. First-use cluster
-bootstrap is process-local and expensive; serial execution avoids concurrent
-setup attempts competing for the same warmed cache, filesystem paths, and
-worker process.
+Keep PostgreSQL-backed nextest binaries in the `pg-embed` test group in
+`.config/nextest.toml`. That group is a cap of four concurrent postmasters, not
+a mutual-exclusion lock: with the default paths every test process owns its own
+data directory, so the cap bounds the memory and CPU of the running postmasters
+and their connections, as well as first-use cluster bootstrap, on the CI
+runner. The Makefile defaults `NEXTEST_TEST_THREADS` to 1, which
+`make test-rust` passes to nextest as its test-thread count; set it to 4, for
+example `make test-rust NEXTEST_TEST_THREADS=4`, to exercise the cap locally.
+An explicit `PG_DATA_DIR` is used unchanged by every process that exports it,
+so keep parallel runs on the default paths or give each process its own
+`PG_DATA_DIR`.
+
+Build requirement: `Cargo.lock` pins `smallvec` to `2.0.0-beta.4`, because the
+`2.0.0-rc.1` release needs rustc 1.100 and breaks the nightly Whitaker is
+pinned to. Keep that pin through `cargo update` until the toolchain allows the
+newer release.
 
 If CI reports `error decoding response body`, treat it as a likely download
 stall or timeout from `reqwest` rather than as JSON/body corruption. Check the
@@ -1389,18 +1404,16 @@ Three pieces cooperate here:
   exclusion expression and that step; a pattern in place of the enumerated list
   would silently absorb a suite and run it nowhere.
 
-- **Shared embedded-cluster password repair** lives in
-  `backend/tests/support/stable_cluster_env.rs`
-  (`ensure_stable_cluster_environment_with`): it resolves the stable
-  `PG_PASSWORD` through an injected reader, then repairs stale password and
-  data-directory state before the cluster bootstraps. It writes nothing to the
-  process, so there is no ordering rule against Tokio runtime construction:
-  call it wherever setup needs it. `backend/tests/support/atexit_cleanup.rs`
-  owns both the `libc::atexit` process-exit machinery and the zero-argument
-  `ensure_stable_cluster_environment` wrapper that supplies
-  `support::process_env` to those pure helpers. The helpers are unit-tested by
-  the dedicated `atexit_cleanup_tests` target, which drives them entirely from
-  stub readers and sandbox directories.
+- **Embedded clusters are per process.** With default paths,
+  `pg-embed-setup-unpriv` 0.8.0 gives every test process its own data directory
+  under `/var/tmp/pg-embed-<uid>/data/` (an explicit `PG_DATA_DIR` is used
+  unchanged by every process that exports it) and stops that process's
+  postmaster at exit, so tests need no cross-process lock, no stale-password
+  repair and no `atexit` handler of their own.
+  `backend/tests/support/atexit_cleanup.rs` (the name is historical) only wraps
+  `shared_cluster_handle()` in a bounded retry and the `UTC` readiness check.
+  The `pg-embed` nextest group in `.config/nextest.toml` is a cap on concurrent
+  postmasters sized for the CI runner, not a mutual-exclusion lock.
 - **Embedded PostgreSQL settings are composed by the runner**, not by test
   code. `.cargo/config.toml` supplies non-forcing defaults for `PG_VERSION_REQ`
   and `POSTGRESQL_RELEASES_URL` on direct Cargo runs from the workspace root or
@@ -1448,19 +1461,7 @@ Three pieces cooperate here:
   configuration from the current directory and its ancestors; invoking it from
   elsewhere with `--manifest-path` alone does not load the version and mirror
   defaults. Supply the environment explicitly in that case or when invoking a
-  test binary directly. `ensure_stable_cluster_environment` reconciles retained
-  cluster state only: a stale `.pgpass`, and a default data directory the next
-  bootstrap could not reuse. A data directory is unusable when it has no
-  `postgresql.conf` — a bootstrap that never finished — or when its
-  `PG_VERSION` names a different major version from `PG_VERSION_REQ`. The
-  default is a per-user shared path (`/var/tmp/pg-embed-<uid>`), so another
-  project on the same host can leave a cluster there. The repair keeps a
-  directory whose `postmaster.pid`, at the top level or one level down, names a
-  running process, but a stopped cluster that fails the reuse test is removed
-  even when another project created it. Set `PG_DATA_DIR` and `PG_RUNTIME_DIR`
-  to project-specific paths when several projects share a host; the repair
-  never removes an explicitly configured `PG_DATA_DIR`, and it does not mutate
-  the test process environment. The environment policy contract tests guard the
+  test binary directly. The environment policy contract tests guard the
   Makefile password and all non-forcing defaults.
 
 ## Environment seams
@@ -3155,7 +3156,8 @@ PG_PASSWORD="${PG_PASSWORD:-wildside_embedded_test}" PG_EMBEDDED_WORKER="$PWD/ta
 
 On a host shared with other projects, apply the separate data, runtime, and
 temporary paths from the earlier example to every direct run, not only
-concurrent ones, so no run can repair or bootstrap the shared default cluster.
+concurrent ones: separate `PG_DATA_DIR` and `PG_RUNTIME_DIR` values keep
+concurrent runs from sharing one cluster.
 
 ### Queue test infrastructure
 
