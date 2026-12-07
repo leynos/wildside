@@ -6,8 +6,8 @@ Accepted — 2026-09-06: prohibit ambient process-environment access with Clippy
 and inject every environment-dependent boundary through one of four seam
 shapes, with a direct read allowed only at a documented composition root.
 
-Amended by the 2026-12-05 amendment below (Part of DF12-124); the original
-decision stands.
+Amended by ADR-0002 (2026-12-05): see Amendments below. The original decision
+stands.
 
 ## Date
 

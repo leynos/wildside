@@ -1207,8 +1207,9 @@ suite truly needs cluster-level isolation (for example, server-wide settings or
 lifecycle-specific assertions).
 
 The shared cluster wrapper checks that PostgreSQL accepts the `UTC` timezone
-before returning its handle. `pg-embed-setup-unpriv` 0.8.0 gives each test
-process its own data directory and stops that process's postmaster at exit, so
+before returning its handle. With default paths, `pg-embed-setup-unpriv` 0.8.0
+gives each test process its own data directory (an explicit `PG_DATA_DIR` keeps
+the single-directory behaviour) and stops that process's postmaster at exit, so
 the wrapper adds only a bounded retry and the UTC readiness check. If the
 server rejects `UTC`, the test support may add a `UTC` alias from `UCT` only
 after installation metadata confirms that PostgreSQL uses bundled timezone
@@ -1403,15 +1404,16 @@ Three pieces cooperate here:
   exclusion expression and that step; a pattern in place of the enumerated list
   would silently absorb a suite and run it nowhere.
 
-- **Embedded clusters are per process.** `pg-embed-setup-unpriv` 0.8.0 gives
-  every test process its own data directory under
-  `/var/tmp/pg-embed-<uid>/data/` and stops that process's postmaster at exit,
-  so tests need no cross-process lock, no stale-password repair and no `atexit`
-  handler of their own. `backend/tests/support/atexit_cleanup.rs` (the name is
-  historical) only wraps `shared_cluster_handle()` in a bounded retry and the
-  `UTC` readiness check. The `pg-embed` nextest group in `.config/nextest.toml`
-  is a cap on concurrent postmasters sized for the CI runner, not a
-  mutual-exclusion lock.
+- **Embedded clusters are per process.** With default paths,
+  `pg-embed-setup-unpriv` 0.8.0 gives every test process its own data directory
+  under `/var/tmp/pg-embed-<uid>/data/` (an explicit `PG_DATA_DIR` is used
+  unchanged by every process that exports it) and stops that process's
+  postmaster at exit, so tests need no cross-process lock, no stale-password
+  repair and no `atexit` handler of their own.
+  `backend/tests/support/atexit_cleanup.rs` (the name is historical) only wraps
+  `shared_cluster_handle()` in a bounded retry and the `UTC` readiness check.
+  The `pg-embed` nextest group in `.config/nextest.toml` is a cap on concurrent
+  postmasters sized for the CI runner, not a mutual-exclusion lock.
 - **Embedded PostgreSQL settings are composed by the runner**, not by test
   code. `.cargo/config.toml` supplies non-forcing defaults for `PG_VERSION_REQ`
   and `POSTGRESQL_RELEASES_URL` on direct Cargo runs from the workspace root or
