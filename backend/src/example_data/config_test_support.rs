@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cap_std::{ambient_authority, fs::Dir};
 use ortho_config::figment::providers::Serialized;
-use ortho_config::{MapEnv, SharedEnvSource};
+use ortho_config::{MapEnv, OrthoMergeExt, SharedEnvSource};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -66,6 +66,8 @@ pub(super) fn injected_env_provider(env: MapEnv) -> CsvEnv {
 }
 
 /// Extract the environment layer produced by the real `CsvEnv` provider.
-pub(super) fn csv_env_layer(env: MapEnv) -> Result<Value, ortho_config::figment::Error> {
-    Figment::from(injected_env_provider(env)).extract::<Value>()
+pub(super) fn csv_env_layer(env: MapEnv) -> ortho_config::OrthoResult<Value> {
+    Figment::from(injected_env_provider(env))
+        .extract::<Value>()
+        .into_ortho_merge()
 }
