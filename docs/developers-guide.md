@@ -258,8 +258,9 @@ run through `make test-workflow-contracts`.
 ### Job placement
 
 Build and test work runs on the managed `ubicloud-standard-4` label: `ci.yml`'s
-`build` and `coverage` jobs, and `coverage-main.yml`'s `coverage-warmup` job.
-Every managed job declares `timeout-minutes`.
+`build` job and `coverage-main.yml`'s `coverage-warmup` job. Every managed job
+declares `timeout-minutes`. `ci.yml`'s `coverage` job is not a required check
+and nothing needs it, so it runs on `ubuntu-latest` and compiles cold.
 
 `coverage-main.yml` runs on every push to `main` as three jobs:
 

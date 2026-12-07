@@ -37,7 +37,6 @@ GITHUB_HOSTED_LABELS = frozenset({"ubuntu-latest", "ubuntu-24.04"})
 #: runner, except the jobs named below.
 BUILD_JOBS = frozenset({
     ("ci.yml", "build"),
-    ("ci.yml", "coverage"),
     ("coverage-main.yml", "coverage-warmup"),
 })
 

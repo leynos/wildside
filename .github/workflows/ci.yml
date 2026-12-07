@@ -704,16 +704,14 @@ jobs:
   # off the expensive coverage path.
   coverage:
     if: github.actor != 'dependabot[bot]' && github.event_name != 'push'
-    # The same fork fallback as `build`; see the comment there.
-    #
-    # Four vCPU on measurement (see `build`): a warm run took 8m15s at 1.70
-    # busy cores on average (peak memory 4.0 GiB;
-    # https://github.com/leynos/wildside/actions/runs/39038438142) and a
-    # cold one 17m02s at 1.46 (https://github.com/leynos/wildside/actions/runs/39061927189).
-    runs-on: >-
-      ${{ (github.event.pull_request.head.repo.fork
-      || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-4' }}
+    # GitHub-hosted. This job is not a required check and nothing needs it,
+    # so it spends no Ubicloud minutes; hosted minutes cost nothing on a
+    # public repository. A hosted run has no compiler cache proxy, so it
+    # compiles cold. Measured on `ubicloud-standard-4` (see `build`): a warm run
+    # took 8m15s and a cold one 17m02s
+    # (https://github.com/leynos/wildside/actions/runs/39061927189), far inside
+    # the ceiling below.
+    runs-on: ubuntu-latest
     # Above the 5,400 s cargo watchdog below plus the work either side of
     # the coverage step, which reached 59 s here and 522 s on the trunk
     # lane. At 90 minutes the ceiling equalled the watchdog exactly, so a
