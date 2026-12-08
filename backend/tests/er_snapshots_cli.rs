@@ -14,8 +14,22 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::{Command, Output};
 
-include!("support/entrypoint.rs");
-declare_test_support!(cluster_skip);
+mod support {
+    //! Minimal view of the shared test helpers.
+    //!
+    //! Only the process-environment reader and the cluster-skip policy are
+    //! pulled in. The full `support` module also re-exports a PostgreSQL error
+    //! formatter, which this binary never calls; under the workspace's
+    //! `-D dead-code` it would fail the build.
+
+    #[path = "test_env.rs"]
+    mod test_env;
+
+    pub use test_env::process_env;
+
+    #[path = "cluster_skip.rs"]
+    pub mod cluster_skip;
+}
 
 type TestResult<T = ()> = Result<T, Box<dyn StdError>>;
 

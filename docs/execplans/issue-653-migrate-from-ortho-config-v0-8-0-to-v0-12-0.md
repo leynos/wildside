@@ -232,6 +232,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   and two `proptest` blocks were added, and
   `docs/backend-v0-2-0-migration-guide.md` records the selector and
   `er-snapshots` changes.
+- Observation: the first hosted run for the assessment-repair head failed the
+  `Rust build` step with `-D dead-code` on `format_postgres_error`, because
+  `er_snapshots_cli.rs` pulled in the full shared support module while calling
+  only its environment reader and cluster-skip policy. Impact: the test now
+  declares a minimal `support` view that includes exactly those two helpers.
 
 ## Decision log
 
