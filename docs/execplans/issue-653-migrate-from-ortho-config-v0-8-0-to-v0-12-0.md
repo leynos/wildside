@@ -172,6 +172,10 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-08 22:33Z) Hosted CI `48173511781` passed every job on
+      `691b4f5`; coverage ran `2832 tests: 2832 passed, 4 skipped` in 651.0 s,
+      including all six log-filter cases (unset, empty, whitespace,
+      trimmed-info, error-only, malformed).
 - [x] (2026-12-08 22:45Z) Pre-merge reconciliation: rewrote the log-filter
       tests as a parameterized `rstest` over unset, empty, blank, trimmed-info,
       error-only, and malformed values, and made `log_filter` fall back to the
@@ -432,11 +436,12 @@ subscriber-level tests; the head `0669fbb` passed hosted coverage with
 `2828 tests run: 2828 passed, 4 skipped` in 677.4 s (run `48105145906`), with
 `SKIP_TEST_CLUSTER=0` explicit in the coverage lane and the executable success
 case passing in 0.764 s. The pre-merge reconciliation replaces the two
-log-filter tests with six parameterized cases, for an expected 2832. Hosted CI
-passed audit, Rust build, fmt, Clippy, Whitaker, the compile-fail tests, and
-the remaining artefact steps in the `build` job for each head. The four skips
-are unchanged from the baseline:
-`pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
+log-filter tests with six parameterized cases; the head `691b4f5` passed hosted
+coverage with `2832 tests run: 2832 passed, 4 skipped` in 651.0 s (run
+`48173511781`), including all six cases. Hosted CI passed audit, Rust build,
+fmt, Clippy, Whitaker, the compile-fail tests, and the remaining artefact steps
+in the `build` job for each head. The four skips are unchanged from the
+baseline: `pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
 `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache` `live_*` tests
 that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
 with 2812 tests before the CodeRabbit-driven revisions, and `a6af96d` passed
@@ -923,4 +928,5 @@ v0.12.0.
   parameterized `rstest` covering blank, trimmed, error-only, and malformed
   values, with a `try_new` fallback. The executable stderr oracle narrowed to
   `Error:` lines, and the architecture, injected-discovery, cluster-skip, and
-  imported-guide layout documentation were corrected.
+  imported-guide layout documentation were corrected. Hosted CI `48173511781`
+  passed every job on `691b4f5`, with 2832 passed and 4 skipped.
