@@ -123,8 +123,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       architecture decision record, the users' guide, and the provenance
       index. Committed as `2b422b8` and included in the docs import.
 - [ ] `EP-M5` Run every repository gate and CodeRabbit review to equilibrium.
-      Hosted CI `47944921393` is in progress; CodeScene is clean; the local
-      focused build is queued behind the shared compiler pool.
+      Hosted CI `47948046496` is in progress for head `6809006`; CodeScene is
+      clean; local `check-fmt`, spelling, Nixie, `make audit`, and `cs delta`
+      pass; the local focused test build is queued behind the shared compiler
+      pool. Hosted clippy initially fell over `result_large_err`, fixed in
+      `6809006`.
 - [x] (2026-12-08 00:28Z) `EP-M6` Pushed the branch and opened draft PR #664,
       linked to this Lody session.
 
@@ -184,6 +187,16 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   RUSTSEC-2026-0649 and RUSTSEC-2026-0650, both published on 2026-12-06 after
   the baseline run and both fixed in `serde_json` 1.0.157. Impact: the lock was
   raised to 1.0.157 (`77db0e6`); a local `make audit` rerun is green.
+- Observation: the second hosted CI run failed Clippy with `result_large_err`
+  on the test helper returning `figment::Error`. Impact: the helper now returns
+  the crate's `OrthoResult<Value>` (`6809006`), whose `Arc`-backed error keeps
+  the result small.
+- Observation: the coverage run (2812 tests: 2794 baseline plus 18 new) failed
+  three `er-snapshots` tests with `OrthoError::MissingRequiredValues` for
+  `skip_svg`. v0.12 treats a non-`Option` field without a configured default as
+  required, while the v0.8 derive defaulted a bare `bool` to false. Impact: the
+  field now carries `#[ortho_config(default = false)]`, preserving the previous
+  observable default and satisfying the required-value schema.
 
 ## Decision log
 
@@ -243,6 +256,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   than ignoring the advisories. Rationale: the audit gate fails closed on the
   two advisories, 1.0.157 is the documented fix, and the update is compatible
   with the migration. Date/Author: 2026-12-08, agent.
+- D13. Decision: add `#[ortho_config(default = false)]` to the `er-snapshots`
+  `skip_svg` field. Rationale: v0.12 reports a non-`Option` field without a
+  configured default as a missing required value; the explicit default
+  preserves the v0.8 observable behaviour of an omitted boolean being false.
+  Date/Author: 2026-12-08, agent.
 
 ## Outcomes & retrospective
 
@@ -607,8 +625,17 @@ regression tests passing. The new tests demonstrate:
 - a null higher layer clears an option;
 - nested environment siblings merge and scalar/object conflicts error.
 
-Dependency acceptance: `cargo tree -i ortho_config@0.12.0` shows the backend
-edge, and `cargo tree -i ortho_config@0.5.0` shows only `pg-embed-setup-unpriv`.
+Dependency acceptance: parsing `Cargo.lock` shows the backend edge to
+`ortho_config 0.12.0` and the only `ortho_config 0.5.0` edge from
+`pg-embed-setup-unpriv 0.5.1`.
+
+Observed local evidence on 2026-12-08: `make check-fmt` passed (142 Markdown
+files unchanged, Rust/Biome/Ruff clean); `make spelling` passed; `make nixie`
+passed; `make audit` passed with 0 vulnerabilities and 45 allowed warnings;
+`cs delta <base> <head>` reported no findings. The focused nextest and the full
+local `make lint`/`make test` waves remained queued behind the host's shared
+compiler admission; hosted CI supplies the equivalent pinned-toolchain evidence
+for the accepted head.
 
 ## Idempotence and recovery
 

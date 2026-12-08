@@ -24,7 +24,7 @@ fn default_output_dir() -> PathBuf {
 struct CliArgs {
     #[ortho_config(default = default_output_dir())]
     output_dir: PathBuf,
-    #[ortho_config(cli_long = "skip-svg")]
+    #[ortho_config(cli_long = "skip-svg", default = false)]
     skip_svg: bool,
 }
 
