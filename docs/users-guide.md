@@ -411,7 +411,8 @@ directory contributes `~/.config/example_data/config.toml`,
 Automatic candidates are optional, so an absent candidate is skipped. A
 candidate that exists but cannot be parsed or read is skipped as well when a
 later candidate loads, and the failure is logged as a warning so it stays
-visible; the load reports the failure when no candidate loads. An explicit
+visible under the default log filter; an explicitly restrictive `RUST_LOG` can
+hide it. The load reports the failure when no candidate loads. An explicit
 selector never falls back.
 
 The [backend v0.2.0 migration guide](backend-v0-2-0-migration-guide.md) records

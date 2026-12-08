@@ -75,6 +75,23 @@ fn process_env(name: &str) -> Option<String> {
     env::var(name).ok()
 }
 
+/// Default log filter used when `RUST_LOG` is unset or empty.
+///
+/// Keeps the historical ERROR default while enabling configuration-loader
+/// warnings, so a deferred discovery failure stays visible (#563).
+const DEFAULT_LOG_FILTER: &str = "error,backend::example_data=warn";
+
+/// Build the application log filter from the supplied `RUST_LOG` value.
+///
+/// An explicit value replaces the default entirely, including a restrictive
+/// filter that hides the configuration warnings.
+fn log_filter(rust_log: Option<&str>) -> EnvFilter {
+    match rust_log.map(str::trim) {
+        Some(value) if !value.is_empty() => EnvFilter::new(value),
+        _ => EnvFilter::new(DEFAULT_LOG_FILTER),
+    }
+}
+
 /// Resolve the listen address from `HOST` and `PORT` read through `read_env`.
 ///
 /// Any combination the reader supplies that does not parse as a socket address
@@ -118,8 +135,9 @@ async fn build_db_pool(database_url: Option<String>) -> std::io::Result<Option<D
 /// Application bootstrap.
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
+    let rust_log = process_env("RUST_LOG");
     if let Err(e) = fmt()
-        .with_env_filter(EnvFilter::from_default_env())
+        .with_env_filter(log_filter(rust_log.as_deref()))
         .json()
         .try_init()
     {
@@ -167,6 +185,10 @@ async fn main() -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "main_log_filter_tests.rs"]
+mod log_filter_tests;
 
 #[cfg(all(test, feature = "metrics"))]
 mod pagination_metrics_exposition_tests {

@@ -854,6 +854,10 @@ jobs:
           PG_PASSWORD: wildside_embedded_test
           # Root-path bootstrap requires the worker binary for privilege demotion.
           PG_EMBEDDED_WORKER: ${{ github.workspace }}/target/pg_worker
+          # The coverage lane is the acceptance run: make the embedded-cluster
+          # opt-out explicitly falsy, so a cluster failure fails the run rather
+          # than silently returning before a test's assertions.
+          SKIP_TEST_CLUSTER: "0"
         with:
           # Force Rust-only coverage: the repo's root pyproject.toml is
           # tooling-only (no [project] table), so auto-detection would classify

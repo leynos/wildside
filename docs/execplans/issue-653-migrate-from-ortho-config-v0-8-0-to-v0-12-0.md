@@ -6,8 +6,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 be kept up to date as work proceeds.
 
 Status: COMPLETE (the repair code head `81a7eaf` and the warning head `bb35cd4`
-passed the hosted build's lint stages and the full coverage suite; plan-only
-follow-ups change documentation only and rerun the same gates)
+passed the hosted build's lint stages and the full coverage suite; later heads
+add the successful-run stream assertion, the default log filter, and
+documentation corrections)
 
 Branch: `issue-653-migrate-from-ortho-config-v0-8-0-to-v0-12-0`
 
@@ -66,11 +67,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   Expected: `example_data/config.rs`, three test support files,
   `bin/er_snapshots.rs`, `backend/Cargo.toml`, `Cargo.lock`, five imported
   docs, one provenance doc, `docs/contents.md`, three living guides, and this
-  plan. Escalated on 2026-12-08: the delivered diff changes 20 non-ExecPlan
-  files, two above the trigger: the design decision also updates
-  `docs/wildside-backend-architecture.md` as a fourth living guide, and the
+  plan. Escalated on 2026-12-08: the delivered diff changes 23 non-ExecPlan
+  files, five above the trigger: the design decision also updates
+  `docs/wildside-backend-architecture.md` as a fourth living guide, the
   module-size gate required splitting the discovery tests into
-  `config_discovery_tests.rs` (D15).
+  `config_discovery_tests.rs`, and the visibility fixes add
+  `backend/src/main.rs`, `backend/src/main_log_filter_tests.rs`, and
+  `.github/workflows/ci.yml` (D15).
 - Code: more than 700 net lines requires escalation. The production changes
   are small; the bulk is relocated and new test code.
 - Configuration: more than 200 net lines requires escalation. Mostly the
@@ -169,6 +172,10 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-08 16:20Z) Default-filter round: `log_filter` keeps the
+      ERROR-only default while enabling `backend::example_data=warn`, with two
+      subscriber-level tests; the coverage lane now sets `SKIP_TEST_CLUSTER=0`
+      explicitly. Corrected the status line and the final-head description.
 - [x] (2026-12-08 15:55Z) Reconciliation pass: corrected the stale ExecPlan
       statements (dependency tense, `uppercase(true)`, selector-test location,
       code-head naming, local gate status) and added the successful-run
@@ -345,11 +352,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   CodeRabbit showed the duplicated builder made the provider tests vacuous; the
   generated cases exercise the invariants without replacing the named `rstest`
   cases. Date/Author: 2026-12-08, agent.
-- D15. Decision: accept the two-file escalation over the 18-file tolerance.
+- D15. Decision: accept the five-file escalation over the 18-file tolerance.
   Rationale: the design decision in `docs/wildside-backend-architecture.md` is
-  required by `AGENTS.md` and is a fourth living guide, and the repository's
+  required by `AGENTS.md` and is a fourth living guide; the repository's
   400-line module limit requires the discovery tests to live in their own
-  `config_discovery_tests.rs`. The delivered 20 non-ExecPlan files are the
+  `config_discovery_tests.rs`; and the visibility fixes touch
+  `backend/src/main.rs`, `backend/src/main_log_filter_tests.rs`, and
+  `.github/workflows/ci.yml`. The delivered 23 non-ExecPlan files are the
   documented scope rather than drift. Date/Author: 2026-12-08, agent.
 - D16. Decision: keep v0.12.0's deferred optional-discovery-error contract,
   pin it with regression tests, and make each deferred failure visible by
@@ -367,6 +376,15 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   sanctioned ambient reads, and record the missing applicability rows.
   Rationale: each finding identified a real gap in evidence or documentation;
   none required changing a public contract. Date/Author: 2026-12-08, agent.
+- D18. Decision: keep the application's ERROR-only default log level and add
+  configuration-loader warnings explicitly, rather than raising the global
+  default. Rationale: `EnvFilter::from_default_env()` defaults to ERROR when
+  `RUST_LOG` is unset, which filtered the deferred-discovery warning out.
+  `log_filter` now supplies `error,backend::example_data=warn` in that case and
+  honours any explicit `RUST_LOG`, including a restrictive one; two
+  subscriber-level tests assert both outcomes. The coverage lane also sets
+  `SKIP_TEST_CLUSTER=0`, so the embedded-cluster opt-out is explicitly falsy in
+  the acceptance run. Date/Author: 2026-12-08, agent.
 
 ## Outcomes & retrospective
 
@@ -386,15 +404,17 @@ plus the first 18 new cases) and surfaced the only behavioural break: an omitted
 by the defaults-layer test. The assessment-repair head `81a7eaf` passed the
 whole suite: `2825 tests run: 2825 passed, 4 skipped` in 726.7 s, with the
 coverage ratchet satisfied. The deferred-failure warning adds one more
-regression case; the final head `bb35cd4` passed hosted coverage with
-`2826 tests run: 2826 passed, 4 skipped` in 649.9 s (run `48089021441`). The
-extra cases are the three discovery-error regressions (skip-on-success,
-report-when-empty, and the warning), the isolated registry-accessor test, the
-executable success test, and the six cluster-skip policy cases compiled into
-that binary. Hosted CI passed audit, Rust build, fmt, Clippy, Whitaker, the
-compile-fail tests, and the remaining artefact steps in the `build` job for
-both heads. The four skips are unchanged from the baseline:
-`pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
+regression case; the warning head `bb35cd4` passed hosted coverage with
+`2826 tests run: 2826 passed, 4 skipped` in 649.9 s (run `48089021441`), and
+the assessed head `9590f82` passed with the same counts in 657.0 s (run
+`48095418875`). The extra cases are the three discovery-error regressions
+(skip-on-success, report-when-empty, and the warning), the isolated
+registry-accessor test, the executable success test, and the six cluster-skip
+policy cases compiled into that binary. The default-filter change adds two
+subscriber-level tests, for an expected 2828. Hosted CI passed audit, Rust
+build, fmt, Clippy, Whitaker, the compile-fail tests, and the remaining
+artefact steps in the `build` job for each head. The four skips are unchanged
+from the baseline: `pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
 `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache` `live_*` tests
 that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
 with 2812 tests before the CodeRabbit-driven revisions, and `a6af96d` passed
@@ -791,7 +811,9 @@ regression tests passing. The new tests demonstrate:
   warning;
 - the executable exits successfully on a real generation run, reports the
   written Mermaid path on stdout, writes the snapshot file, and emits no
-  failure diagnostics on stderr.
+  failure diagnostics on stderr;
+- the default log filter renders the deferred-discovery warning, while an
+  explicit restrictive `RUST_LOG` replaces the default and hides it.
 
 Dependency acceptance: parsing `Cargo.lock` shows the backend edge to
 `ortho_config 0.12.0` and the only `ortho_config 0.5.0` edge from
@@ -869,3 +891,8 @@ v0.12.0.
 - 2026-12-08 (reconciliation pass): Corrected the stale dependency, provider,
   selector-test, code-head, and local-gate statements in this plan, and added
   the successful-run stderr contract assertion to the executable test.
+- 2026-12-08 (default-filter pass): The application now supplies
+  `error,backend::example_data=warn` when `RUST_LOG` is unset, so the
+  deferred-discovery warning survives the default filter; two subscriber-level
+  tests cover the default and an explicitly restrictive filter. The coverage
+  lane sets `SKIP_TEST_CLUSTER=0` explicitly.
