@@ -5,9 +5,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: COMPLETE (the code head `a6af96d` passed the hosted build's lint stages
-and the full coverage suite; a plan-only follow-up head changes only
-documentation and reruns the same gates)
+Status: COMPLETE (the repair code head `81a7eaf` and the warning head `bb35cd4`
+passed the hosted build's lint stages and the full coverage suite; plan-only
+follow-ups change documentation only and rerun the same gates)
 
 Branch: `issue-653-migrate-from-ortho-config-v0-8-0-to-v0-12-0`
 
@@ -23,12 +23,12 @@ configuration files, and an `EXAMPLE_DATA_`-prefixed environment layer. The
 backend also depends on `pg-embed-setup-unpriv`, which pulls a second, older
 `ortho_config` copy that Wildside does not own.
 
-The repository currently declares `ortho_config = "0.8.0"`. Upstream has
-published v0.12.0 with several behaviour changes that a consumer must review:
-explicit configuration selectors fail closed, sibling nested environment keys
-deep-merge, an explicit command-line value wins even when it equals the
-default, boolean flags accept `--flag=false`, and the typed subcommand and
-documentation-metadata APIs gained bounds and fields.
+At the start of the migration the repository declared `ortho_config = "0.8.0"`.
+Upstream has published v0.12.0 with several behaviour changes that a consumer
+must review: explicit configuration selectors fail closed, sibling nested
+environment keys deep-merge, an explicit command-line value wins even when it
+equals the default, boolean flags accept `--flag=false`, and the typed
+subcommand and documentation-metadata APIs gained bounds and fields.
 
 After this change a maintainer can run the same binaries and observe the same
 configuration precedence and diagnostics, but on the v0.12.0 release, with
@@ -130,7 +130,7 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       architecture decision record, the users' guide, and the provenance
       index. Committed as `2b422b8` and included in the docs import.
 - [x] (2026-12-08 01:01Z) `EP-M5` Hosted CI `47956561053` passed `coverage`
-      on the final code head `a6af96d` with
+      on the then-current code head `a6af96d` with
       `2815 tests run: 2815 passed, 4 skipped` (2794 baseline plus 21 new),
       including the coverage ratchet. The same head passed audit, Rust build,
       fmt, Clippy, Whitaker, and architecture lint in the `build` job. An
@@ -169,6 +169,10 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-08 15:55Z) Reconciliation pass: corrected the stale ExecPlan
+      statements (dependency tense, `uppercase(true)`, selector-test location,
+      code-head naming, local gate status) and added the successful-run
+      stderr assertion to the executable test.
 - [x] (2026-12-08 15:28Z) Hosted CI `48089021441` passed every job on the
       warning head `bb35cd4`; coverage ran `2826 tests: 2826 passed, 4
       skipped` in 649.9 s, including the deferred-failure warning regression
@@ -395,12 +399,15 @@ both heads. The four skips are unchanged from the baseline:
 that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
 with 2812 tests before the CodeRabbit-driven revisions, and `a6af96d` passed
 with 2815. Locally, `make check-fmt`, `make spelling`, `make markdownlint`,
-`make nixie`, `make audit`, and `cs delta` pass; the full local `make lint` and
-`make test` waves are run on the repair head when the shared compiler admission
-queues them. Every migration-guide section is accounted for in the
-applicability matrix above. Windows path shapes and the `extends` depth limit
-are not applicable: the repository names no Windows-specific configuration
-paths, does not use `extends`, and runs CI on Linux only.
+`make nixie`, `make audit`, and `cs delta` pass; rustdoc, Clippy, the
+backend-scoped Whitaker invocation, the remaining lint stages, nextest
+(`2825 passed, 4 skipped`), and the non-Rust suites passed. The root-workspace
+Whitaker and local compile-fail runs were stopped by the two-hour background
+cap while queued for a compile slot; both are green in hosted CI on the same
+code. Every migration-guide section is accounted for in the applicability
+matrix above. Windows path shapes and the `extends` depth limit are not
+applicable: the repository names no Windows-specific configuration paths, does
+not use `extends`, and runs CI on Linux only.
 
 Resolved dependency graph before the change:
 
@@ -443,7 +450,7 @@ OrthoConfig usage:
   composes a defaults layer with `sanitize_value`, discovered file layers with
   `ConfigDiscovery::builder("example_data")` using `EXAMPLE_DATA_CONFIG_PATH`
   and `.example_data.toml`, and an environment layer from
-  `CsvEnv::prefixed("EXAMPLE_DATA_").map(uppercase).split("__")`. Layers merge
+  `CsvEnv::prefixed("EXAMPLE_DATA_").uppercase(true).split("__")`. Layers merge
   through `MergeComposer`, `merge_value`, and
   `serde_json::from_value(...).into_ortho_merge_json()`.
 - `backend/src/main.rs` calls `ExampleDataSettings::load()` behind the
@@ -602,6 +609,7 @@ required candidate; automatic candidates are optional.
   injected `MapEnv` sources. Rationale: the domain is a finite set of named
   precedence partitions. Artefact: tests in
   `backend/src/example_data/config_tests.rs`,
+  `backend/src/example_data/config_discovery_tests.rs`,
   `backend/src/example_data/config_env_tests.rs`, and
   `backend/src/bin/er_snapshots.rs`. Evidence: the alias tests fail if
   `supersede_count_spelling` is removed and pass after it is restored; a
@@ -612,10 +620,10 @@ required candidate; automatic candidates are optional.
 - Obligation `INV-selector-required`.
   Method: `rstest` cases with a temporary directory containing a valid dotfile
   and a selector naming a missing file. Rationale: a small finite truth table.
-  Artefact: `config_tests.rs`. Evidence: the v0.12.0 fail-closed case errors;
-  the empty-selector case loads. Non-vacuity: the automatic candidate is proven
-  loadable in the same fixture, so a fallback implementation would incorrectly
-  succeed.
+  Artefact: `config_discovery_tests.rs`. Evidence: the v0.12.0 fail-closed case
+  errors; the empty-selector case loads. Non-vacuity: the automatic candidate
+  is proven loadable in the same fixture, so a fallback implementation would
+  incorrectly succeed.
 - Obligation `INV-nested-env`.
   Method: provider-level tests through `CsvEnv::with_source(MapEnv)` and
   `Figment::extract::<Value>()`. Rationale: the observable is the provider's
@@ -677,10 +685,11 @@ In `backend/src/example_data/config.rs`:
 1. Split `load_with_provider` into `load_with_sources`, which takes both the
    value provider and a `SharedEnvSource`, so tests pass an injected `MapEnv`
    pinned to a temp directory.
-2. Move the tests into three files under `backend/src/example_data/`:
+2. Move the tests into four files under `backend/src/example_data/`:
    `config_test_support.rs` (shared fixtures), `config_tests.rs` (precedence,
-   discovery, aliases, nulls), and `config_env_tests.rs` (`CsvEnv` behaviour).
-   This keeps every file below the 400-line limit.
+   aliases, nulls), `config_discovery_tests.rs` (discovery and selectors), and
+   `config_env_tests.rs` (`CsvEnv` behaviour). This keeps every file below the
+   400-line limit.
 3. Add `rstest` cases for defaults, file override, environment override, and
    explicit precedence, using a temporary `.example_data.toml` or a
    `EXAMPLE_DATA_CONFIG_PATH` selector.
@@ -781,7 +790,8 @@ regression tests passing. The new tests demonstrate:
   reported when nothing else loads, and its deferred failure is logged as a
   warning;
 - the executable exits successfully on a real generation run, reports the
-  written Mermaid path on stdout, and writes the snapshot file.
+  written Mermaid path on stdout, writes the snapshot file, and emits no
+  failure diagnostics on stderr.
 
 Dependency acceptance: parsing `Cargo.lock` shows the backend edge to
 `ortho_config 0.12.0` and the only `ortho_config 0.5.0` edge from
@@ -856,3 +866,6 @@ v0.12.0.
   regression. Hosted CI `48089021441` passed every job on `bb35cd4`, with 2826
   passed and 4 skipped; `SKIP_TEST_CLUSTER` is defined nowhere in the
   workflows, Makefile, or test support.
+- 2026-12-08 (reconciliation pass): Corrected the stale dependency, provider,
+  selector-test, code-head, and local-gate statements in this plan, and added
+  the successful-run stderr contract assertion to the executable test.
