@@ -169,6 +169,12 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-08 15:28Z) Hosted CI `48089021441` passed every job on the
+      warning head `bb35cd4`; coverage ran `2826 tests: 2826 passed, 4
+      skipped` in 649.9 s, including the deferred-failure warning regression
+      and the executable success case. `SKIP_TEST_CLUSTER` is defined nowhere
+      in the workflows, Makefile, or test support, so the acceptance run
+      cannot have taken the skip path.
 - [x] (2026-12-08 14:55Z) Resolved the follow-up assessment's #563 finding by
       logging each deferred optional-discovery failure as a warning, without
       changing which candidate wins. Added
@@ -376,13 +382,14 @@ plus the first 18 new cases) and surfaced the only behavioural break: an omitted
 by the defaults-layer test. The assessment-repair head `81a7eaf` passed the
 whole suite: `2825 tests run: 2825 passed, 4 skipped` in 726.7 s, with the
 coverage ratchet satisfied. The deferred-failure warning adds one more
-regression case, for an expected 2826 on the final head. The extra cases are
-the three discovery-error regressions (skip-on-success, report-when-empty, and
-the warning), the isolated registry-accessor test, the executable success test,
-and the six cluster-skip policy cases compiled into that binary. Hosted CI
-passed audit, Rust build, fmt, Clippy, Whitaker, the compile-fail tests, and
-the remaining artefact steps in the `build` job for both heads. The four skips
-are unchanged from the baseline:
+regression case; the final head `bb35cd4` passed hosted coverage with
+`2826 tests run: 2826 passed, 4 skipped` in 649.9 s (run `48089021441`). The
+extra cases are the three discovery-error regressions (skip-on-success,
+report-when-empty, and the warning), the isolated registry-accessor test, the
+executable success test, and the six cluster-skip policy cases compiled into
+that binary. Hosted CI passed audit, Rust build, fmt, Clippy, Whitaker, the
+compile-fail tests, and the remaining artefact steps in the `build` job for
+both heads. The four skips are unchanged from the baseline:
 `pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
 `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache` `live_*` tests
 that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
@@ -846,4 +853,6 @@ v0.12.0.
 - 2026-12-08 (follow-up assessment): Corrected the discovery-location details
   in the users' guide and resolved #563's visibility requirement by logging
   each deferred optional-discovery failure as a warning, with a `tracing-test`
-  regression.
+  regression. Hosted CI `48089021441` passed every job on `bb35cd4`, with 2826
+  passed and 4 skipped; `SKIP_TEST_CLUSTER` is defined nowhere in the
+  workflows, Makefile, or test support.
