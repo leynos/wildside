@@ -28,6 +28,8 @@ the new revision.
 - Register `PostgresDeadLetterQueue` with per-queue `RequeueBudgets` wherever
   dead-letter operations are exposed.
 - Wire the retry counters into alerting before enabling a worker.
+- Fix or unset a stale `EXAMPLE_DATA_CONFIG_PATH`: a non-empty selector is now
+  a required candidate.
 
 ## Breaking changes
 
@@ -102,6 +104,19 @@ reached; when that terminating attempt is below the stored cap, the cap is
 lowered to it. A row whose stored cap is below the current policy limit
 dead-letters at its own cap instead, so raising the policy does not revive a
 row that was enqueued with a smaller budget.
+
+### `EXAMPLE_DATA_CONFIG_PATH` is a required candidate
+
+Before: a missing, unreadable, or malformed file named by
+`EXAMPLE_DATA_CONFIG_PATH` fell back silently to the automatic candidates.
+
+After: a non-empty `EXAMPLE_DATA_CONFIG_PATH` must load. Startup fails
+otherwise, even when `.example_data.toml` is present. Unset the variable, or
+set it to an empty value, to return to automatic discovery.
+
+The `er-snapshots` command also adopts the OrthoConfig v0.12.0 command-line
+precedence: an explicit value equal to the configured default outranks the
+environment, and `--skip-svg=false` clears a configured `true`.
 
 ## New ports and composition
 

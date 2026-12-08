@@ -399,3 +399,6 @@ A non-empty `EXAMPLE_DATA_CONFIG_PATH` must name a readable file in a format
 the build enables. Startup now fails when that file is missing, unreadable, or
 malformed, even when the dotfile is present. Unset the variable, or set it to
 an empty value, to return to automatic discovery.
+
+The [backend v0.2.0 migration guide](backend-v0-2-0-migration-guide.md) records
+the selector change and its upgrade step.

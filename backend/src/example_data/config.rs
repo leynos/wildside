@@ -1,4 +1,17 @@
-//! Example data configuration loaded via OrthoConfig helpers.
+//! Load and merge the settings that control example data seeding.
+//!
+//! [`ExampleDataSettings`] composes built-in defaults, configuration files
+//! discovered through `EXAMPLE_DATA_CONFIG_PATH` or `.example_data.toml`, and
+//! the `EXAMPLE_DATA_` environment layer. Both the value provider and the
+//! discovery source are injected through `compose_layers` and
+//! `ExampleDataSettings::load_with_sources`, so tests exercise the real
+//! composition without reading or changing the process environment.
+//!
+//! The sibling `mod.rs` re-exports [`ExampleDataSettings`], and `startup.rs`
+//! consumes it. The module includes `config_test_support.rs`,
+//! `config_tests.rs`, and `config_env_tests.rs` through `#[path]` declarations
+//! at the end of the file; those modules share the production provider builder
+//! and the alias-supersession rule.
 
 use std::path::PathBuf;
 
@@ -9,7 +22,7 @@ use ortho_config::discovery::{ConfigDiscovery, DiscoveryLayersOutcome};
 use ortho_config::figment::{Figment, Provider};
 use ortho_config::{
     CsvEnv, OrthoConfig, OrthoJsonMergeExt, OrthoMergeExt, OrthoResult, SharedEnvSource,
-    process_env_source, sanitize_value,
+    SharedScanEnvSource, process_env_source, process_scan_env_source, sanitize_value,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -176,13 +189,21 @@ fn supersede_count_spelling(buffer: &mut Value, layer: &Value) {
     }
 }
 
-/// The `EXAMPLE_DATA_`-prefixed process environment, as a Figment provider.
+/// Build the `EXAMPLE_DATA_` environment provider over `source`.
 ///
-/// This is the only place the settings loader touches the environment;
-/// [`compose_layers`] takes the provider as an argument so its merge
-/// precedence can be exercised against an explicit layer instead (#464).
-fn process_env_provider() -> impl Provider {
-    CsvEnv::prefixed(ENV_PREFIX).uppercase(true).split("__")
+/// Production passes the process-backed scan source; tests pass a `MapEnv`.
+/// Sharing this builder keeps the prefix, case normalization, and `__` nesting
+/// under the same code the tests exercise.
+fn env_provider(source: SharedScanEnvSource) -> CsvEnv {
+    CsvEnv::prefixed(ENV_PREFIX)
+        .uppercase(true)
+        .split("__")
+        .with_source(source)
+}
+
+/// The process-backed `EXAMPLE_DATA_` environment provider.
+fn process_env_provider() -> CsvEnv {
+    env_provider(process_scan_env_source())
 }
 
 /// Compose the defaults, any discovered configuration files, and the supplied
@@ -190,7 +211,7 @@ fn process_env_provider() -> impl Provider {
 ///
 /// Errors from each stage are collected rather than short-circuiting, so a
 /// caller sees every problem at once.
-fn compose_layers(env_provider: impl Provider, discovery_env: SharedEnvSource) -> LayerComposition {
+fn compose_layers(provider: impl Provider, discovery_env: SharedEnvSource) -> LayerComposition {
     let mut errors = Vec::new();
     let mut composer = MergeComposer::with_capacity(3);
 
@@ -223,7 +244,7 @@ fn compose_layers(env_provider: impl Provider, discovery_env: SharedEnvSource) -
         composer.push_layer(layer);
     }
 
-    match Figment::from(env_provider)
+    match Figment::from(provider)
         .extract::<Value>()
         .into_ortho_merge()
     {

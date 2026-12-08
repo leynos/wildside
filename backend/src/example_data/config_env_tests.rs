@@ -1,6 +1,12 @@
-//! Unit tests for the example data `CsvEnv` provider.
+//! Provider-level tests for the example data `CsvEnv` layer.
+//!
+//! The module drives the production provider builder over a `MapEnv` to pin
+//! prefix handling, key-case normalization, nesting, and scalar/object
+//! conflicts. `config.rs` includes it through `#[path = "config_env_tests.rs"]`;
+//! the fixtures come from `config_test_support.rs`.
 
 use ortho_config::MapEnv;
+use proptest::prelude::*;
 use rstest::rstest;
 use serde_json::json;
 
@@ -108,4 +114,32 @@ fn the_provider_accepts_every_variable_spelling(
         "the provider must normalize {key} to the seed_name field"
     );
     Ok(())
+}
+
+/// The canonical lower-case environment key exercised by the casing property.
+const LOWER_CASE_SEED_KEY: &str = "example_data_seed_name";
+
+proptest! {
+    /// Invariant: any ASCII casing of the prefixed seed-name key reaches the
+    /// `seed_name` field through the production provider builder.
+    #[test]
+    fn any_ascii_casing_reaches_the_seed_name_field(
+        casing in prop::collection::vec(any::<bool>(), LOWER_CASE_SEED_KEY.len()),
+    ) {
+        let key: String = LOWER_CASE_SEED_KEY
+            .chars()
+            .zip(casing)
+            .map(|(character, is_upper)| {
+                if is_upper {
+                    character.to_ascii_uppercase()
+                } else {
+                    character
+                }
+            })
+            .collect();
+        let layer = csv_env_layer(MapEnv::new().with_var(key, "value"))
+            .expect("any ASCII casing of the prefixed key must load");
+
+        prop_assert_eq!(layer.pointer("/seed_name"), Some(&json!("value")));
+    }
 }

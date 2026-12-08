@@ -1,4 +1,10 @@
-//! Shared helpers for the example data configuration tests.
+//! Shared hermetic fixtures for the example data configuration tests.
+//!
+//! The helpers inject a `MapEnv` into discovery and into the production
+//! environment-provider builder, so the tests exercise the real composition
+//! without reading or changing the process environment. `config.rs` includes
+//! this module through `#[path = "config_test_support.rs"]`;
+//! `config_tests.rs` and `config_env_tests.rs` consume it.
 
 use std::error::Error as StdError;
 use std::sync::Arc;
@@ -56,13 +62,9 @@ pub(super) fn write_config_file(dir: &TempDir, name: &str, contents: &str) -> Te
     Ok(dir.path().join(name))
 }
 
-/// Build the environment provider the application uses, backed by an injected
-/// source instead of the process environment.
+/// Build the production environment provider over an injected `MapEnv`.
 pub(super) fn injected_env_provider(env: MapEnv) -> CsvEnv {
-    CsvEnv::prefixed(ENV_PREFIX)
-        .uppercase(true)
-        .split("__")
-        .with_source(Arc::new(env))
+    super::env_provider(Arc::new(env))
 }
 
 /// Extract the environment layer produced by the real `CsvEnv` provider.

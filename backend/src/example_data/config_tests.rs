@@ -1,8 +1,15 @@
-//! Unit tests for example data configuration precedence and discovery.
+//! Precedence, discovery, alias, and reset tests for `ExampleDataSettings`.
+//!
+//! The module exercises defaults < discovered files < environment through
+//! `load_with_sources`, plus the fail-closed explicit-selector contract.
+//! `config.rs` includes it through `#[path = "config_tests.rs"]`; the
+//! fixtures come from `config_test_support.rs`.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use ortho_config::declarative::merge_value;
+use ortho_config::declarative::{MergeLayer, merge_value};
+use proptest::prelude::*;
 use rstest::rstest;
 use serde_json::json;
 
@@ -293,4 +300,62 @@ fn a_malformed_value_fails_the_load() {
         outcome.is_err(),
         "a non-numeric count must fail the load, not fall back to the default"
     );
+}
+
+/// One generated `count` spelling for a merge layer.
+#[derive(Debug, Clone)]
+enum CountSpelling {
+    /// The layer supplies no `count` value.
+    Absent,
+    /// The layer supplies the canonical spelling.
+    Canonical(usize),
+    /// The layer supplies the `user_count` alias.
+    Alias(usize),
+    /// The layer clears the accumulated value.
+    Null,
+}
+
+fn count_spelling_strategy() -> impl Strategy<Value = CountSpelling> {
+    prop_oneof![
+        Just(CountSpelling::Absent),
+        (0usize..1_000).prop_map(CountSpelling::Canonical),
+        (0usize..1_000).prop_map(CountSpelling::Alias),
+        Just(CountSpelling::Null),
+    ]
+}
+
+fn count_layer_value(spelling: &CountSpelling) -> serde_json::Value {
+    match spelling {
+        CountSpelling::Absent => json!({}),
+        CountSpelling::Canonical(count) => json!({ "count": count }),
+        CountSpelling::Alias(count) => json!({ "user_count": count }),
+        CountSpelling::Null => json!({ "count": null }),
+    }
+}
+
+proptest! {
+    /// Invariant: any sequence of alias, canonical, absent, and null layers
+    /// merges to one spelling, the highest supplied value wins, and a null
+    /// clears the accumulated value.
+    #[test]
+    fn count_layers_keep_one_spelling_and_honour_precedence(
+        spellings in prop::collection::vec(count_spelling_strategy(), 1..8),
+    ) {
+        let mut expected = None;
+        let mut layers = Vec::with_capacity(spellings.len());
+        for spelling in &spellings {
+            if !matches!(spelling, CountSpelling::Absent) {
+                expected = Some(match spelling {
+                    CountSpelling::Null => None,
+                    CountSpelling::Canonical(count) | CountSpelling::Alias(count) => Some(*count),
+                    CountSpelling::Absent => None,
+                });
+            }
+            layers.push(MergeLayer::environment(Cow::Owned(count_layer_value(spelling))));
+        }
+
+        let settings = ExampleDataSettings::merge_from_layers(layers)
+            .expect("every generated layer sequence must merge into one spelling");
+        prop_assert_eq!(settings.count, expected.flatten());
+    }
 }

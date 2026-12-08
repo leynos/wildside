@@ -122,13 +122,16 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 - [x] (2026-12-08 00:30Z) `EP-M4` Updated the developers' guide, the backend
       architecture decision record, the users' guide, and the provenance
       index. Committed as `2b422b8` and included in the docs import.
-- [x] (2026-12-08 00:26Z) `EP-M5` Hosted CI `47950822149` is green on the
+- [ ] (2026-12-08 00:26Z) `EP-M5` Hosted CI `47950822149` is green on the
       code: `coverage` passed with `2812 tests run: 2812 passed, 4 skipped`
       (2794 baseline plus 18 new), including the coverage ratchet. `build`
-      passed audit, Rust build, fmt, Clippy, Whitaker, and architecture lint
-      and is finishing its remaining artefact steps. CodeScene is clean; local
-      `check-fmt`, spelling, Nixie, `make audit`, and `cs delta` pass; the
-      local focused test build remains queued behind the shared compiler pool.
+      passed audit, Rust build, fmt, Clippy, Whitaker, and architecture lint.
+      CodeScene is clean; local `check-fmt`, spelling, Nixie, `make audit`, and
+      `cs delta` pass. CodeRabbit's pre-merge checks then prompted a shared
+      provider builder, richer module docs, a public-boundary CLI test, two
+      property tests, and a migration-guide entry; the new head records those
+      revisions and reruns every gate. The local focused build was stopped
+      after 98 minutes without a compiler slot.
 - [x] (2026-12-08 00:28Z) `EP-M6` Pushed the branch and opened draft PR #664,
       linked to this Lody session.
 
@@ -198,6 +201,14 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   required, while the v0.8 derive defaulted a bare `bool` to false. Impact: the
   field now carries `#[ortho_config(default = false)]`, preserving the previous
   observable default and satisfying the required-value schema.
+- Observation: CodeRabbit's pre-merge checks on the final head flagged the
+  duplicated provider chain, thin module documentation, a missing
+  public-boundary CLI test, missing property tests, and an unsignposted
+  migration-guide entry. Impact: the provider builder is now shared by
+  production and tests, the module docs were expanded, a child-process CLI test
+  and two `proptest` blocks were added, and
+  `docs/backend-v0-2-0-migration-guide.md` records the selector and
+  `er-snapshots` changes.
 
 ## Decision log
 
@@ -262,6 +273,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   configured default as a missing required value; the explicit default
   preserves the v0.8 observable behaviour of an omitted boolean being false.
   Date/Author: 2026-12-08, agent.
+- D14. Decision: share `env_provider(source)` between production and tests and
+  add `proptest` properties for key casing and layer sequences. Rationale:
+  CodeRabbit showed the duplicated builder made the provider tests vacuous; the
+  generated cases exercise the invariants without replacing the named `rstest`
+  cases. Date/Author: 2026-12-08, agent.
 
 ## Outcomes & retrospective
 
