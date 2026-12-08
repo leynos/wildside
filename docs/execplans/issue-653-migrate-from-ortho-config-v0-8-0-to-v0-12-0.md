@@ -164,6 +164,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       400-line module limit. The executable test now declares a minimal
       support view, and the discovery tests moved to
       `config_discovery_tests.rs`.
+- [x] (2026-12-08 03:28Z) Hosted CI `47975824837` passed all jobs on
+      `81a7eaf`: the build job (audit, Rust build, fmt, Clippy, Whitaker,
+      compile-fail tests, artefacts), coverage
+      (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
+      satisfied), and the pagination image.
 
 ### Baseline evidence
 
@@ -356,19 +361,25 @@ v0.10.0 explicit-value and `--flag=false` behaviour, and now declares the
 The first hosted coverage run on `6809006` exercised 2812 tests (2794 baseline
 plus the first 18 new cases) and surfaced the only behavioural break: an omitted
 `skip_svg` was reported as a missing required value. That is fixed and covered
-by the defaults-layer test. The final code head `a6af96d` passed the whole
-suite: `2815 tests run: 2815 passed, 4 skipped` in 645.5 s, with the coverage
-ratchet satisfied; the extra tests are the shared-provider properties and the
-child-process CLI case. The same head passed audit, Rust build, fmt, Clippy,
-Whitaker, and architecture lint, and the remaining artefact steps in the hosted
-`build` job. As earlier heads show, `4457ebb` passed coverage with 2812 tests
-before the CodeRabbit-driven revisions. Locally, `make check-fmt`,
-`make spelling`, `make markdownlint`, `make nixie`, `make audit`, and
-`cs delta` pass; the local Rust test/lint waves stayed queued behind the host's
-shared compiler admission. Every migration-guide section is accounted for in
-the applicability matrix above. Windows path shapes and the `extends` depth
-limit are not applicable: the repository names no Windows-specific
-configuration paths, does not use `extends`, and runs CI on Linux only.
+by the defaults-layer test. The assessment-repair head `81a7eaf` passed the
+whole suite: `2825 tests run: 2825 passed, 4 skipped` in 726.7 s, with the
+coverage ratchet satisfied. The extra cases are the two discovery-error
+regressions, the isolated registry-accessor test, the executable success test,
+and the six cluster-skip policy cases compiled into that binary. The same head
+passed audit, Rust build, fmt, Clippy, Whitaker, the compile-fail tests, and
+the remaining artefact steps in the hosted `build` job. The four skips are
+unchanged from the baseline: `pg_embedded_smoke::pg_embedded_cluster_starts`
+(opt-in via `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache`
+`live_*` tests that require `redis-server`. As earlier heads show, `4457ebb`
+passed coverage with 2812 tests before the CodeRabbit-driven revisions, and
+`a6af96d` passed with 2815. Locally, `make check-fmt`, `make spelling`,
+`make markdownlint`, `make nixie`, `make audit`, and `cs delta` pass; the full
+local `make lint` and `make test` waves are run on the repair head when the
+shared compiler admission queues them. Every migration-guide section is
+accounted for in the applicability matrix above. Windows path shapes and the
+`extends` depth limit are not applicable: the repository names no
+Windows-specific configuration paths, does not use `extends`, and runs CI on
+Linux only.
 
 Resolved dependency graph before the change:
 
@@ -798,4 +809,6 @@ v0.12.0.
   recorded the file-budget escalation and the missing applicability rows
   (D15-D17). The first hosted run for that head found the dead-code and
   module-size gate failures; the executable test now declares a minimal support
-  view, and the discovery tests live in `config_discovery_tests.rs`.
+  view, and the discovery tests live in `config_discovery_tests.rs`. Hosted CI
+  `47975824837` then passed every job on `81a7eaf`, with 2825 passed and 4
+  skipped.
