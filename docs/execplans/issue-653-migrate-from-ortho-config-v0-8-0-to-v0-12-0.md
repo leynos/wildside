@@ -115,22 +115,26 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 - [x] (2026-12-08 00:00Z) `EP-M1` Imported the five upstream documents with
       matching SHA-256, added the provenance record, and indexed them.
 - [x] (2026-12-08 00:20Z) `EP-M2` Raised the requirement to 0.12.0,
-      regenerated the lockfile, and adapted the loader. Committed as
-      `7ab94ed`; hosted CI running for the refactored head `a007df5`.
+      regenerated the lockfile, and adapted the loader. The migration spans
+      `7ab94ed` and the follow-up revisions `6809006` (Clippy), `4457ebb`
+      (required-value default), and `a6af96d` (shared provider and expanded
+      tests).
 - [x] (2026-12-08 00:20Z) `EP-M3` Added the migration regression tests and
       the injected-source fixtures. Committed with `EP-M2`.
 - [x] (2026-12-08 00:30Z) `EP-M4` Updated the developers' guide, the backend
       architecture decision record, the users' guide, and the provenance
       index. Committed as `2b422b8` and included in the docs import.
-- [ ] (2026-12-08 00:26Z) `EP-M5` Hosted CI `47950822149` is green on the
-      code: `coverage` passed with `2812 tests run: 2812 passed, 4 skipped`
-      (2794 baseline plus 18 new), including the coverage ratchet. `build`
-      passed audit, Rust build, fmt, Clippy, Whitaker, and architecture lint.
-      CodeScene is clean; local `check-fmt`, spelling, Nixie, `make audit`, and
-      `cs delta` pass. CodeRabbit's pre-merge checks then prompted a shared
-      provider builder, richer module docs, a public-boundary CLI test, two
-      property tests, and a migration-guide entry; the new head records those
-      revisions and reruns every gate. The local focused build was stopped
+- [ ] (2026-12-08 00:47Z) `EP-M5` Hosted CI `47950822149` passed `coverage`
+      on head `4457ebb` with `2812 tests run: 2812 passed, 4 skipped`
+      (2794 baseline plus 18 new), including the coverage ratchet, and passed
+      `build` audit, Rust build, fmt, Clippy, Whitaker, and architecture lint.
+      CodeRabbit's pre-merge checks then prompted a shared provider builder,
+      richer module docs, a public-boundary CLI test, two property tests, and
+      the migration-guide entry. Those revisions are in `a6af96d`; hosted CI
+      `47956561053` reruns every gate for that head, and CodeRabbit now reports
+      nine passing pre-merge checks with only the ExecPlan-currency warning
+      outstanding. CodeScene is clean; local `check-fmt`, spelling, Nixie,
+      `make audit`, and `cs delta` pass. The local focused build was stopped
       after 98 minutes without a compiler slot.
 - [x] (2026-12-08 00:28Z) `EP-M6` Pushed the branch and opened draft PR #664,
       linked to this Lody session.
@@ -296,16 +300,18 @@ new cases) and surfaced the only behavioural break: an omitted `skip_svg` was
 reported as a missing required value. That is fixed and covered by the
 defaults-layer test. The rerun on the accepted head passed the whole suite:
 `2812 tests run: 2812 passed, 4 skipped` in 730.6 s, with the coverage ratchet
-satisfied. The hosted build passed audit, Rust build, fmt, Clippy, Whitaker,
-and architecture lint; its remaining artefact steps were still running when
-this evidence was recorded, and the plan-only follow-up head reruns them.
-Locally, `make check-fmt`, `make spelling`, `make markdownlint`, `make nixie`,
-`make audit`, and `cs delta` pass; the local Rust test/lint waves stayed queued
-behind the host's shared compiler admission. Every migration-guide section is
-accounted for in the applicability matrix above. Windows path shapes and the
-`extends` depth limit are not applicable: the repository names no
-Windows-specific configuration paths, does not use `extends`, and runs CI on
-Linux only.
+satisfied. That result was verified on head `4457ebb`. The final candidate
+`a6af96d` adds the shared provider builder, expanded module documentation, the
+public-boundary CLI test, two property tests, and the backend migration-guide
+entry; hosted CI `47956561053` reruns every gate for that head. The hosted
+build on `4457ebb` passed audit, Rust build, fmt, Clippy, Whitaker, and
+architecture lint. Locally, `make check-fmt`, `make spelling`,
+`make markdownlint`, `make nixie`, `make audit`, and `cs delta` pass; the local
+Rust test/lint waves stayed queued behind the host's shared compiler admission.
+Every migration-guide section is accounted for in the applicability matrix
+above. Windows path shapes and the `extends` depth limit are not applicable:
+the repository names no Windows-specific configuration paths, does not use
+`extends`, and runs CI on Linux only.
 
 Resolved dependency graph before the change:
 
