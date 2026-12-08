@@ -433,9 +433,9 @@ subscriber-level tests; the head `0669fbb` passed hosted coverage with
 `SKIP_TEST_CLUSTER=0` explicit in the coverage lane and the executable success
 case passing in 0.764 s. The pre-merge reconciliation replaces the two
 log-filter tests with six parameterized cases, for an expected 2832. Hosted CI
-passed audit, Rust build, fmt, Clippy,
-Whitaker, the compile-fail tests, and the remaining artefact steps in the
-`build` job for each head. The four skips are unchanged from the baseline:
+passed audit, Rust build, fmt, Clippy, Whitaker, the compile-fail tests, and
+the remaining artefact steps in the `build` job for each head. The four skips
+are unchanged from the baseline:
 `pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
 `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache` `live_*` tests
 that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
