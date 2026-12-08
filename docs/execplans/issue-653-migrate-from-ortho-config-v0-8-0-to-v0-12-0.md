@@ -188,9 +188,10 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 - [x] (2026-12-08 15:28Z) Hosted CI `48089021441` passed every job on the
       warning head `bb35cd4`; coverage ran `2826 tests: 2826 passed, 4
       skipped` in 649.9 s, including the deferred-failure warning regression
-      and the executable success case. `SKIP_TEST_CLUSTER` is defined nowhere
-      in the workflows, Makefile, or test support, so the acceptance run
-      cannot have taken the skip path.
+      and the executable success case. This run predates the explicit
+      embedded-cluster setting, so its effective `SKIP_TEST_CLUSTER` value is
+      not independently established. The explicit-setting run `48105145906`
+      (below) is the acceptance evidence for the executable success case.
 - [x] (2026-12-08 14:55Z) Resolved the follow-up assessment's #563 finding by
       logging each deferred optional-discovery failure as a warning, without
       changing which candidate wins. Added
@@ -894,8 +895,8 @@ v0.12.0.
   in the users' guide and resolved #563's visibility requirement by logging
   each deferred optional-discovery failure as a warning, with a `tracing-test`
   regression. Hosted CI `48089021441` passed every job on `bb35cd4`, with 2826
-  passed and 4 skipped; `SKIP_TEST_CLUSTER` is defined nowhere in the
-  workflows, Makefile, or test support.
+  passed and 4 skipped; that run predates the explicit cluster-skip setting,
+  and run `48105145906` is the explicit acceptance evidence.
 - 2026-12-08 (reconciliation pass): Corrected the stale dependency, provider,
   selector-test, code-head, and local-gate statements in this plan, and added
   the successful-run stderr contract assertion to the executable test.
