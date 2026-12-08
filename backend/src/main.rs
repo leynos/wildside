@@ -84,10 +84,13 @@ const DEFAULT_LOG_FILTER: &str = "error,backend::example_data=warn";
 /// Build the application log filter from the supplied `RUST_LOG` value.
 ///
 /// An explicit value replaces the default entirely, including a restrictive
-/// filter that hides the configuration warnings.
+/// filter that hides the configuration warnings. A malformed value falls back
+/// to the default rather than silently dropping every directive.
 fn log_filter(rust_log: Option<&str>) -> EnvFilter {
     match rust_log.map(str::trim) {
-        Some(value) if !value.is_empty() => EnvFilter::new(value),
+        Some(value) if !value.is_empty() => {
+            EnvFilter::try_new(value).unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER))
+        }
         _ => EnvFilter::new(DEFAULT_LOG_FILTER),
     }
 }

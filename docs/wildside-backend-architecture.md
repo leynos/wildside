@@ -659,7 +659,8 @@ data without rewriting view components.
 > OrthoConfig v0.12.0 with three precedence tiers: built-in defaults, a
 > discovered configuration file selected by `EXAMPLE_DATA_CONFIG_PATH` or the
 > `.example_data.toml` dotfile, and the `EXAMPLE_DATA_` environment layer. The
-> derived `er-snapshots` command adds the explicit command-line tier. A
+> derived `er-snapshots` command uses its own `ER_SNAPSHOTS_` configuration and
+> does not read `EXAMPLE_DATA_CONFIG_PATH` or the example-data file. A
 > non-empty selector is a required candidate: a missing, unreadable, or
 > malformed selected file fails startup instead of silently falling back to the
 > dotfile. Tests inject `MapEnv` discovery and merge sources rather than

@@ -8,6 +8,7 @@
 use std::io;
 use std::sync::{Arc, Mutex};
 
+use rstest::rstest;
 use tracing::subscriber::with_default;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::MakeWriter;
@@ -41,14 +42,21 @@ impl<'a> MakeWriter<'a> for SharedBuffer {
 }
 
 /// Render the events emitted under `filter` into a string.
-fn render(filter: EnvFilter, emit: impl FnOnce()) -> String {
+fn render(filter: EnvFilter) -> String {
     let buffer = SharedBuffer::default();
     let subscriber = tracing_subscriber::fmt()
         .json()
         .with_env_filter(filter)
         .with_writer(buffer.clone())
         .finish();
-    with_default(subscriber, emit);
+    with_default(subscriber, || {
+        tracing::warn!(
+            target: "backend::example_data::config",
+            "deferred discovery failure"
+        );
+        tracing::warn!(target: "backend::inbound::http", "unrelated warning");
+        tracing::info!(target: "backend::inbound::http", "unrelated info");
+    });
     let bytes = buffer
         .0
         .lock()
@@ -57,45 +65,41 @@ fn render(filter: EnvFilter, emit: impl FnOnce()) -> String {
     String::from_utf8(bytes).expect("log output must be UTF-8")
 }
 
-/// Scenario: `RUST_LOG` is unset.
+/// Scenario: `RUST_LOG` is unset, empty, blank, malformed, informational, or
+/// error-only.
 ///
-/// Invariant: a deferred discovery warning from the configuration loader is
-/// rendered, while an unrelated warning at the same level stays filtered.
-#[test]
-fn the_default_filter_keeps_configuration_warnings_visible() {
-    let output = render(log_filter(None), || {
-        tracing::warn!(
-            target: "backend::example_data::config",
-            "deferred discovery failure"
-        );
-        tracing::warn!(target: "backend::inbound::http", "unrelated warning");
-    });
+/// Invariant: the default keeps the configuration warning visible while
+/// hiding unrelated events; an explicit value replaces the default, with
+/// surrounding whitespace trimmed; a malformed value falls back to the
+/// default instead of silently disabling every directive.
+#[rstest]
+#[case::unset(None, true, false, false)]
+#[case::empty(Some(""), true, false, false)]
+#[case::whitespace(Some("   "), true, false, false)]
+#[case::trimmed_info(Some(" info "), true, true, true)]
+#[case::error_only(Some("error"), false, false, false)]
+#[case::malformed(Some("foo=notalevel"), true, false, false)]
+fn log_filter_selection(
+    #[case] rust_log: Option<&str>,
+    #[case] config_warning_visible: bool,
+    #[case] unrelated_warning_visible: bool,
+    #[case] unrelated_info_visible: bool,
+) {
+    let output = render(log_filter(rust_log));
 
-    assert!(
+    assert_eq!(
         output.contains("deferred discovery failure"),
-        "the default filter must keep configuration warnings visible, got: {output}"
+        config_warning_visible,
+        "configuration warning visibility for RUST_LOG={rust_log:?}, got: {output}"
     );
-    assert!(
-        !output.contains("unrelated warning"),
-        "the default filter must keep the historical error-only level elsewhere, got: {output}"
+    assert_eq!(
+        output.contains("unrelated warning"),
+        unrelated_warning_visible,
+        "unrelated warning visibility for RUST_LOG={rust_log:?}, got: {output}"
     );
-}
-
-/// Scenario: `RUST_LOG` is explicitly restrictive.
-///
-/// Invariant: an explicit filter replaces the default, so the configuration
-/// warning is hidden when the operator asks for errors only.
-#[test]
-fn an_explicit_filter_replaces_the_default() {
-    let output = render(log_filter(Some("error")), || {
-        tracing::warn!(
-            target: "backend::example_data::config",
-            "deferred discovery failure"
-        );
-    });
-
-    assert!(
-        !output.contains("deferred discovery failure"),
-        "an explicit RUST_LOG must replace the default filter, got: {output}"
+    assert_eq!(
+        output.contains("unrelated info"),
+        unrelated_info_visible,
+        "unrelated info visibility for RUST_LOG={rust_log:?}, got: {output}"
     );
 }

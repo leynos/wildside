@@ -44,8 +44,8 @@ guides record exactly what changed between v0.8.0 and v0.12.0.
   features (`serde_json`, `toml`); do not disable defaults.
 - Do not change Wildside's public API, public CLI flags, exit statuses,
   stdout/stderr contracts, or localization output.
-- Do not edit `docs/ortho-config-*` after import; the imported upstream files
-  must stay byte-for-byte identical to the upstream commit.
+- Do not edit anything under `docs/ortho-config/` after import; the imported
+  upstream files must stay byte-for-byte identical to the upstream commit.
 - Do not change `pg-embed-setup-unpriv` or its transitive `ortho_config`
   0.5.0 copy. Record the dependency chain rather than upgrading an unrelated
   test fixture dependency.
@@ -172,6 +172,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-08 22:45Z) Pre-merge reconciliation: rewrote the log-filter
+      tests as a parameterized `rstest` over unset, empty, blank, trimmed-info,
+      error-only, and malformed values, and made `log_filter` fall back to the
+      default on a malformed value. Narrowed the executable stderr oracle,
+      corrected the architecture note and the injected-discovery guidance,
+      documented the explicit `SKIP_TEST_CLUSTER=0` lane, and moved the
+      imported guides to the link-preserving `docs/ortho-config/` layout.
 - [x] (2026-12-08 16:40Z) Hosted CI `48105145906` passed every job on
       `0669fbb`; coverage ran `2828 tests: 2828 passed, 4 skipped` in 677.4 s,
       with `SKIP_TEST_CLUSTER=0` explicit in the coverage lane, both
@@ -235,10 +242,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   `backend/Cargo.toml`. Impact: leave it; no release of that crate yet requires
   `ortho_config` ^0.12.0 (0.8.0 requires ^0.11.0), so a single resolved version
   is not achievable within scope.
-- Observation: the repository already imports a prior
-  `docs/ortho-config-users-guide.md` and no migration guides. Evidence:
-  `ls docs`. Impact: overwrite the users' guide and add four historical guides
-  under the `ortho-config-` prefix.
+- Observation: the repository already imported a prior users' guide and no
+  migration guides. Evidence: `ls docs`. Impact: overwrite the users' guide and
+  add four historical guides; the final layout keeps upstream filenames under
+  `docs/ortho-config/` so the guides link to each other without rewriting their
+  text.
 - Observation: `make check-fmt` and `make lint` can exit 0 while a sub-check
   fails. Evidence: repository memory and prior plans. Impact: inspect the
   captured logs, not just exit codes.
@@ -292,10 +300,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 
 ## Decision log
 
-- D1. Decision: import the five upstream documents under the established
-  `docs/ortho-config-*.md` names. Rationale: the repository already uses
-  `docs/ortho-config-users-guide.md`; the prefix keeps provenance obvious and
-  avoids colliding with Wildside guides. Date/Author: 2026-12-07, agent.
+- D1. Decision: import the five upstream documents under
+  `docs/ortho-config/` with their upstream filenames. Rationale: the
+  subdirectory keeps provenance obvious and avoids colliding with Wildside
+  guides, while the upstream names let the imported guides resolve their
+  relative links to each other without changing a byte of their text. Targets
+  that were not imported remain mapped to the pinned upstream commit in the
+  provenance record. Date/Author: 2026-12-07, amended 2026-12-08, agent.
 - D2. Decision: leave `pg-embed-setup-unpriv` and its `ortho_config` 0.5.0
   copy untouched. Rationale: it is a dev/test fixture dependency outside this
   migration's control; upgrading it is a separate, riskier change and no
@@ -420,7 +431,9 @@ policy cases compiled into that binary. The default-filter change adds two
 subscriber-level tests; the head `0669fbb` passed hosted coverage with
 `2828 tests run: 2828 passed, 4 skipped` in 677.4 s (run `48105145906`), with
 `SKIP_TEST_CLUSTER=0` explicit in the coverage lane and the executable success
-case passing in 0.764 s. Hosted CI passed audit, Rust build, fmt, Clippy,
+case passing in 0.764 s. The pre-merge reconciliation replaces the two
+log-filter tests with six parameterized cases, for an expected 2832. Hosted CI
+passed audit, Rust build, fmt, Clippy,
 Whitaker, the compile-fail tests, and the remaining artefact steps in the
 `build` job for each head. The four skips are unchanged from the baseline:
 `pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
@@ -686,11 +699,11 @@ tests above cover the configuration contract.
 
 ### `EP-M1` Import the upstream documentation and provenance
 
-Copy the five verified files from the `/tmp` staging directory into `docs/`
-under `ortho-config-users-guide.md` and
-`ortho-config-v0-{9,10,11,12}-0-migration-guide.md`. Recompute SHA-256 from the
-destination and compare. Create `docs/ortho-config-doc-provenance.md` recording
-the upstream repository, tag object, peeled commit, original path, destination
+Copy the five verified files from the `/tmp` staging directory into
+`docs/ortho-config/` under their upstream names (`users-guide.md` and
+`v0-{9,10,11,12}-0-migration-guide.md`). Recompute SHA-256 from the destination
+and compare. Create `docs/ortho-config-doc-provenance.md` recording the
+upstream repository, tag object, peeled commit, original path, destination
 path, digest, and how upstream-relative links map (they point at
 `leynos/ortho-config` at the same commit; imported files only resolve links to
 the other imported files). Add the imported documents to `docs/contents.md`
@@ -906,3 +919,8 @@ v0.12.0.
   tests cover the default and an explicitly restrictive filter. The coverage
   lane sets `SKIP_TEST_CLUSTER=0` explicitly. Hosted CI `48105145906` passed
   every job on `0669fbb`, with 2828 passed and 4 skipped.
+- 2026-12-08 (pre-merge reconciliation): The log-filter tests became a
+  parameterized `rstest` covering blank, trimmed, error-only, and malformed
+  values, with a `try_new` fallback. The executable stderr oracle narrowed to
+  `Error:` lines, and the architecture, injected-discovery, cluster-skip, and
+  imported-guide layout documentation were corrected.

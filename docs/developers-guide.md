@@ -637,9 +637,11 @@ rather than forcing a single resolved version.
 
 Tests that exercise discovery or the environment layer inject a `MapEnv` through
 `ConfigDiscoveryBuilder::env_source` or `CsvEnv::with_source`. They never
-mutate the process environment or working directory. An injected map must also
-name `XDG_CONFIG_HOME`, `XDG_CONFIG_DIRS`, and `HOME` so host configuration
-directories cannot contribute a candidate.
+mutate the process environment or working directory. An injected map must pin
+`with_current_dir` to a temporary directory and set `XDG_CONFIG_HOME`,
+`XDG_CONFIG_DIRS` and `HOME`; otherwise discovery can load a dotfile from the
+process working directory or a candidate from the host configuration
+directories.
 
 The upstream user's guide, the four intervening migration guides, and their
 provenance record are indexed from `docs/contents.md`. Read
@@ -1225,6 +1227,14 @@ shared helpers under `backend/tests/support/`:
   temporary database cloned from a migration-backed template.
 - `cluster_skip::handle_cluster_setup_failure()` is the single policy point for
   converting setup failures into explicit `SKIP-TEST-CLUSTER` outcomes.
+
+The coverage lane sets `SKIP_TEST_CLUSTER=0` explicitly. The variable is the
+suite-wide opt-out; a falsy value makes a cluster setup failure fail the run
+instead of converting it into a skip, so the acceptance record cannot hide an
+unavailable cluster. `backend/tests/er_snapshots_cli.rs` runs the compiled
+`er-snapshots` executable against its own embedded cluster and uses the same
+policy point: the success case must generate, and only an explicit truthy
+`SKIP_TEST_CLUSTER` may skip it.
 
 This strategy is the default because it keeps test runtime low while preserving
 database-level isolation. Only use direct per-test cluster construction when a

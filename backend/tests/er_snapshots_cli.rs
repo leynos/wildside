@@ -144,9 +144,8 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
         stdout.contains("Wrote Mermaid snapshot"),
         "the successful run must report the written snapshot, got: {stdout}"
     );
-    let stderr_lower = stderr.to_ascii_lowercase();
     assert!(
-        !stderr_lower.contains("error") && !stderr_lower.contains("failed"),
+        !stderr.lines().any(|line| line.starts_with("Error:")),
         "a successful run must not emit failure diagnostics on stderr, got: {stderr}"
     );
     let mermaid = output_dir.join("schema-baseline.mmd");

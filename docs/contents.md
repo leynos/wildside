@@ -122,19 +122,19 @@
 
 ## Configuration reference
 
-- [OrthoConfig user's guide](ortho-config-users-guide.md) – upstream guide to
+- [OrthoConfig user's guide](ortho-config/users-guide.md) – upstream guide to
   layered configuration, naming, discovery, and localization. _Audience:
   backend developers._
-- [OrthoConfig v0.9.0 migration guide](ortho-config-v0-9-0-migration-guide.md)
+- [OrthoConfig v0.9.0 migration guide](ortho-config/v0-9-0-migration-guide.md)
   – changes from v0.8.0 to v0.9.0, retained as a historical record. _Audience:
   backend developers._
-- [OrthoConfig v0.10.0 migration guide](ortho-config-v0-10-0-migration-guide.md)
+- [OrthoConfig v0.10.0 migration guide](ortho-config/v0-10-0-migration-guide.md)
   – changes from v0.9.0 to v0.10.0, retained as a historical record. _Audience:
   backend developers._
-- [OrthoConfig v0.11.0 migration guide](ortho-config-v0-11-0-migration-guide.md)
+- [OrthoConfig v0.11.0 migration guide](ortho-config/v0-11-0-migration-guide.md)
   – changes from v0.10.0 to v0.11.0, retained as a historical record.
   _Audience: backend developers._
-- [OrthoConfig v0.12.0 migration guide](ortho-config-v0-12-0-migration-guide.md)
+- [OrthoConfig v0.12.0 migration guide](ortho-config/v0-12-0-migration-guide.md)
   – changes from v0.11.0 to v0.12.0, the release Wildside uses. _Audience:
   backend developers._
 - [OrthoConfig documentation provenance](ortho-config-doc-provenance.md) –
