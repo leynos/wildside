@@ -5,8 +5,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS (the issue asks for implementation and a tested migration
-PR; that instruction authorizes execution)
+Status: COMPLETE (the code head `a6af96d` passed the hosted build's lint stages
+and the full coverage suite; a plan-only follow-up head changes only
+documentation and reruns the same gates)
 
 Branch: `issue-653-migrate-from-ortho-config-v0-8-0-to-v0-12-0`
 
@@ -124,18 +125,27 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 - [x] (2026-12-08 00:30Z) `EP-M4` Updated the developers' guide, the backend
       architecture decision record, the users' guide, and the provenance
       index. Committed as `2b422b8` and included in the docs import.
-- [ ] (2026-12-08 00:47Z) `EP-M5` Hosted CI `47950822149` passed `coverage`
-      on head `4457ebb` with `2812 tests run: 2812 passed, 4 skipped`
-      (2794 baseline plus 18 new), including the coverage ratchet, and passed
-      `build` audit, Rust build, fmt, Clippy, Whitaker, and architecture lint.
-      CodeRabbit's pre-merge checks then prompted a shared provider builder,
-      richer module docs, a public-boundary CLI test, two property tests, and
-      the migration-guide entry. Those revisions are in `a6af96d`; hosted CI
-      `47956561053` reruns every gate for that head, and CodeRabbit now reports
-      nine passing pre-merge checks with only the ExecPlan-currency warning
-      outstanding. CodeScene is clean; local `check-fmt`, spelling, Nixie,
-      `make audit`, and `cs delta` pass. The local focused build was stopped
-      after 98 minutes without a compiler slot.
+- [x] (2026-12-08 01:01Z) `EP-M5` Hosted CI `47956561053` passed `coverage`
+      on the final code head `a6af96d` with
+      `2815 tests run: 2815 passed, 4 skipped` (2794 baseline plus 21 new),
+      including the coverage ratchet. The same head passed audit, Rust build,
+      fmt, Clippy, Whitaker, and architecture lint in the `build` job. An
+      earlier run, `47950822149`, passed `coverage` on `4457ebb` with 2812
+      tests before the CodeRabbit-driven revisions. CodeScene is clean; local
+      `check-fmt`, spelling, Nixie, `make audit`, and `cs delta` pass. The
+      local focused build was stopped after 98 minutes without a compiler
+      slot.
+- [x] (2026-12-08 00:10Z) `77db0e6` raised `serde_json` to 1.0.157 after the
+      hosted audit surfaced two post-baseline advisories.
+- [x] (2026-12-08 00:20Z) `6809006` returned a small `OrthoResult` from the
+      environment test helper after Clippy's `result_large_err`.
+- [x] (2026-12-08 00:26Z) `4457ebb` added the `skip_svg` default after the
+      coverage suite found the v0.12 required-value break.
+- [x] (2026-12-08 00:30Z) `2bdcb79` recorded the coverage and local evidence
+      in this plan.
+- [x] (2026-12-08 00:42Z) `a6af96d` shared `env_provider(source)` between
+      production and tests, expanded the module docs, added the property and
+      child-process tests, and recorded the migration-guide entry.
 - [x] (2026-12-08 00:28Z) `EP-M6` Pushed the branch and opened draft PR #664,
       linked to this Lody session.
 
@@ -295,23 +305,22 @@ Serde-alias rule. The `er-snapshots` command keeps its CLI flags, gains the
 v0.10.0 explicit-value and `--flag=false` behaviour, and now declares the
 `skip_svg` default that v0.12's required-value schema needs.
 
-The first hosted coverage run exercised 2812 tests (2794 baseline plus the 18
-new cases) and surfaced the only behavioural break: an omitted `skip_svg` was
-reported as a missing required value. That is fixed and covered by the
-defaults-layer test. The rerun on the accepted head passed the whole suite:
-`2812 tests run: 2812 passed, 4 skipped` in 730.6 s, with the coverage ratchet
-satisfied. That result was verified on head `4457ebb`. The final candidate
-`a6af96d` adds the shared provider builder, expanded module documentation, the
-public-boundary CLI test, two property tests, and the backend migration-guide
-entry; hosted CI `47956561053` reruns every gate for that head. The hosted
-build on `4457ebb` passed audit, Rust build, fmt, Clippy, Whitaker, and
-architecture lint. Locally, `make check-fmt`, `make spelling`,
-`make markdownlint`, `make nixie`, `make audit`, and `cs delta` pass; the local
-Rust test/lint waves stayed queued behind the host's shared compiler admission.
-Every migration-guide section is accounted for in the applicability matrix
-above. Windows path shapes and the `extends` depth limit are not applicable:
-the repository names no Windows-specific configuration paths, does not use
-`extends`, and runs CI on Linux only.
+The first hosted coverage run on `6809006` exercised 2812 tests (2794 baseline
+plus the first 18 new cases) and surfaced the only behavioural break: an omitted
+`skip_svg` was reported as a missing required value. That is fixed and covered
+by the defaults-layer test. The final code head `a6af96d` passed the whole
+suite: `2815 tests run: 2815 passed, 4 skipped` in 645.5 s, with the coverage
+ratchet satisfied; the extra tests are the shared-provider properties and the
+child-process CLI case. The same head passed audit, Rust build, fmt, Clippy,
+Whitaker, and architecture lint, and the remaining artefact steps in the hosted
+`build` job. As earlier heads show, `4457ebb` passed coverage with 2812 tests
+before the CodeRabbit-driven revisions. Locally, `make check-fmt`,
+`make spelling`, `make markdownlint`, `make nixie`, `make audit`, and
+`cs delta` pass; the local Rust test/lint waves stayed queued behind the host's
+shared compiler admission. Every migration-guide section is accounted for in
+the applicability matrix above. Windows path shapes and the `extends` depth
+limit are not applicable: the repository names no Windows-specific
+configuration paths, does not use `extends`, and runs CI on Linux only.
 
 Resolved dependency graph before the change:
 
@@ -708,3 +717,10 @@ v0.12.0.
 
 - 2026-12-07: Initial plan created from reconnaissance of `560472a` and the
   v0.12.0 release. Remaining work: execute `EP-M1` to `EP-M6`.
+- 2026-12-08: Recorded the delivered migration (decisions D1-D14) and the
+  follow-up revisions: `77db0e6` (audit advisories), `6809006` (Clippy),
+  `4457ebb` (required-value default), `2bdcb79` (validation evidence), and
+  `a6af96d` (shared provider, module docs, property and child-process tests,
+  migration-guide entry). The validation scope is hosted CI for the Rust lint
+  and test gates, local `check-fmt`/spelling/Nixie/audit/CodeScene checks, and
+  a local Rust test wave that was starved by the shared compiler admission.
