@@ -169,6 +169,12 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-08 12:30Z) Local gates on the repair head: rustdoc, Clippy,
+      the backend Whitaker run, the remaining lint stages, nextest
+      (`2825 passed, 4 skipped`), and the frontend, workflow-contract, script,
+      and action-lint suites passed. The root-workspace Whitaker and
+      compile-fail runs were stopped by the two-hour background cap while
+      queued; both pass in hosted CI on the same code.
 
 ### Baseline evidence
 
@@ -342,7 +348,7 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   not with a waiver: correct the discovery locations in the users' guide, add
   an executable success test that checks exit status, stdout and written files
   against the binary's embedded cluster, narrow the hermetic-test claim to the
-  one documented ambient read, and record the missing applicability rows.
+  sanctioned ambient reads, and record the missing applicability rows.
   Rationale: each finding identified a real gap in evidence or documentation;
   none required changing a public contract. Date/Author: 2026-12-08, agent.
 
@@ -474,10 +480,13 @@ Named requirements and gaps:
   with an explicit CLI value winning even when it equals the default.
 - `REQ-discovery-fail-closed`: a non-empty explicit selector must fail the
   load when it cannot be read, even if an automatic candidate loads.
-- `REQ-hermetic-tests`: tests do not mutate ambient process state. The only
-  ambient read is `default_registry_path`, the registry-path accessor's
-  documented working-directory fallback, and its own test asserts against that
-  resolver; every environment and discovery input elsewhere is injected.
+- `REQ-hermetic-tests`: tests do not mutate ambient process state; child
+  processes receive an explicitly built environment. Ambient reads go through
+  the sanctioned `support::process_env` composition point: runner-provided
+  variables forwarded to child processes, and `default_registry_path`, the
+  registry-path accessor's documented working-directory fallback, which its own
+  test asserts against that resolver. Every in-process environment and
+  discovery input elsewhere is injected.
 - `REQ-doc-provenance`: imported guides are byte-identical and traceable.
 - `GAP-transitive-050`: a second `ortho_config` 0.5.0 remains through
   `pg-embed-setup-unpriv`; record and justify.
@@ -555,8 +564,9 @@ required candidate; automatic candidates are optional.
   `PREFIX_A` plus `PREFIX_A__B` is an error.
 - `INV-hermetic`: tests that depend on environment or discovery use injected
   sources; no test calls `std::env::set_var` or changes the working directory.
-  The registry-path accessor's built-in working-directory fallback is the one
-  ambient read, isolated in
+  Ambient reads are limited to the sanctioned `support::process_env`
+  composition point: runner variables forwarded into child processes, and the
+  registry-path accessor's built-in working-directory fallback, isolated in
   `the_registry_accessor_falls_back_to_the_working_directory` and asserted
   against the same resolver.
 
@@ -761,13 +771,21 @@ Dependency acceptance: parsing `Cargo.lock` shows the backend edge to
 `ortho_config 0.12.0` and the only `ortho_config 0.5.0` edge from
 `pg-embed-setup-unpriv 0.5.1`.
 
-Observed local evidence on 2026-12-08: `make check-fmt` passed (142 Markdown
-files unchanged, Rust/Biome/Ruff clean); `make spelling` passed; `make nixie`
-passed; `make audit` passed with 0 vulnerabilities and 45 allowed warnings;
-`cs delta <base> <head>` reported no findings. The focused nextest and the full
-local `make lint`/`make test` waves remained queued behind the host's shared
-compiler admission; hosted CI supplies the equivalent pinned-toolchain evidence
-for the accepted head.
+Observed local evidence on 2026-12-08 on the repair head: `make check-fmt`
+passed (142 Markdown files unchanged, Rust/Biome/Ruff clean); `make spelling`,
+`make markdownlint`, and `make nixie` passed; `make audit` passed with 0
+vulnerabilities and 45 allowed warnings; `cs delta <base> <head>` reported no
+findings. The local Rust gates ran on the shared admission queue: `cargo doc`
+passed, Clippy passed, the backend-scoped Whitaker invocation passed, the
+architecture, frontend, specification, Python, Makefile, and action lint stages
+passed, and nextest ran `2825 tests: 2825 passed, 4 skipped` in 1172.0 s. The
+non-Rust suites also passed: 676 workflow-contract tests (1 skipped), 142
+script tests (13 skipped), 14 action-lint tests, and the frontend and workspace
+suites. Two commands were stopped by the harness's two-hour background limit
+while still queued for a compile slot: the root-workspace Whitaker invocation
+and the local compile-fail `cargo test`. The hosted `build` job ran both to
+completion green on the same code, so the local gap is limited to those two
+redundant runs.
 
 ## Idempotence and recovery
 
@@ -805,10 +823,14 @@ v0.12.0.
 - 2026-12-08 (assessment repairs): Both hosted assessments returned findings.
   Corrected the discovery locations in the users' guide; added the executable
   success test and two optional-discovery-error regression tests; narrowed
-  `REQ-hermetic-tests` and `INV-hermetic` to the one documented ambient read;
+  `REQ-hermetic-tests` and `INV-hermetic` to the sanctioned ambient reads;
   recorded the file-budget escalation and the missing applicability rows
   (D15-D17). The first hosted run for that head found the dead-code and
   module-size gate failures; the executable test now declares a minimal support
   view, and the discovery tests live in `config_discovery_tests.rs`. Hosted CI
   `47975824837` then passed every job on `81a7eaf`, with 2825 passed and 4
-  skipped.
+  skipped. The local gates then passed: rustdoc, Clippy, backend Whitaker, the
+  remaining lint stages, nextest (2825 passed, 4 skipped), and the non-Rust
+  suites. The root-workspace Whitaker and compile-fail runs were stopped by the
+  two-hour background cap while queued; both are green in hosted CI on the same
+  code.
