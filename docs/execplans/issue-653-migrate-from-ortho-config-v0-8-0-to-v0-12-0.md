@@ -169,6 +169,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-08 14:55Z) Resolved the follow-up assessment's #563 finding by
+      logging each deferred optional-discovery failure as a warning, without
+      changing which candidate wins. Added
+      `a_deferred_automatic_candidate_failure_is_logged` and corrected the
+      users' guide's XDG, Windows and home candidate details.
 - [x] (2026-12-08 12:30Z) Local gates on the repair head: rustdoc, Clippy,
       the backend Whitaker run, the remaining lint stages, nextest
       (`2825 passed, 4 skipped`), and the frontend, workflow-contract, script,
@@ -336,14 +341,15 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   400-line module limit requires the discovery tests to live in their own
   `config_discovery_tests.rs`. The delivered 20 non-ExecPlan files are the
   documented scope rather than drift. Date/Author: 2026-12-08, agent.
-- D16. Decision: keep v0.12.0's deferred optional-discovery-error contract and
-  pin it with regression tests, instead of making discovery fail on every
-  malformed automatic candidate. Rationale: the shipped 0.12.0 API documents
-  that optional errors are withheld when a later candidate loads, the
-  pre-migration code behaved identically, and #563's stricter visibility
-  requirement is an open policy change that this migration must not invent. The
-  two new cases pin skip-on-later-success and report-when-nothing-loads.
-  Date/Author: 2026-12-08, agent.
+- D16. Decision: keep v0.12.0's deferred optional-discovery-error contract,
+  pin it with regression tests, and make each deferred failure visible by
+  logging it as a warning. Rationale: the shipped 0.12.0 API documents that
+  optional errors are withheld when a later candidate loads, and the
+  pre-migration code behaved identically; failing the load would change a
+  public behaviour beyond the migration. Logging the deferred error satisfies
+  #563's "failures must stay visible" requirement without discarding the
+  winning layer. The tests pin skip-on-later-success, report-when-nothing-
+  loads, and the warning itself. Date/Author: 2026-12-08, agent.
 - D17. Decision: answer the assessment findings with code and documentation,
   not with a waiver: correct the discovery locations in the users' guide, add
   an executable success test that checks exit status, stdout and written files
@@ -369,23 +375,25 @@ plus the first 18 new cases) and surfaced the only behavioural break: an omitted
 `skip_svg` was reported as a missing required value. That is fixed and covered
 by the defaults-layer test. The assessment-repair head `81a7eaf` passed the
 whole suite: `2825 tests run: 2825 passed, 4 skipped` in 726.7 s, with the
-coverage ratchet satisfied. The extra cases are the two discovery-error
-regressions, the isolated registry-accessor test, the executable success test,
-and the six cluster-skip policy cases compiled into that binary. The same head
+coverage ratchet satisfied. The deferred-failure warning adds one more
+regression case, for an expected 2826 on the final head. The extra cases are
+the three discovery-error regressions (skip-on-success, report-when-empty, and
+the warning), the isolated registry-accessor test, the executable success test,
+and the six cluster-skip policy cases compiled into that binary. Hosted CI
 passed audit, Rust build, fmt, Clippy, Whitaker, the compile-fail tests, and
-the remaining artefact steps in the hosted `build` job. The four skips are
-unchanged from the baseline: `pg_embedded_smoke::pg_embedded_cluster_starts`
-(opt-in via `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache`
-`live_*` tests that require `redis-server`. As earlier heads show, `4457ebb`
-passed coverage with 2812 tests before the CodeRabbit-driven revisions, and
-`a6af96d` passed with 2815. Locally, `make check-fmt`, `make spelling`,
-`make markdownlint`, `make nixie`, `make audit`, and `cs delta` pass; the full
-local `make lint` and `make test` waves are run on the repair head when the
-shared compiler admission queues them. Every migration-guide section is
-accounted for in the applicability matrix above. Windows path shapes and the
-`extends` depth limit are not applicable: the repository names no
-Windows-specific configuration paths, does not use `extends`, and runs CI on
-Linux only.
+the remaining artefact steps in the `build` job for both heads. The four skips
+are unchanged from the baseline:
+`pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
+`RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache` `live_*` tests
+that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
+with 2812 tests before the CodeRabbit-driven revisions, and `a6af96d` passed
+with 2815. Locally, `make check-fmt`, `make spelling`, `make markdownlint`,
+`make nixie`, `make audit`, and `cs delta` pass; the full local `make lint` and
+`make test` waves are run on the repair head when the shared compiler admission
+queues them. Every migration-guide section is accounted for in the
+applicability matrix above. Windows path shapes and the `extends` depth limit
+are not applicable: the repository names no Windows-specific configuration
+paths, does not use `extends`, and runs CI on Linux only.
 
 Resolved dependency graph before the change:
 
@@ -515,15 +523,15 @@ Every section of the four intervening guides is accounted for:
   (apply; new tests); required-value diagnostics (apply; `skip_svg` gained an
   explicit `false` default after the coverage suite reported it as missing);
   discovery error deferral (apply; the `a_malformed_automatic_candidate_*`
-  tests pin the upstream first-wins contract, and #563's stricter failure
-  visibility remains outstanding rather than being invented here); nested
-  `cli(...)` keys (apply only for `cli_long` on `skip_svg`; no renamed long
-  flags or value-name overrides); vector append ordering (inapplicable: no
-  configuration field is a vector); typed subcommand bounds and
-  `RequiredConfigSchema` (inapplicable: no subcommands); metadata construction,
-  roff helpers, generated documentation, and Windows path shapes are not used,
-  and the repository's CI is Linux-only. The `extends` depth limit cannot be
-  reached because Wildside does not use `extends`.
+  tests pin the upstream first-wins contract, and each deferred failure is
+  logged as a warning to satisfy #563's visibility requirement without changing
+  which candidate wins); nested `cli(...)` keys (apply only for `cli_long` on
+  `skip_svg`; no renamed long flags or value-name overrides); vector append
+  ordering (inapplicable: no configuration field is a vector); typed subcommand
+  bounds and `RequiredConfigSchema` (inapplicable: no subcommands); metadata
+  construction, roff helpers, generated documentation, and Windows path shapes
+  are not used, and the repository's CI is Linux-only. The `extends` depth
+  limit cannot be reached because Wildside does not use `extends`.
 
 Trace links:
 
@@ -762,8 +770,9 @@ regression tests passing. The new tests demonstrate:
 - an alias and canonical spelling across layers resolve to the higher layer;
 - a null higher layer clears an option;
 - nested environment siblings merge and scalar/object conflicts error;
-- a malformed automatic candidate defers to a later candidate that loads, and
-  is reported when nothing else loads;
+- a malformed automatic candidate defers to a later candidate that loads, is
+  reported when nothing else loads, and its deferred failure is logged as a
+  warning;
 - the executable exits successfully on a real generation run, reports the
   written Mermaid path on stdout, and writes the snapshot file.
 
@@ -834,3 +843,7 @@ v0.12.0.
   suites. The root-workspace Whitaker and compile-fail runs were stopped by the
   two-hour background cap while queued; both are green in hosted CI on the same
   code.
+- 2026-12-08 (follow-up assessment): Corrected the discovery-location details
+  in the users' guide and resolved #563's visibility requirement by logging
+  each deferred optional-discovery failure as a warning, with a `tracing-test`
+  regression.

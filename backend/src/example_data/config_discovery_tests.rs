@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use rstest::rstest;
 use serde_json::json;
+use tracing_test::traced_test;
 
 use super::test_support::{
     TestResult, hermetic_discovery, hermetic_env, load_with_env_layer, write_config_file,
@@ -104,6 +105,36 @@ fn a_malformed_automatic_candidate_defers_to_a_later_success() -> TestResult {
         settings.seed_name(),
         "project-seed",
         "the later automatic candidate must supply the value after the malformed one is skipped"
+    );
+    Ok(())
+}
+
+/// Scenario: a malformed automatic candidate is skipped in favour of a later
+/// candidate.
+///
+/// Invariant: the deferred failure is still visible as a warning that names
+/// the malformed file, so the fallback is never silent (#563).
+#[traced_test]
+#[test]
+fn a_deferred_automatic_candidate_failure_is_logged() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    write_nested_config_file(
+        &dir,
+        "xdg-config-home/example_data/config.toml",
+        "seed_name = \n",
+    )?;
+    write_dotfile(&dir, "seed_name = \"project-seed\"\n")?;
+
+    let settings = load_with_env_layer(json!({}), hermetic_discovery(&dir))?;
+
+    assert_eq!(
+        settings.seed_name(),
+        "project-seed",
+        "the later candidate must still supply the value"
+    );
+    assert!(
+        logs_contain("optional configuration candidate failed"),
+        "the deferred failure must be logged so it stays visible"
     );
     Ok(())
 }

@@ -12,8 +12,13 @@
 //! `config_tests.rs`, `config_discovery_tests.rs`, and `config_env_tests.rs`
 //! through `#[path]` declarations at the end of the file; those modules share
 //! the production provider builder and the alias-supersession rule.
+//!
+//! A malformed or unreadable automatic candidate is skipped when a later
+//! candidate loads, and the deferred failure is logged as a warning so it
+//! stays visible (#563).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use ortho_config::declarative::{
     LayerComposition, MergeComposer, MergeLayer, merge_value, supersede_alias_spellings,
@@ -21,8 +26,9 @@ use ortho_config::declarative::{
 use ortho_config::discovery::{ConfigDiscovery, DiscoveryLayersOutcome};
 use ortho_config::figment::{Figment, Provider};
 use ortho_config::{
-    CsvEnv, OrthoConfig, OrthoJsonMergeExt, OrthoMergeExt, OrthoResult, SharedEnvSource,
-    SharedScanEnvSource, process_env_source, process_scan_env_source, sanitize_value,
+    CsvEnv, OrthoConfig, OrthoError, OrthoJsonMergeExt, OrthoMergeExt, OrthoResult,
+    SharedEnvSource, SharedScanEnvSource, process_env_source, process_scan_env_source,
+    sanitize_value,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -206,6 +212,21 @@ fn process_env_provider() -> CsvEnv {
     env_provider(process_scan_env_source())
 }
 
+/// Report optional candidates that failed on the way to a later success.
+///
+/// v0.12.0 withholds an optional candidate's error once a later candidate
+/// loads. Dropping the error silently would hide a malformed or unreadable
+/// file, so each deferred failure is logged while the winning layer is kept
+/// (#563). When no candidate loads, the caller receives the error instead.
+fn report_deferred_candidates(errors: &[Arc<OrthoError>]) {
+    for error in errors {
+        tracing::warn!(
+            error = %error,
+            "optional configuration candidate failed; a later candidate supplied the value"
+        );
+    }
+}
+
 /// Compose the defaults, any discovered configuration files, and the supplied
 /// environment layer, in ascending order of precedence.
 ///
@@ -239,6 +260,8 @@ fn compose_layers(provider: impl Provider, discovery_env: SharedEnvSource) -> La
     errors.append(&mut required_errors);
     if layers.is_empty() {
         errors.append(&mut optional_errors);
+    } else {
+        report_deferred_candidates(&optional_errors);
     }
     for layer in layers {
         composer.push_layer(layer);
