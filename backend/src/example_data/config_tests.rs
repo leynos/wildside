@@ -15,13 +15,14 @@ use serde_json::json;
 
 use super::test_support::{
     TestResult, hermetic_discovery, hermetic_env, load_with_env_layer, write_config_file,
-    write_dotfile,
+    write_dotfile, write_nested_config_file,
 };
 use super::*;
 
 /// Scenario: no `EXAMPLE_DATA_*` value reaches the loader.
 ///
-/// Invariant: every setting falls back to its documented default.
+/// Invariant: every setting falls back to its documented default, and the
+/// registry-path setting itself stays absent.
 #[rstest]
 fn default_values_are_used_when_missing() -> TestResult {
     let dir = tempfile::tempdir()?;
@@ -33,14 +34,32 @@ fn default_values_are_used_when_missing() -> TestResult {
         DEFAULT_SEED_NAME,
         "an unset seed name must fall back to the documented default"
     );
-    assert_eq!(
-        settings.registry_path(),
-        default_registry_path(),
-        "an unset registry path must fall back to the documented default"
+    assert!(
+        settings.registry_path.is_none(),
+        "an unset registry path must stay absent in the merged settings"
     );
     assert!(
         settings.count.is_none(),
         "an unset count must stay absent rather than defaulting to a number"
+    );
+    Ok(())
+}
+
+/// Scenario: the registry-path accessor is consulted with no configured
+/// override.
+///
+/// Invariant: the accessor falls back to the built-in resolver. That resolver
+/// reads the process working directory; this is the suite's only ambient
+/// read, kept in one test so the remaining cases stay fully injected.
+#[rstest]
+fn the_registry_accessor_falls_back_to_the_working_directory() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let settings = load_with_env_layer(json!({}), hermetic_discovery(&dir))?;
+
+    assert_eq!(
+        settings.registry_path(),
+        default_registry_path(),
+        "an unset registry path must fall back to the built-in resolver"
     );
     Ok(())
 }
@@ -195,6 +214,54 @@ fn an_empty_explicit_selector_selects_nothing() -> TestResult {
         settings.seed_name(),
         "automatic-seed",
         "an empty selector must leave automatic discovery in charge"
+    );
+    Ok(())
+}
+
+/// Scenario: the highest-priority automatic candidate is malformed while a
+/// later automatic candidate loads.
+///
+/// Invariant: v0.12.0's first-wins discovery defers an optional candidate's
+/// error until fallbacks are exhausted, so the later project dotfile loads on
+/// its own. This regression pins the upstream contract that the application
+/// inherits; the stricter "always report a malformed automatic candidate"
+/// policy remains tracked by #563 rather than being invented here.
+#[rstest]
+fn a_malformed_automatic_candidate_defers_to_a_later_success() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    write_nested_config_file(
+        &dir,
+        "xdg-config-home/example_data/config.toml",
+        "seed_name = \n",
+    )?;
+    write_dotfile(&dir, "seed_name = \"project-seed\"\n")?;
+
+    let settings = load_with_env_layer(json!({}), hermetic_discovery(&dir))?;
+
+    assert_eq!(
+        settings.seed_name(),
+        "project-seed",
+        "the later automatic candidate must supply the value after the malformed one is skipped"
+    );
+    Ok(())
+}
+
+/// Scenario: the only automatic candidate is malformed.
+///
+/// Invariant: with no later candidate to fall back to, the deferred optional
+/// error is reported, so a malformed dotfile is not mistaken for an absent
+/// one.
+#[rstest]
+fn a_malformed_automatic_candidate_fails_when_nothing_else_loads() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    write_dotfile(&dir, "seed_name = \n")?;
+
+    let error = load_with_env_layer(json!({}), hermetic_discovery(&dir))
+        .expect_err("a malformed dotfile must fail when no other candidate loads");
+
+    assert!(
+        error.to_string().contains(DOTFILE_NAME),
+        "the failure must name the malformed file, got {error}"
     );
     Ok(())
 }

@@ -390,15 +390,26 @@ with a deterministic one, which makes scheduled delays reproducible in a test.
 
 When the backend is built with the `example-data` feature, startup reads
 `ExampleDataSettings` through OrthoConfig. Values come, lowest precedence
-first, from built-in defaults, a discovered configuration file, and
-`EXAMPLE_DATA_*` environment variables. The configuration file is either the
-`.example_data.toml` dotfile in the working directory or the file named by
-`EXAMPLE_DATA_CONFIG_PATH`.
+first, from built-in defaults, discovered configuration files, and
+`EXAMPLE_DATA_*` environment variables.
 
-A non-empty `EXAMPLE_DATA_CONFIG_PATH` must name a readable file in a format
-the build enables. Startup now fails when that file is missing, unreadable, or
-malformed, even when the dotfile is present. Unset the variable, or set it to
-an empty value, to return to automatic discovery.
+A non-empty `EXAMPLE_DATA_CONFIG_PATH` selects one file and must name a
+readable file in a format the build enables. Startup fails when that file is
+missing, unreadable, or malformed, even when an automatic candidate is present.
+Unset the variable, or set it to an empty value, to return to automatic
+discovery.
+
+Automatic discovery uses the first candidate that loads. The candidates are
+`example_data/config.toml` and `.example_data.toml` under `$XDG_CONFIG_HOME`,
+then under each `$XDG_CONFIG_DIRS` entry (falling back to `/etc/xdg`); the same
+names under `%APPDATA%` on Windows; the same names under the home directory,
+including `~/.config/example_data/config.toml`; and finally
+`.example_data.toml` in the working directory.
+
+Automatic candidates are optional, so an absent candidate is skipped. A
+candidate that exists but cannot be parsed is skipped as well when a later
+candidate loads; its error is reported only when no candidate loads. An
+explicit selector never falls back.
 
 The [backend v0.2.0 migration guide](backend-v0-2-0-migration-guide.md) records
 the selector change and its upgrade step.

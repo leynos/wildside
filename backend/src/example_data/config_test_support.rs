@@ -62,6 +62,25 @@ pub(super) fn write_config_file(dir: &TempDir, name: &str, contents: &str) -> Te
     Ok(dir.path().join(name))
 }
 
+/// Write one configuration file at a directory-relative path, creating parent
+/// directories.
+///
+/// Automatic candidates live under the XDG directories pinned by
+/// [`hermetic_env`], so a test needs to plant a file below a nested path
+/// without touching the host.
+pub(super) fn write_nested_config_file(
+    dir: &TempDir,
+    relative: &str,
+    contents: &str,
+) -> TestResult {
+    let handle = Dir::open_ambient_dir(dir.path(), ambient_authority())?;
+    if let Some(parent) = std::path::Path::new(relative).parent() {
+        handle.create_dir_all(parent)?;
+    }
+    handle.write(relative, contents)?;
+    Ok(())
+}
+
 /// Build the production environment provider over an injected `MapEnv`.
 pub(super) fn injected_env_provider(env: MapEnv) -> CsvEnv {
     super::env_provider(Arc::new(env))

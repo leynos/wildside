@@ -66,7 +66,9 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   Expected: `example_data/config.rs`, three test support files,
   `bin/er_snapshots.rs`, `backend/Cargo.toml`, `Cargo.lock`, five imported
   docs, one provenance doc, `docs/contents.md`, three living guides, and this
-  plan.
+  plan. Escalated on 2026-12-08: the delivered diff changes 19 non-ExecPlan
+  files, one above the trigger, because the design decision also updates
+  `docs/wildside-backend-architecture.md` as a fourth living guide (D15).
 - Code: more than 700 net lines requires escalation. The production changes
   are small; the bulk is relocated and new test code.
 - Configuration: more than 200 net lines requires escalation. Mostly the
@@ -148,6 +150,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       child-process tests, and recorded the migration-guide entry.
 - [x] (2026-12-08 00:28Z) `EP-M6` Pushed the branch and opened draft PR #664,
       linked to this Lody session.
+- [x] (2026-12-08 02:30Z) Assessment round: CodeRabbit returned substantive
+      findings on both the ExecPlan and original-issue assessments. Corrected
+      the discovery documentation, added the executable success test, pinned
+      the optional-discovery-error contract with two regression tests,
+      narrowed the hermetic-test claim, and recorded the applicability rows
+      for required-value diagnostics, nested `cli(...)` keys, vector append
+      ordering, and subcommand bounds (D15-D17).
 
 ### Baseline evidence
 
@@ -292,6 +301,26 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   CodeRabbit showed the duplicated builder made the provider tests vacuous; the
   generated cases exercise the invariants without replacing the named `rstest`
   cases. Date/Author: 2026-12-08, agent.
+- D15. Decision: accept the one-file escalation over the 18-file tolerance.
+  Rationale: the design decision in `docs/wildside-backend-architecture.md` is
+  required by `AGENTS.md` and is a fourth living guide, so the delivered 19
+  non-ExecPlan files are the documented scope rather than drift. Date/Author:
+  2026-12-08, agent.
+- D16. Decision: keep v0.12.0's deferred optional-discovery-error contract and
+  pin it with regression tests, instead of making discovery fail on every
+  malformed automatic candidate. Rationale: the shipped 0.12.0 API documents
+  that optional errors are withheld when a later candidate loads, the
+  pre-migration code behaved identically, and #563's stricter visibility
+  requirement is an open policy change that this migration must not invent. The
+  two new cases pin skip-on-later-success and report-when-nothing-loads.
+  Date/Author: 2026-12-08, agent.
+- D17. Decision: answer the assessment findings with code and documentation,
+  not with a waiver: correct the discovery locations in the users' guide, add
+  an executable success test that checks exit status, stdout and written files
+  against the binary's embedded cluster, narrow the hermetic-test claim to the
+  one documented ambient read, and record the missing applicability rows.
+  Rationale: each finding identified a real gap in evidence or documentation;
+  none required changing a public contract. Date/Author: 2026-12-08, agent.
 
 ## Outcomes & retrospective
 
@@ -415,7 +444,10 @@ Named requirements and gaps:
   with an explicit CLI value winning even when it equals the default.
 - `REQ-discovery-fail-closed`: a non-empty explicit selector must fail the
   load when it cannot be read, even if an automatic candidate loads.
-- `REQ-hermetic-tests`: tests do not read or mutate ambient process state.
+- `REQ-hermetic-tests`: tests do not mutate ambient process state. The only
+  ambient read is `default_registry_path`, the registry-path accessor's
+  documented working-directory fallback, and its own test asserts against that
+  resolver; every environment and discovery input elsewhere is injected.
 - `REQ-doc-provenance`: imported guides are byte-identical and traceable.
 - `GAP-transitive-050`: a second `ortho_config` 0.5.0 remains through
   `pg-embed-setup-unpriv`; record and justify.
@@ -441,10 +473,18 @@ Every section of the four intervening guides is accounted for:
   `ortho_config_test_helpers` are not used.
 - v0.12.0: dependency versions (apply); nested environment keys (apply; new
   provider tests); CLI/key precedence (apply); explicit selectors fail closed
-  (apply; new tests); metadata construction, roff helpers, generated
-  documentation, and Windows path shapes are not used, and the repository's CI
-  is Linux-only. The `extends` depth limit cannot be reached because Wildside
-  does not use `extends`.
+  (apply; new tests); required-value diagnostics (apply; `skip_svg` gained an
+  explicit `false` default after the coverage suite reported it as missing);
+  discovery error deferral (apply; the `a_malformed_automatic_candidate_*`
+  tests pin the upstream first-wins contract, and #563's stricter failure
+  visibility remains outstanding rather than being invented here); nested
+  `cli(...)` keys (apply only for `cli_long` on `skip_svg`; no renamed long
+  flags or value-name overrides); vector append ordering (inapplicable: no
+  configuration field is a vector); typed subcommand bounds and
+  `RequiredConfigSchema` (inapplicable: no subcommands); metadata construction,
+  roff helpers, generated documentation, and Windows path shapes are not used,
+  and the repository's CI is Linux-only. The `extends` depth limit cannot be
+  reached because Wildside does not use `extends`.
 
 Trace links:
 
@@ -485,6 +525,10 @@ required candidate; automatic candidates are optional.
   `PREFIX_A` plus `PREFIX_A__B` is an error.
 - `INV-hermetic`: tests that depend on environment or discovery use injected
   sources; no test calls `std::env::set_var` or changes the working directory.
+  The registry-path accessor's built-in working-directory fallback is the one
+  ambient read, isolated in
+  `the_registry_accessor_falls_back_to_the_working_directory` and asserted
+  against the same resolver.
 
 ### Axioms (trusted, not verified here)
 
@@ -677,7 +721,11 @@ regression tests passing. The new tests demonstrate:
 - an empty selector selects nothing;
 - an alias and canonical spelling across layers resolve to the higher layer;
 - a null higher layer clears an option;
-- nested environment siblings merge and scalar/object conflicts error.
+- nested environment siblings merge and scalar/object conflicts error;
+- a malformed automatic candidate defers to a later candidate that loads, and
+  is reported when nothing else loads;
+- the executable exits successfully on a real generation run, reports the
+  written Mermaid path on stdout, and writes the snapshot file.
 
 Dependency acceptance: parsing `Cargo.lock` shows the backend edge to
 `ortho_config 0.12.0` and the only `ortho_config 0.5.0` edge from
@@ -724,3 +772,9 @@ v0.12.0.
   migration-guide entry). The validation scope is hosted CI for the Rust lint
   and test gates, local `check-fmt`/spelling/Nixie/audit/CodeScene checks, and
   a local Rust test wave that was starved by the shared compiler admission.
+- 2026-12-08 (assessment repairs): Both hosted assessments returned findings.
+  Corrected the discovery locations in the users' guide; added the executable
+  success test and two optional-discovery-error regression tests; narrowed
+  `REQ-hermetic-tests` and `INV-hermetic` to the one documented ambient read;
+  recorded the file-budget escalation and the missing applicability rows
+  (D15-D17).
