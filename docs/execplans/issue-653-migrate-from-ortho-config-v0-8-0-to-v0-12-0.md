@@ -172,6 +172,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-08 16:40Z) Hosted CI `48105145906` passed every job on
+      `0669fbb`; coverage ran `2828 tests: 2828 passed, 4 skipped` in 677.4 s,
+      with `SKIP_TEST_CLUSTER=0` explicit in the coverage lane, both
+      log-filter tests passing, and the executable success case passing in
+      0.764 s.
 - [x] (2026-12-08 16:20Z) Default-filter round: `log_filter` keeps the
       ERROR-only default while enabling `backend::example_data=warn`, with two
       subscriber-level tests; the coverage lane now sets `SKIP_TEST_CLUSTER=0`
@@ -411,10 +416,13 @@ the assessed head `9590f82` passed with the same counts in 657.0 s (run
 (skip-on-success, report-when-empty, and the warning), the isolated
 registry-accessor test, the executable success test, and the six cluster-skip
 policy cases compiled into that binary. The default-filter change adds two
-subscriber-level tests, for an expected 2828. Hosted CI passed audit, Rust
-build, fmt, Clippy, Whitaker, the compile-fail tests, and the remaining
-artefact steps in the `build` job for each head. The four skips are unchanged
-from the baseline: `pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
+subscriber-level tests; the head `0669fbb` passed hosted coverage with
+`2828 tests run: 2828 passed, 4 skipped` in 677.4 s (run `48105145906`), with
+`SKIP_TEST_CLUSTER=0` explicit in the coverage lane and the executable success
+case passing in 0.764 s. Hosted CI passed audit, Rust build, fmt, Clippy,
+Whitaker, the compile-fail tests, and the remaining artefact steps in the
+`build` job for each head. The four skips are unchanged from the baseline:
+`pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
 `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache` `live_*` tests
 that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
 with 2812 tests before the CodeRabbit-driven revisions, and `a6af96d` passed
@@ -895,4 +903,5 @@ v0.12.0.
   `error,backend::example_data=warn` when `RUST_LOG` is unset, so the
   deferred-discovery warning survives the default filter; two subscriber-level
   tests cover the default and an explicitly restrictive filter. The coverage
-  lane sets `SKIP_TEST_CLUSTER=0` explicitly.
+  lane sets `SKIP_TEST_CLUSTER=0` explicitly. Hosted CI `48105145906` passed
+  every job on `0669fbb`, with 2828 passed and 4 skipped.
