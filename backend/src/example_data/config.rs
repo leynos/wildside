@@ -9,9 +9,9 @@
 //!
 //! The sibling `mod.rs` re-exports [`ExampleDataSettings`], and `startup.rs`
 //! consumes it. The module includes `config_test_support.rs`,
-//! `config_tests.rs`, and `config_env_tests.rs` through `#[path]` declarations
-//! at the end of the file; those modules share the production provider builder
-//! and the alias-supersession rule.
+//! `config_tests.rs`, `config_discovery_tests.rs`, and `config_env_tests.rs`
+//! through `#[path]` declarations at the end of the file; those modules share
+//! the production provider builder and the alias-supersession rule.
 
 use std::path::PathBuf;
 
@@ -262,6 +262,10 @@ mod test_support;
 #[cfg(test)]
 #[path = "config_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "config_discovery_tests.rs"]
+mod discovery_tests;
 
 #[cfg(test)]
 #[path = "config_env_tests.rs"]

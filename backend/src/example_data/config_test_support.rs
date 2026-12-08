@@ -4,7 +4,8 @@
 //! environment-provider builder, so the tests exercise the real composition
 //! without reading or changing the process environment. `config.rs` includes
 //! this module through `#[path = "config_test_support.rs"]`;
-//! `config_tests.rs` and `config_env_tests.rs` consume it.
+//! `config_tests.rs`, `config_discovery_tests.rs`, and `config_env_tests.rs`
+//! consume it.
 
 use std::error::Error as StdError;
 use std::sync::Arc;

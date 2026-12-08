@@ -66,9 +66,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   Expected: `example_data/config.rs`, three test support files,
   `bin/er_snapshots.rs`, `backend/Cargo.toml`, `Cargo.lock`, five imported
   docs, one provenance doc, `docs/contents.md`, three living guides, and this
-  plan. Escalated on 2026-12-08: the delivered diff changes 19 non-ExecPlan
-  files, one above the trigger, because the design decision also updates
-  `docs/wildside-backend-architecture.md` as a fourth living guide (D15).
+  plan. Escalated on 2026-12-08: the delivered diff changes 20 non-ExecPlan
+  files, two above the trigger: the design decision also updates
+  `docs/wildside-backend-architecture.md` as a fourth living guide, and the
+  module-size gate required splitting the discovery tests into
+  `config_discovery_tests.rs` (D15).
 - Code: more than 700 net lines requires escalation. The production changes
   are small; the bulk is relocated and new test code.
 - Configuration: more than 200 net lines requires escalation. Mostly the
@@ -157,6 +159,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       narrowed the hermetic-test claim, and recorded the applicability rows
       for required-value diagnostics, nested `cli(...)` keys, vector append
       ordering, and subcommand bounds (D15-D17).
+- [x] (2026-12-08 03:10Z) The first hosted run for the repair head exposed a
+      `-D dead-code` error from the full support module and the Whitaker
+      400-line module limit. The executable test now declares a minimal
+      support view, and the discovery tests moved to
+      `config_discovery_tests.rs`.
 
 ### Baseline evidence
 
@@ -237,6 +244,12 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   `er_snapshots_cli.rs` pulled in the full shared support module while calling
   only its environment reader and cluster-skip policy. Impact: the test now
   declares a minimal `support` view that includes exactly those two helpers.
+- Observation: the next hosted run passed coverage, including the new
+  executable success case, but the Whitaker lint failed `module-max-lines`:
+  `config_tests.rs` had grown to 428 lines against the 400-line limit. Impact:
+  the discovery and selector cases moved to `config_discovery_tests.rs`, which
+  keeps every module under the limit and adds the twentieth non-ExecPlan file
+  recorded in D15.
 
 ## Decision log
 
@@ -306,11 +319,12 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   CodeRabbit showed the duplicated builder made the provider tests vacuous; the
   generated cases exercise the invariants without replacing the named `rstest`
   cases. Date/Author: 2026-12-08, agent.
-- D15. Decision: accept the one-file escalation over the 18-file tolerance.
+- D15. Decision: accept the two-file escalation over the 18-file tolerance.
   Rationale: the design decision in `docs/wildside-backend-architecture.md` is
-  required by `AGENTS.md` and is a fourth living guide, so the delivered 19
-  non-ExecPlan files are the documented scope rather than drift. Date/Author:
-  2026-12-08, agent.
+  required by `AGENTS.md` and is a fourth living guide, and the repository's
+  400-line module limit requires the discovery tests to live in their own
+  `config_discovery_tests.rs`. The delivered 20 non-ExecPlan files are the
+  documented scope rather than drift. Date/Author: 2026-12-08, agent.
 - D16. Decision: keep v0.12.0's deferred optional-discovery-error contract and
   pin it with regression tests, instead of making discovery fail on every
   malformed automatic candidate. Rationale: the shipped 0.12.0 API documents
@@ -782,4 +796,6 @@ v0.12.0.
   success test and two optional-discovery-error regression tests; narrowed
   `REQ-hermetic-tests` and `INV-hermetic` to the one documented ambient read;
   recorded the file-budget escalation and the missing applicability rows
-  (D15-D17).
+  (D15-D17). The first hosted run for that head found the dead-code and
+  module-size gate failures; the executable test now declares a minimal support
+  view, and the discovery tests live in `config_discovery_tests.rs`.
