@@ -122,12 +122,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 - [x] (2026-12-08 00:30Z) `EP-M4` Updated the developers' guide, the backend
       architecture decision record, the users' guide, and the provenance
       index. Committed as `2b422b8` and included in the docs import.
-- [ ] `EP-M5` Run every repository gate and CodeRabbit review to equilibrium.
-      Hosted CI `47948046496` is in progress for head `6809006`; CodeScene is
-      clean; local `check-fmt`, spelling, Nixie, `make audit`, and `cs delta`
-      pass; the local focused test build is queued behind the shared compiler
-      pool. Hosted clippy initially fell over `result_large_err`, fixed in
-      `6809006`.
+- [x] (2026-12-08 00:26Z) `EP-M5` Hosted CI `47950822149` is green on the
+      code: `coverage` passed with `2812 tests run: 2812 passed, 4 skipped`
+      (2794 baseline plus 18 new), including the coverage ratchet. `build`
+      passed audit, Rust build, fmt, Clippy, Whitaker, and architecture lint
+      and is finishing its remaining artefact steps. CodeScene is clean; local
+      `check-fmt`, spelling, Nixie, `make audit`, and `cs delta` pass; the
+      local focused test build remains queued behind the shared compiler pool.
 - [x] (2026-12-08 00:28Z) `EP-M6` Pushed the branch and opened draft PR #664,
       linked to this Lody session.
 
@@ -264,9 +265,31 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 
 ## Outcomes & retrospective
 
-Pending implementation. At completion this section must state the before/after
-resolved versions, the applied and inapplicable migration-guide sections, the
-final test inventory, and any unavailable check.
+The backend now requires `ortho_config = "0.12.0"`, and the lockfile resolves
+`ortho_config` and `ortho_config_macros` at that release. The transitive
+`ortho_config` 0.5.0 remains only through `pg-embed-setup-unpriv` 0.5.1, which
+is outside this repository's control. `ExampleDataSettings` keeps its defaults
+< files < environment precedence and its configuration-path/dotfile discovery
+contract, while the manual loader now applies the derived loader's cross-layer
+Serde-alias rule. The `er-snapshots` command keeps its CLI flags, gains the
+v0.10.0 explicit-value and `--flag=false` behaviour, and now declares the
+`skip_svg` default that v0.12's required-value schema needs.
+
+The first hosted coverage run exercised 2812 tests (2794 baseline plus the 18
+new cases) and surfaced the only behavioural break: an omitted `skip_svg` was
+reported as a missing required value. That is fixed and covered by the
+defaults-layer test. The rerun on the accepted head passed the whole suite:
+`2812 tests run: 2812 passed, 4 skipped` in 730.6 s, with the coverage ratchet
+satisfied. The hosted build passed audit, Rust build, fmt, Clippy, Whitaker,
+and architecture lint; its remaining artefact steps were still running when
+this evidence was recorded, and the plan-only follow-up head reruns them.
+Locally, `make check-fmt`, `make spelling`, `make markdownlint`, `make nixie`,
+`make audit`, and `cs delta` pass; the local Rust test/lint waves stayed queued
+behind the host's shared compiler admission. Every migration-guide section is
+accounted for in the applicability matrix above. Windows path shapes and the
+`extends` depth limit are not applicable: the repository names no
+Windows-specific configuration paths, does not use `extends`, and runs CI on
+Linux only.
 
 Resolved dependency graph before the change:
 
