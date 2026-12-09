@@ -67,8 +67,8 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   Expected: `example_data/config.rs`, three test support files,
   `bin/er_snapshots.rs`, `backend/Cargo.toml`, `Cargo.lock`, five imported
   docs, one provenance doc, `docs/contents.md`, three living guides, and this
-  plan. Escalated on 2026-12-08: the delivered diff changes 24 non-ExecPlan
-  files, six above the trigger: the design decision also updates
+  plan. Escalated on 2026-12-08: the delivered diff changes 25 non-ExecPlan
+  files, seven above the trigger: the design decision also updates
   `docs/wildside-backend-architecture.md` as a fourth living guide, the
   module-size gate required splitting the discovery tests into
   `config_discovery_tests.rs`, the visibility fixes add `backend/src/main.rs`,
@@ -172,6 +172,10 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 01:20Z) The date-boundary audit gate found two exceptions
+      expired on 2026-12-08. Re-checked the npm registry (zod 3.x still at
+      3.25.76, deepmerge still at 4.3.1) and renewed both for 30 days;
+      `make audit` passes locally.
 - [x] (2026-12-08 22:33Z) Hosted CI `48173511781` passed every job on
       `691b4f5`; coverage ran `2832 tests: 2832 passed, 4 skipped` in 651.0 s,
       including all six log-filter cases (unset, empty, whitespace,
@@ -373,7 +377,7 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   CodeRabbit showed the duplicated builder made the provider tests vacuous; the
   generated cases exercise the invariants without replacing the named `rstest`
   cases. Date/Author: 2026-12-08, agent.
-- D15. Decision: accept the six-file escalation over the 18-file tolerance.
+- D15. Decision: accept the seven-file escalation over the 18-file tolerance.
   Rationale: the design decision in `docs/wildside-backend-architecture.md` is
   required by `AGENTS.md` and is a fourth living guide; the repository's
   400-line module limit requires the discovery tests to live in their own
@@ -931,3 +935,7 @@ v0.12.0.
   `Error:` lines, and the architecture, injected-discovery, cluster-skip, and
   imported-guide layout documentation were corrected. Hosted CI `48173511781`
   passed every job on `691b4f5`, with 2832 passed and 4 skipped.
+- 2026-12-09 (audit renewal): The zod array-exhaustion and deepmerge
+  prototype-poisoning exceptions expired on 2026-12-08; both were renewed for
+  30 days after re-checking that no patched release exists. This is
+  prerequisite work for the audit gate.
