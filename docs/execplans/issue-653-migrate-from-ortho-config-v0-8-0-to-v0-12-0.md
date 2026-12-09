@@ -172,13 +172,19 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
-- [x] (2026-12-09 06:05Z) Warned-dependency comparison: all 21 distinct
-      warned crates resolve at the same versions and have identical dependent
-      sets in the baseline (`560472a1`) and current lockfiles, so the migration
-      changes neither their dependency paths nor their reachability. The
+- [x] (2026-12-09 06:05Z) Warned-dependency comparison: reverse dependency
+      closures were compared for all 21 distinct warned crates. Four crates
+      change ancestors because `ortho_config` moves from 0.8.0 to 0.12.0
+      (`anyhow`, `rustix`, `unsafe-libyaml`, and the yanked
+      `pin-project-lite`, which also gains `dirs` 7, the 0.12 macros, and
+      `ortho_l10n` parents). The warned crate versions are identical and all
+      were already present in the baseline graph; no warned crate or advisory
+      is newly introduced, and the yanked crate carries no advisory. The
+      first comparison script missed the lockfile's trailing commas and
+      reported no changes; the corrected comparison is recorded here. The
       blank-value mutation experiment was stopped after the shared compiler
-      admission queue held it without a slot; the implementation reasoning and
-      the passing empty/whitespace cases are recorded instead.
+      admission queue held it without a slot; the implementation reasoning
+      and the passing empty/whitespace cases are recorded instead.
 - [x] (2026-12-09 04:55Z) Fourth follow-up round: asserted the rendered
       `parse_error` value and the absence of the diagnostic for unset, blank,
       and valid values, and reproduced the pre-fix audit failure by running
@@ -1009,8 +1015,10 @@ v0.12.0.
   asserts that valid and blank inputs emit no fallback diagnostic. The pre-fix
   lock at `77db0e6^` reports RUSTSEC-2026-0649 and RUSTSEC-2026-0650 under
   `cargo audit`, establishing why `serde_json` 1.0.157 is required.
-- 2026-12-09 (warned dependencies): Compared the reverse dependency edges of
-  every warned crate between the baseline and current lockfiles; all 21 crates
-  have identical versions and dependents. The blank-value mutation run did not
-  obtain a compiler slot and was stopped, so it is recorded as unavailable
-  rather than passed.
+- 2026-12-09 (warned dependencies): Compared the reverse dependency closures
+  of every warned crate between the baseline and current lockfiles. Four crates
+  change ancestors through the `ortho_config` 0.8.0 to 0.12.0 move (`anyhow`,
+  `rustix`, `unsafe-libyaml`, and the yanked `pin-project-lite`), while every
+  warned crate keeps its version and none is newly introduced. The blank-value
+  mutation run did not obtain a compiler slot and was stopped, so it is
+  recorded as unavailable rather than passed.
