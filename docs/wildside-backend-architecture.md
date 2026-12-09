@@ -658,8 +658,13 @@ data without rewriting view components.
 > **Design decision (2026-12-07):** `ExampleDataSettings` loads through
 > OrthoConfig v0.12.0 with three precedence tiers: built-in defaults, a
 > discovered configuration file selected by `EXAMPLE_DATA_CONFIG_PATH` or the
-> `.example_data.toml` dotfile, and the `EXAMPLE_DATA_` environment layer. The
-> derived `er-snapshots` command uses its own `ER_SNAPSHOTS_` configuration and
+> `.example_data.toml` dotfile, and the `EXAMPLE_DATA_` environment layer.
+> Automatic discovery checks `$XDG_CONFIG_HOME/example_data/config.toml` and
+> the other XDG, home, and working-directory candidates before the project
+> dotfile; see the
+> [users' guide](users-guide.md#example-data-seeding-configuration) for the
+> full order. The derived `er-snapshots` command uses its own `ER_SNAPSHOTS_`
+> configuration and
 > does not read `EXAMPLE_DATA_CONFIG_PATH` or the example-data file. A
 > non-empty selector is a required candidate: a missing, unreadable, or
 > malformed selected file fails startup instead of silently falling back to the

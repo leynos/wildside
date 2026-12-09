@@ -67,8 +67,8 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   Expected: `example_data/config.rs`, three test support files,
   `bin/er_snapshots.rs`, `backend/Cargo.toml`, `Cargo.lock`, five imported
   docs, one provenance doc, `docs/contents.md`, three living guides, and this
-  plan. Escalated on 2026-12-08: the delivered diff changes 25 non-ExecPlan
-  files, seven above the trigger: the design decision also updates
+  plan. Escalated on 2026-12-08: the delivered diff changes 35 non-ExecPlan
+  files, seventeen above the trigger: the design decision also updates
   `docs/wildside-backend-architecture.md` as a fourth living guide, the
   module-size gate required splitting the discovery tests into
   `config_discovery_tests.rs`, the visibility fixes add `backend/src/main.rs`,
@@ -172,10 +172,15 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
-- [x] (2026-12-09 01:20Z) The date-boundary audit gate found two exceptions
-      expired on 2026-12-08. Re-checked the npm registry (zod 3.x still at
-      3.25.76, deepmerge still at 4.3.1) and renewed both for 30 days;
-      `make audit` passes locally.
+- [x] (2026-12-09 02:45Z) Completed the link-preserving mirror: the imported
+      guides live under `docs/ortho-config/docs/`, and ten redirect stubs at
+      the referenced unimported paths point at the pinned upstream commit, so
+      every relative link resolves without editing the imported text.
+- [x] (2026-12-09 01:20Z) The date-boundary audit gate found the zod
+      exception expired on 2026-12-08. Re-checked the npm registry (zod 3.x
+      still at 3.25.76) and renewed it for 30 days. The deepmerge entry was
+      removed: its advisory, GHSA-gcqx-w48m-w2h4, was withdrawn on 16 November
+      2026. `make audit` passes locally without it.
 - [x] (2026-12-08 22:33Z) Hosted CI `48173511781` passed every job on
       `691b4f5`; coverage ran `2832 tests: 2832 passed, 4 skipped` in 651.0 s,
       including all six log-filter cases (unset, empty, whitespace,
@@ -252,9 +257,10 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   is not achievable within scope.
 - Observation: the repository already imported a prior users' guide and no
   migration guides. Evidence: `ls docs`. Impact: overwrite the users' guide and
-  add four historical guides; the final layout keeps upstream filenames under
-  `docs/ortho-config/` so the guides link to each other without rewriting their
-  text.
+  add four historical guides; the final layout mirrors the upstream repository
+  under `docs/ortho-config/`, keeping the guides in `docs/` and adding redirect
+  stubs for referenced unimported documents so every relative link resolves
+  without rewriting the text.
 - Observation: `make check-fmt` and `make lint` can exit 0 while a sub-check
   fails. Evidence: repository memory and prior plans. Impact: inspect the
   captured logs, not just exit codes.
@@ -308,13 +314,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 
 ## Decision log
 
-- D1. Decision: import the five upstream documents under
-  `docs/ortho-config/` with their upstream filenames. Rationale: the
-  subdirectory keeps provenance obvious and avoids colliding with Wildside
-  guides, while the upstream names let the imported guides resolve their
-  relative links to each other without changing a byte of their text. Targets
-  that were not imported remain mapped to the pinned upstream commit in the
-  provenance record. Date/Author: 2026-12-07, amended 2026-12-08, agent.
+- D1. Decision: import the five upstream documents into a mirror of the
+  upstream repository at `docs/ortho-config/`, with the guides under
+  `docs/ortho-config/docs/` and redirect stubs for referenced unimported
+  documents. Rationale: the mirror keeps provenance obvious and avoids
+  colliding with Wildside guides, while every upstream-relative link resolves
+  without changing a byte of the imported text. The stubs point at the pinned
+  upstream commit. Date/Author: 2026-12-07, amended 2026-12-09, agent.
 - D2. Decision: leave `pg-embed-setup-unpriv` and its `ortho_config` 0.5.0
   copy untouched. Rationale: it is a dev/test fixture dependency outside this
   migration's control; upgrading it is a separate, riskier change and no
@@ -377,11 +383,12 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   CodeRabbit showed the duplicated builder made the provider tests vacuous; the
   generated cases exercise the invariants without replacing the named `rstest`
   cases. Date/Author: 2026-12-08, agent.
-- D15. Decision: accept the seven-file escalation over the 18-file tolerance.
-  Rationale: the design decision in `docs/wildside-backend-architecture.md` is
-  required by `AGENTS.md` and is a fourth living guide; the repository's
-  400-line module limit requires the discovery tests to live in their own
-  `config_discovery_tests.rs`; the visibility fixes touch `backend/src/main.rs`,
+- D15. Decision: accept the seventeen-file escalation over the 18-file
+  tolerance. Rationale: the design decision in
+  `docs/wildside-backend-architecture.md` is required by `AGENTS.md` and is a
+  fourth living guide; the repository's 400-line module limit requires the
+  discovery tests to live in their own `config_discovery_tests.rs`; the
+  visibility fixes touch `backend/src/main.rs`,
   `backend/src/main_log_filter_tests.rs`, and `.github/workflows/ci.yml`; and
   the link-preserving layout moves the pre-existing users' guide into
   `docs/ortho-config/`. The delivered 24 non-ExecPlan files are the documented
@@ -710,15 +717,15 @@ tests above cover the configuration contract.
 ### `EP-M1` Import the upstream documentation and provenance
 
 Copy the five verified files from the `/tmp` staging directory into
-`docs/ortho-config/` under their upstream names (`users-guide.md` and
-`v0-{9,10,11,12}-0-migration-guide.md`). Recompute SHA-256 from the destination
-and compare. Create `docs/ortho-config-doc-provenance.md` recording the
-upstream repository, tag object, peeled commit, original path, destination
-path, digest, and how upstream-relative links map (they point at
-`leynos/ortho-config` at the same commit; imported files only resolve links to
-the other imported files). Add the imported documents to `docs/contents.md`
-under a new "Configuration library" section. Verify `mdtablefix` and
-`make markdownlint` do not rewrite them.
+`docs/ortho-config/docs/` under their upstream names (`users-guide.md` and
+`v0-{9,10,11,12}-0-migration-guide.md`). Add redirect stubs for the referenced
+unimported paths. Recompute SHA-256 from the destination and compare. Create
+`docs/ortho-config-doc-provenance.md` recording the upstream repository, tag
+object, peeled commit, original path, destination path, digest, and how
+upstream-relative links map (they point at `leynos/ortho-config` at the same
+commit; imported files only resolve links to the other imported files). Add the
+imported documents to `docs/contents.md` under a new "Configuration library"
+section. Verify `mdtablefix` and `make markdownlint` do not rewrite them.
 
 ### `EP-M2` Bump the dependency and restore compilation
 
@@ -935,7 +942,12 @@ v0.12.0.
   `Error:` lines, and the architecture, injected-discovery, cluster-skip, and
   imported-guide layout documentation were corrected. Hosted CI `48173511781`
   passed every job on `691b4f5`, with 2832 passed and 4 skipped.
-- 2026-12-09 (audit renewal): The zod array-exhaustion and deepmerge
-  prototype-poisoning exceptions expired on 2026-12-08; both were renewed for
-  30 days after re-checking that no patched release exists. This is
-  prerequisite work for the audit gate.
+- 2026-12-09 (audit renewal): The zod array-exhaustion exception expired on
+  2026-12-08; it was renewed for 30 days after re-checking that no patched 3.x
+  release exists. The deepmerge exception was removed because its advisory was
+  withdrawn. This is prerequisite work for the audit gate.
+- 2026-12-09 (link mirror): Moved the imported guides to
+  `docs/ortho-config/docs/` and added redirect stubs for the referenced
+  unimported ADRs, cargo-orthohelp guides, developers' guide, changelog,
+  README, localization README, and example directory. The five digests are
+  unchanged.
