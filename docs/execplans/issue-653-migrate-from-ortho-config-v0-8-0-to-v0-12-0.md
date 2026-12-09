@@ -67,13 +67,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   Expected: `example_data/config.rs`, three test support files,
   `bin/er_snapshots.rs`, `backend/Cargo.toml`, `Cargo.lock`, five imported
   docs, one provenance doc, `docs/contents.md`, three living guides, and this
-  plan. Escalated on 2026-12-08: the delivered diff changes 23 non-ExecPlan
-  files, five above the trigger: the design decision also updates
+  plan. Escalated on 2026-12-08: the delivered diff changes 24 non-ExecPlan
+  files, six above the trigger: the design decision also updates
   `docs/wildside-backend-architecture.md` as a fourth living guide, the
   module-size gate required splitting the discovery tests into
-  `config_discovery_tests.rs`, and the visibility fixes add
-  `backend/src/main.rs`, `backend/src/main_log_filter_tests.rs`, and
-  `.github/workflows/ci.yml` (D15).
+  `config_discovery_tests.rs`, the visibility fixes add `backend/src/main.rs`,
+  `backend/src/main_log_filter_tests.rs`, and `.github/workflows/ci.yml`, and
+  the link-preserving layout moves the pre-existing users' guide (D15).
 - Code: more than 700 net lines requires escalation. The production changes
   are small; the bulk is relocated and new test code.
 - Configuration: more than 200 net lines requires escalation. Mostly the
@@ -373,14 +373,15 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   CodeRabbit showed the duplicated builder made the provider tests vacuous; the
   generated cases exercise the invariants without replacing the named `rstest`
   cases. Date/Author: 2026-12-08, agent.
-- D15. Decision: accept the five-file escalation over the 18-file tolerance.
+- D15. Decision: accept the six-file escalation over the 18-file tolerance.
   Rationale: the design decision in `docs/wildside-backend-architecture.md` is
   required by `AGENTS.md` and is a fourth living guide; the repository's
   400-line module limit requires the discovery tests to live in their own
-  `config_discovery_tests.rs`; and the visibility fixes touch
-  `backend/src/main.rs`, `backend/src/main_log_filter_tests.rs`, and
-  `.github/workflows/ci.yml`. The delivered 23 non-ExecPlan files are the
-  documented scope rather than drift. Date/Author: 2026-12-08, agent.
+  `config_discovery_tests.rs`; the visibility fixes touch `backend/src/main.rs`,
+  `backend/src/main_log_filter_tests.rs`, and `.github/workflows/ci.yml`; and
+  the link-preserving layout moves the pre-existing users' guide into
+  `docs/ortho-config/`. The delivered 24 non-ExecPlan files are the documented
+  scope rather than drift. Date/Author: 2026-12-08, agent.
 - D16. Decision: keep v0.12.0's deferred optional-discovery-error contract,
   pin it with regression tests, and make each deferred failure visible by
   logging it as a warning. Rationale: the shipped 0.12.0 API documents that
