@@ -135,7 +135,15 @@ fn log_filter_selection(#[case] case: LogFilterCase) {
         is_valid,
         "RUST_LOG validity for {rust_log:?}"
     );
-    let output = render(filter, emit_visibility_events);
+    let output = render(filter, || {
+        emit_visibility_events();
+        report_invalid_rust_log(rust_log, parse_error.as_deref());
+    });
+    assert_eq!(
+        output.contains("invalid RUST_LOG"),
+        !is_valid,
+        "fallback diagnostic presence for {rust_log:?}"
+    );
     let (config_warning_visible, unrelated_warning_visible, unrelated_info_visible) =
         expected.flags();
 
@@ -168,12 +176,27 @@ fn a_malformed_rust_log_is_reported_under_the_default_filter() {
     let output = render(filter, || {
         report_invalid_rust_log(Some("foo=notalevel"), Some(&parse_error));
     });
-    assert!(
-        output.contains("invalid RUST_LOG"),
-        "the malformed value must be reported at error level, got: {output}"
+    let events = output
+        .lines()
+        .map(serde_json::from_str::<serde_json::Value>)
+        .collect::<Result<Vec<_>, _>>()
+        .expect("every log line must be JSON");
+    let event = events
+        .iter()
+        .find(|event| {
+            event["fields"]["message"].as_str()
+                == Some("invalid RUST_LOG; using the default filter")
+        })
+        .expect("the diagnostic event must be rendered");
+
+    assert_eq!(
+        event["fields"]["parse_error"].as_str(),
+        Some(parse_error.as_str()),
+        "the diagnostic must carry the parse error"
     );
-    assert!(
-        output.contains("parse_error"),
-        "the diagnostic must include the parse error, got: {output}"
+    assert_eq!(
+        event["fields"]["rust_log"].as_str(),
+        Some("foo=notalevel"),
+        "the diagnostic must carry the supplied value"
     );
 }

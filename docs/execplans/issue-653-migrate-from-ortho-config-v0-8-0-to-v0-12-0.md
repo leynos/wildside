@@ -172,6 +172,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 04:55Z) Fourth follow-up round: asserted the rendered
+      `parse_error` value and the absence of the diagnostic for unset, blank,
+      and valid values, and reproduced the pre-fix audit failure by running
+      `cargo audit --file` against the `77db0e6^` lock (serde_json 1.0.150
+      reports RUSTSEC-2026-0649 and RUSTSEC-2026-0650).
 - [x] (2026-12-09 04:35Z) Third follow-up round: restored the local fragment
       headings while keeping the anchored upstream section links, included the
       `RUST_LOG` parse error in the diagnostic, and recorded the lock evidence
@@ -992,3 +997,8 @@ v0.12.0.
   error to the malformed-`RUST_LOG` diagnostic. The lock shows `ortho_config`
   0.12.0 depends on `serde_json`, resolved once at 1.0.157, which is the
   release that clears RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+- 2026-12-09 (fourth follow-up): The diagnostic test now parses the JSON
+  event and asserts the `parse_error` and `rust_log` values, and the case table
+  asserts that valid and blank inputs emit no fallback diagnostic. The pre-fix
+  lock at `77db0e6^` reports RUSTSEC-2026-0649 and RUSTSEC-2026-0650 under
+  `cargo audit`, establishing why `serde_json` 1.0.157 is required.
