@@ -654,10 +654,14 @@ same builder, so the provider tests exercise the production chain.
 `backend/src/example_data/config_test_support.rs` holds the hermetic fixtures
 shared by `config_tests.rs`, `config_discovery_tests.rs`, and
 `config_env_tests.rs`. `hermetic_env` pins the working directory and the XDG
-and HOME variables into a temporary directory, `load_with_env_layer` loads
-through the injected sources, and the `write_*_config_file` helpers plant
-configuration files without touching the host. Use these helpers rather than
-mutating the process environment or working directory.
+and HOME variables into a temporary directory, and `hermetic_discovery` wraps
+it as the `SharedEnvSource` discovery input. `load_with_env_layer` loads
+through the injected sources; `write_dotfile` plants the project
+`.example_data.toml`; `write_config_file` and `write_nested_config_file` plant
+named and nested candidates. `injected_env_provider` builds the production
+`CsvEnv` over a `MapEnv`, and `csv_env_layer` extracts the layer it produces
+for provider assertions. Use these helpers rather than mutating the process
+environment or working directory.
 
 `backend/src/main.rs` owns the runtime logging boundary. `DEFAULT_LOG_FILTER` is
 `error,backend::example_data=warn`, so the deferred-discovery warning stays

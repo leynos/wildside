@@ -120,7 +120,10 @@ fn a_malformed_skip_svg_environment_value_fails_the_binary() -> TestResult {
 }
 
 /// Run the binary with `--skip-svg` and assert the Mermaid-only outcome.
-fn assert_no_svg_generation(dir: &Path) -> TestResult {
+///
+/// Returns `true` when the run skipped because the embedded cluster is
+/// unavailable, so the caller can stop before the SVG run starts.
+fn assert_no_svg_generation(dir: &Path) -> TestResult<bool> {
     let output_dir = dir.join("er");
     let output = run_binary(
         dir,
@@ -136,7 +139,7 @@ fn assert_no_svg_generation(dir: &Path) -> TestResult {
     if !output.status.success() && stderr.contains("embedded postgres setup failed") {
         let _skipped: Option<()> =
             support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
-        return Ok(());
+        return Ok(true);
     }
 
     assert!(
@@ -162,7 +165,7 @@ fn assert_no_svg_generation(dir: &Path) -> TestResult {
         !output_dir.join("schema-baseline.svg").exists(),
         "--skip-svg must not write an SVG snapshot"
     );
-    Ok(())
+    Ok(false)
 }
 
 /// Run the binary with a true environment value and `--skip-svg=false`.
@@ -222,7 +225,9 @@ fn assert_svg_generation(dir: &Path) -> TestResult {
 #[test]
 fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult {
     let dir = tempfile::tempdir()?;
-    assert_no_svg_generation(dir.path())?;
+    if assert_no_svg_generation(dir.path())? {
+        return Ok(());
+    }
     assert_svg_generation(dir.path())?;
     Ok(())
 }

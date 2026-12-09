@@ -172,6 +172,9 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 11:15Z) Propagated the first-run cluster skip out of
+      `assert_no_svg_generation` so the SVG run does not start, and named the
+      remaining `config_test_support.rs` helpers in the developers' guide.
 - [x] (2026-12-09 11:00Z) CodeScene Large Method: split the executable
       generation test into `assert_no_svg_generation` and
       `assert_svg_generation` helpers, leaving a five-line test body.
@@ -1052,3 +1055,6 @@ v0.12.0.
   configuration-loader internals documentation.
 - 2026-12-09 (CodeScene): Split the generation test into two helpers to clear
   the Large Method threshold.
+- 2026-12-09 (skip propagation): `assert_no_svg_generation` reports a cluster
+  skip to its caller, and the developers' guide names the remaining hermetic
+  fixtures.
