@@ -176,7 +176,8 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       the anchored upstream URLs, extracted `report_invalid_rust_log` and
       tested its diagnostic, reduced the filter test to one case-struct
       argument for Clippy and CodeScene, and made the SVG precedence test
-      require a rendered SVG.
+      require a rendered SVG. The two cluster-bootstrapping tests were later
+      merged into one sequential test after concurrent bootstraps failed.
 - [x] (2026-12-09 03:15Z) Follow-up review round: added fragment headings to
       the redirect stubs, corrected the users' guide destination in the
       provenance table, reported a malformed `RUST_LOG` at error level, and
@@ -861,8 +862,9 @@ regression tests passing. The new tests demonstrate:
 - the executable exits successfully on a real generation run, reports the
   written Mermaid path on stdout, writes the snapshot file, and emits no
   failure diagnostics on stderr;
-- an explicit `--skip-svg=false` outranks a true environment value at the
-  process boundary;
+- the same executable test also runs with a true environment value and an
+  explicit `--skip-svg=false`, and renders the SVG, proving the flag outranks
+  the environment at the process boundary;
 - the default log filter renders the deferred-discovery warning and reports a
   malformed `RUST_LOG` at error level, while an explicit restrictive `RUST_LOG`
   replaces the default and hides it.

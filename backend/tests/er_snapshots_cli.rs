@@ -111,9 +111,11 @@ fn a_malformed_skip_svg_environment_value_fails_the_binary() -> TestResult {
 ///
 /// Invariant: the process exits successfully, reports the written Mermaid
 /// path on stdout, writes the snapshot file, and honours `--skip-svg` by not
-/// writing an SVG. The embedded cluster is the binary's own production path;
-/// an environment that cannot start it skips the case only when
-/// `SKIP_TEST_CLUSTER` opts out, mirroring the other cluster-backed suites.
+/// writing an SVG. A second run with a true environment value and an explicit
+/// `--skip-svg=false` must render the SVG, proving the flag outranks the
+/// environment. The runs are sequential so only one embedded cluster starts
+/// at a time; an environment that cannot start it skips both only when
+/// `SKIP_TEST_CLUSTER` opts out.
 #[test]
 fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult {
     let dir = tempfile::tempdir()?;
@@ -158,45 +160,29 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
         !output_dir.join("schema-baseline.svg").exists(),
         "--skip-svg must not write an SVG snapshot"
     );
-    Ok(())
-}
 
-/// Scenario: the environment requests SVG rendering while the flag disables it.
-///
-/// Invariant: an explicit `--skip-svg=false` outranks
-/// `ER_SNAPSHOTS_SKIP_SVG=true`, so the SVG decision reaches `main` and the run
-/// writes the SVG. The test requires `merman-cli`, the renderer `make nixie`
-/// already needs.
-#[test]
-fn an_explicit_false_skip_svg_flag_overrides_a_true_environment_value() -> TestResult {
-    let dir = tempfile::tempdir()?;
-    let output_dir = dir.path().join("er");
-    let output = run_binary(
+    // The explicit false flag must outrank a true environment value and render
+    // the SVG. Run sequentially so only one embedded cluster starts at a time.
+    let svg_output_dir = dir.path().join("er-with-svg");
+    let svg_output = run_binary(
         dir.path(),
         &[
             OsStr::new("--output-dir"),
-            output_dir.as_os_str(),
+            svg_output_dir.as_os_str(),
             OsStr::new("--skip-svg=false"),
         ],
         &[("ER_SNAPSHOTS_SKIP_SVG", OsStr::new("true"))],
     )?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-
-    if !output.status.success() && stderr.contains("embedded postgres setup failed") {
-        let _skipped: Option<()> =
-            support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
-        return Ok(());
-    }
-
     assert!(
-        output.status.success(),
-        "the explicit false flag must render an SVG; is merman-cli installed? stderr: {stderr}"
+        svg_output.status.success(),
+        "the explicit false flag must render an SVG, stderr: {}",
+        String::from_utf8_lossy(&svg_output.stderr)
     );
-    let svg = output_dir.join("schema-baseline.svg");
+    let svg = svg_output_dir.join("schema-baseline.svg");
     assert!(
         svg.is_file(),
-        "the explicit false flag must render an SVG, got none in {}",
-        output_dir.display()
+        "the explicit false flag must write {}, got none",
+        svg.display()
     );
     Ok(())
 }
