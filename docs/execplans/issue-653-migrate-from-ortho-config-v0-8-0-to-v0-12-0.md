@@ -172,6 +172,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 03:35Z) Second follow-up round: linked the stub sections to
+      the anchored upstream URLs, extracted `report_invalid_rust_log` and
+      tested its diagnostic, reduced the filter test to one case-struct
+      argument for Clippy and CodeScene, and made the SVG precedence test
+      require a rendered SVG.
 - [x] (2026-12-09 03:15Z) Follow-up review round: added fragment headings to
       the redirect stubs, corrected the users' guide destination in the
       provenance table, reported a malformed `RUST_LOG` at error level, and
@@ -858,8 +863,9 @@ regression tests passing. The new tests demonstrate:
   failure diagnostics on stderr;
 - an explicit `--skip-svg=false` outranks a true environment value at the
   process boundary;
-- the default log filter renders the deferred-discovery warning, while an
-  explicit restrictive `RUST_LOG` replaces the default and hides it.
+- the default log filter renders the deferred-discovery warning and reports a
+  malformed `RUST_LOG` at error level, while an explicit restrictive `RUST_LOG`
+  replaces the default and hides it.
 
 Dependency acceptance: parsing `Cargo.lock` shows the backend edge to
 `ortho_config 0.12.0` and the only `ortho_config 0.5.0` edge from
@@ -962,3 +968,7 @@ v0.12.0.
   redirect stubs, fixed the users' guide provenance destination, reported
   malformed `RUST_LOG` values at error level, and added the process-level
   explicit-false SVG precedence test.
+- 2026-12-09 (second follow-up): Anchored the stub section links, tested the
+  malformed-`RUST_LOG` diagnostic through the real subscriber, restructured the
+  filter cases to satisfy Clippy's argument limit and CodeScene, and required
+  the rendered SVG in the precedence test.

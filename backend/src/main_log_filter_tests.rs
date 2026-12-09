@@ -13,7 +13,7 @@ use tracing::subscriber::with_default;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::MakeWriter;
 
-use super::log_filter;
+use super::{log_filter, report_invalid_rust_log};
 
 /// A writer that keeps rendered log lines in a shared buffer.
 #[derive(Clone, Default)]
@@ -41,22 +41,15 @@ impl<'a> MakeWriter<'a> for SharedBuffer {
     }
 }
 
-/// Render the events emitted under `filter` into a string.
-fn render(filter: EnvFilter) -> String {
+/// Render the events emitted by `emit` under `filter` into a string.
+fn render(filter: EnvFilter, emit: impl FnOnce()) -> String {
     let buffer = SharedBuffer::default();
     let subscriber = tracing_subscriber::fmt()
         .json()
         .with_env_filter(filter)
         .with_writer(buffer.clone())
         .finish();
-    with_default(subscriber, || {
-        tracing::warn!(
-            target: "backend::example_data::config",
-            "deferred discovery failure"
-        );
-        tracing::warn!(target: "backend::inbound::http", "unrelated warning");
-        tracing::info!(target: "backend::inbound::http", "unrelated info");
-    });
+    with_default(subscriber, emit);
     let bytes = buffer
         .0
         .lock()
@@ -73,25 +66,77 @@ fn render(filter: EnvFilter) -> String {
 /// surrounding whitespace trimmed; a malformed value falls back to the
 /// default instead of silently disabling every directive.
 #[rstest]
-#[case::unset(None, true, false, false, true)]
-#[case::empty(Some(""), true, false, false, true)]
-#[case::whitespace(Some("   "), true, false, false, true)]
-#[case::trimmed_info(Some(" info "), true, true, true, true)]
-#[case::error_only(Some("error"), false, false, false, true)]
-#[case::malformed(Some("foo=notalevel"), true, false, false, false)]
-fn log_filter_selection(
-    #[case] rust_log: Option<&str>,
-    #[case] config_warning_visible: bool,
-    #[case] unrelated_warning_visible: bool,
-    #[case] unrelated_info_visible: bool,
-    #[case] is_valid: bool,
-) {
+/// The visibility a case expects from the selected filter.
+#[derive(Debug, Clone, Copy)]
+enum Expected {
+    /// The default filter: configuration warnings only.
+    Default,
+    /// An `info` filter: every emitted event is visible.
+    Info,
+    /// An `error` filter: nothing emitted here is visible.
+    ErrorOnly,
+}
+
+impl Expected {
+    /// Return the expected `(configuration, unrelated warning, info)` flags.
+    const fn flags(self) -> (bool, bool, bool) {
+        match self {
+            Self::Default => (true, false, false),
+            Self::Info => (true, true, true),
+            Self::ErrorOnly => (false, false, false),
+        }
+    }
+}
+
+/// One `RUST_LOG` case: the supplied value, expected visibility, and validity.
+#[derive(Debug, Clone, Copy)]
+struct LogFilterCase {
+    rust_log: Option<&'static str>,
+    expected: Expected,
+    is_valid: bool,
+}
+
+impl LogFilterCase {
+    /// Build one case.
+    const fn new(rust_log: Option<&'static str>, expected: Expected, is_valid: bool) -> Self {
+        Self {
+            rust_log,
+            expected,
+            is_valid,
+        }
+    }
+}
+
+/// Emit the three events the visibility cases assert.
+fn emit_visibility_events() {
+    tracing::warn!(
+        target: "backend::example_data::config",
+        "deferred discovery failure"
+    );
+    tracing::warn!(target: "backend::inbound::http", "unrelated warning");
+    tracing::info!(target: "backend::inbound::http", "unrelated info");
+}
+
+#[case::unset(LogFilterCase::new(None, Expected::Default, true))]
+#[case::empty(LogFilterCase::new(Some(""), Expected::Default, true))]
+#[case::whitespace(LogFilterCase::new(Some("   "), Expected::Default, true))]
+#[case::trimmed_info(LogFilterCase::new(Some(" info "), Expected::Info, true))]
+#[case::error_only(LogFilterCase::new(Some("error"), Expected::ErrorOnly, true))]
+#[case::malformed(LogFilterCase::new(Some("foo=notalevel"), Expected::Default, false))]
+fn log_filter_selection(#[case] case: LogFilterCase) {
+    let LogFilterCase {
+        rust_log,
+        expected,
+        is_valid,
+    } = case;
     let (filter, is_rust_log_valid) = log_filter(rust_log);
     assert_eq!(
         is_rust_log_valid, is_valid,
         "RUST_LOG validity for {rust_log:?}"
     );
-    let output = render(filter);
+    let output = render(filter, emit_visibility_events);
+    let (config_warning_visible, unrelated_warning_visible, unrelated_info_visible) =
+        expected.flags();
 
     assert_eq!(
         output.contains("deferred discovery failure"),
@@ -107,5 +152,23 @@ fn log_filter_selection(
         output.contains("unrelated info"),
         unrelated_info_visible,
         "unrelated info visibility for RUST_LOG={rust_log:?}, got: {output}"
+    );
+}
+
+/// Scenario: `RUST_LOG` is malformed.
+///
+/// Invariant: the fallback default is selected and the misconfiguration is
+/// reported at error level through the real subscriber.
+#[test]
+fn a_malformed_rust_log_is_reported_under_the_default_filter() {
+    let (filter, is_valid) = log_filter(Some("foo=notalevel"));
+    assert!(!is_valid, "the malformed value must fail to parse");
+
+    let output = render(filter, || {
+        report_invalid_rust_log(Some("foo=notalevel"), is_valid);
+    });
+    assert!(
+        output.contains("invalid RUST_LOG"),
+        "the malformed value must be reported at error level, got: {output}"
     );
 }

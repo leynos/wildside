@@ -98,6 +98,19 @@ fn log_filter(rust_log: Option<&str>) -> (EnvFilter, bool) {
     }
 }
 
+/// Report a malformed `RUST_LOG` once the default filter is installed.
+///
+/// The error level is visible under the default filter; an explicit filter
+/// that hides errors also hides this diagnostic.
+fn report_invalid_rust_log(rust_log: Option<&str>, is_valid: bool) {
+    if !is_valid {
+        error!(
+            rust_log = %rust_log.unwrap_or_default(),
+            "invalid RUST_LOG; using the default filter"
+        );
+    }
+}
+
 /// Resolve the listen address from `HOST` and `PORT` read through `read_env`.
 ///
 /// Any combination the reader supplies that does not parse as a socket address
@@ -146,12 +159,7 @@ async fn main() -> std::io::Result<()> {
     if let Err(e) = fmt().with_env_filter(filter).json().try_init() {
         warn!(error = %e, "tracing init failed");
     }
-    if !is_rust_log_valid {
-        error!(
-            rust_log = %rust_log.as_deref().unwrap_or_default(),
-            "invalid RUST_LOG; using the default filter"
-        );
-    }
+    report_invalid_rust_log(rust_log.as_deref(), is_rust_log_valid);
 
     let session_env = DefaultEnv::new();
     let session_settings =

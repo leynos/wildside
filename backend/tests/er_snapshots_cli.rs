@@ -164,9 +164,9 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
 /// Scenario: the environment requests SVG rendering while the flag disables it.
 ///
 /// Invariant: an explicit `--skip-svg=false` outranks
-/// `ER_SNAPSHOTS_SKIP_SVG=true`, so the SVG decision reaches `main`. A success
-/// writes the SVG; a missing renderer fails with a renderer diagnostic instead
-/// of silently skipping, which still proves the decision was `render`.
+/// `ER_SNAPSHOTS_SKIP_SVG=true`, so the SVG decision reaches `main` and the run
+/// writes the SVG. The test requires `merman-cli`, the renderer `make nixie`
+/// already needs.
 #[test]
 fn an_explicit_false_skip_svg_flag_overrides_a_true_environment_value() -> TestResult {
     let dir = tempfile::tempdir()?;
@@ -188,18 +188,15 @@ fn an_explicit_false_skip_svg_flag_overrides_a_true_environment_value() -> TestR
         return Ok(());
     }
 
-    if output.status.success() {
-        let svg = output_dir.join("schema-baseline.svg");
-        assert!(
-            svg.is_file(),
-            "the explicit false flag must render an SVG, got none in {}",
-            output_dir.display()
-        );
-    } else {
-        assert!(
-            stderr.contains("renderer command"),
-            "the failure must come from the renderer, proving the SVG decision reached main; stderr: {stderr}"
-        );
-    }
+    assert!(
+        output.status.success(),
+        "the explicit false flag must render an SVG; is merman-cli installed? stderr: {stderr}"
+    );
+    let svg = output_dir.join("schema-baseline.svg");
+    assert!(
+        svg.is_file(),
+        "the explicit false flag must render an SVG, got none in {}",
+        output_dir.display()
+    );
     Ok(())
 }
