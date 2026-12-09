@@ -73,19 +73,25 @@ fn render(filter: EnvFilter) -> String {
 /// surrounding whitespace trimmed; a malformed value falls back to the
 /// default instead of silently disabling every directive.
 #[rstest]
-#[case::unset(None, true, false, false)]
-#[case::empty(Some(""), true, false, false)]
-#[case::whitespace(Some("   "), true, false, false)]
-#[case::trimmed_info(Some(" info "), true, true, true)]
-#[case::error_only(Some("error"), false, false, false)]
-#[case::malformed(Some("foo=notalevel"), true, false, false)]
+#[case::unset(None, true, false, false, true)]
+#[case::empty(Some(""), true, false, false, true)]
+#[case::whitespace(Some("   "), true, false, false, true)]
+#[case::trimmed_info(Some(" info "), true, true, true, true)]
+#[case::error_only(Some("error"), false, false, false, true)]
+#[case::malformed(Some("foo=notalevel"), true, false, false, false)]
 fn log_filter_selection(
     #[case] rust_log: Option<&str>,
     #[case] config_warning_visible: bool,
     #[case] unrelated_warning_visible: bool,
     #[case] unrelated_info_visible: bool,
+    #[case] is_valid: bool,
 ) {
-    let output = render(log_filter(rust_log));
+    let (filter, is_rust_log_valid) = log_filter(rust_log);
+    assert_eq!(
+        is_rust_log_valid, is_valid,
+        "RUST_LOG validity for {rust_log:?}"
+    );
+    let output = render(filter);
 
     assert_eq!(
         output.contains("deferred discovery failure"),

@@ -172,6 +172,10 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 03:15Z) Follow-up review round: added fragment headings to
+      the redirect stubs, corrected the users' guide destination in the
+      provenance table, reported a malformed `RUST_LOG` at error level, and
+      added the process-level `--skip-svg=false` precedence test.
 - [x] (2026-12-09 02:45Z) Completed the link-preserving mirror: the imported
       guides live under `docs/ortho-config/docs/`, and ten redirect stubs at
       the referenced unimported paths point at the pinned upstream commit, so
@@ -448,12 +452,13 @@ subscriber-level tests; the head `0669fbb` passed hosted coverage with
 `2828 tests run: 2828 passed, 4 skipped` in 677.4 s (run `48105145906`), with
 `SKIP_TEST_CLUSTER=0` explicit in the coverage lane and the executable success
 case passing in 0.764 s. The pre-merge reconciliation replaces the two
-log-filter tests with six parameterized cases; the head `691b4f5` passed hosted
-coverage with `2832 tests run: 2832 passed, 4 skipped` in 651.0 s (run
-`48173511781`), including all six cases. Hosted CI passed audit, Rust build,
-fmt, Clippy, Whitaker, the compile-fail tests, and the remaining artefact steps
-in the `build` job for each head. The four skips are unchanged from the
-baseline: `pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
+log-filter tests with six parameterized cases and the process-level SVG
+precedence case; the warning head `bb35cd4` and the six-case head `691b4f5`
+passed hosted coverage with 2826 and 2832 tests respectively. The final head is
+expected to run 2833. Hosted CI passed audit, Rust build, fmt, Clippy,
+Whitaker, the compile-fail tests, and the remaining artefact steps in the
+`build` job for each head. The four skips are unchanged from the baseline:
+`pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
 `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache` `live_*` tests
 that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
 with 2812 tests before the CodeRabbit-driven revisions, and `a6af96d` passed
@@ -851,6 +856,8 @@ regression tests passing. The new tests demonstrate:
 - the executable exits successfully on a real generation run, reports the
   written Mermaid path on stdout, writes the snapshot file, and emits no
   failure diagnostics on stderr;
+- an explicit `--skip-svg=false` outranks a true environment value at the
+  process boundary;
 - the default log filter renders the deferred-discovery warning, while an
   explicit restrictive `RUST_LOG` replaces the default and hides it.
 
@@ -951,3 +958,7 @@ v0.12.0.
   unimported ADRs, cargo-orthohelp guides, developers' guide, changelog,
   README, localization README, and example directory. The five digests are
   unchanged.
+- 2026-12-09 (follow-up review): Added the four fragment anchors to the
+  redirect stubs, fixed the users' guide provenance destination, reported
+  malformed `RUST_LOG` values at error level, and added the process-level
+  explicit-false SVG precedence test.

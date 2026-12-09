@@ -29,7 +29,7 @@ destination digest.
 
 | Upstream path                     | Destination                                         | SHA-256                                                            |
 | --------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------ |
-| `docs/users-guide.md`             | `docs/ortho-config/users-guide.md`                  | `cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf` |
+| `docs/users-guide.md`             | `docs/ortho-config/docs/users-guide.md`             | `cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf` |
 | `docs/v0-9-0-migration-guide.md`  | `docs/ortho-config/docs/v0-9-0-migration-guide.md`  | `c174c424f91c055201d6a8ec644b0a3b2c7aa681ffbd052d9d6152d78eb2f49d` |
 | `docs/v0-10-0-migration-guide.md` | `docs/ortho-config/docs/v0-10-0-migration-guide.md` | `b5331aa6cfcc07b3dcd188c620db98d0a1a1f13b0c8ef96d88913d701bca25bf` |
 | `docs/v0-11-0-migration-guide.md` | `docs/ortho-config/docs/v0-11-0-migration-guide.md` | `b19d19d05c644829585e5e78f7972d7d68487ff35501695890ea4fddad5f98da` |

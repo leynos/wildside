@@ -160,3 +160,46 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
     );
     Ok(())
 }
+
+/// Scenario: the environment requests SVG rendering while the flag disables it.
+///
+/// Invariant: an explicit `--skip-svg=false` outranks
+/// `ER_SNAPSHOTS_SKIP_SVG=true`, so the SVG decision reaches `main`. A success
+/// writes the SVG; a missing renderer fails with a renderer diagnostic instead
+/// of silently skipping, which still proves the decision was `render`.
+#[test]
+fn an_explicit_false_skip_svg_flag_overrides_a_true_environment_value() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let output_dir = dir.path().join("er");
+    let output = run_binary(
+        dir.path(),
+        &[
+            OsStr::new("--output-dir"),
+            output_dir.as_os_str(),
+            OsStr::new("--skip-svg=false"),
+        ],
+        &[("ER_SNAPSHOTS_SKIP_SVG", OsStr::new("true"))],
+    )?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    if !output.status.success() && stderr.contains("embedded postgres setup failed") {
+        let _skipped: Option<()> =
+            support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
+        return Ok(());
+    }
+
+    if output.status.success() {
+        let svg = output_dir.join("schema-baseline.svg");
+        assert!(
+            svg.is_file(),
+            "the explicit false flag must render an SVG, got none in {}",
+            output_dir.display()
+        );
+    } else {
+        assert!(
+            stderr.contains("renderer command"),
+            "the failure must come from the renderer, proving the SVG decision reached main; stderr: {stderr}"
+        );
+    }
+    Ok(())
+}

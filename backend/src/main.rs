@@ -13,7 +13,7 @@ use backend::outbound::persistence::{DbPool, PoolConfig};
 use ortho_config::OrthoConfig;
 use std::env;
 use std::net::SocketAddr;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 use tracing_subscriber::{EnvFilter, fmt};
 
 use backend::inbound::http::health::HealthState;
@@ -84,14 +84,17 @@ const DEFAULT_LOG_FILTER: &str = "error,backend::example_data=warn";
 /// Build the application log filter from the supplied `RUST_LOG` value.
 ///
 /// An explicit value replaces the default entirely, including a restrictive
-/// filter that hides the configuration warnings. A malformed value falls back
-/// to the default rather than silently dropping every directive.
-fn log_filter(rust_log: Option<&str>) -> EnvFilter {
+/// filter that hides the configuration warnings. The second element reports
+/// whether the value parsed; a malformed value falls back to the default and
+/// the caller reports the misconfiguration rather than silently dropping every
+/// directive.
+fn log_filter(rust_log: Option<&str>) -> (EnvFilter, bool) {
     match rust_log.map(str::trim) {
-        Some(value) if !value.is_empty() => {
-            EnvFilter::try_new(value).unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER))
-        }
-        _ => EnvFilter::new(DEFAULT_LOG_FILTER),
+        Some(value) if !value.is_empty() => match EnvFilter::try_new(value) {
+            Ok(filter) => (filter, true),
+            Err(_) => (EnvFilter::new(DEFAULT_LOG_FILTER), false),
+        },
+        _ => (EnvFilter::new(DEFAULT_LOG_FILTER), true),
     }
 }
 
@@ -139,12 +142,15 @@ async fn build_db_pool(database_url: Option<String>) -> std::io::Result<Option<D
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     let rust_log = process_env("RUST_LOG");
-    if let Err(e) = fmt()
-        .with_env_filter(log_filter(rust_log.as_deref()))
-        .json()
-        .try_init()
-    {
+    let (filter, is_rust_log_valid) = log_filter(rust_log.as_deref());
+    if let Err(e) = fmt().with_env_filter(filter).json().try_init() {
         warn!(error = %e, "tracing init failed");
+    }
+    if !is_rust_log_valid {
+        error!(
+            rust_log = %rust_log.as_deref().unwrap_or_default(),
+            "invalid RUST_LOG; using the default filter"
+        );
     }
 
     let session_env = DefaultEnv::new();
