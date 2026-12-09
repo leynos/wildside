@@ -294,8 +294,8 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       changing which candidate wins. Added
       `a_deferred_automatic_candidate_failure_is_logged` and corrected the
       users' guide's XDG, Windows and home candidate details.
-- [x] (2026-12-08 12:30Z) Local gates on the repair head: rustdoc, Clippy,
-      the backend Whitaker run, the remaining lint stages, nextest
+- [x] (2026-12-08 12:30Z) Local gates on the repair head `81a7eaf`: rustdoc,
+      Clippy, the backend Whitaker run, the remaining lint stages, nextest
       (`2825 passed, 4 skipped`), and the frontend, workflow-contract, script,
       and action-lint suites passed. The root-workspace Whitaker and
       compile-fail runs were stopped by the two-hour background cap while
@@ -541,16 +541,17 @@ unchanged from the baseline: `pg_embedded_smoke::pg_embedded_cluster_starts`
 (opt-in via `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache`
 `live_*` tests that require `redis-server`. As earlier heads show, `4457ebb`
 passed coverage with 2812 tests before the CodeRabbit-driven revisions, and
-`a6af96d` passed with 2815. Locally, `make check-fmt`, `make spelling`,
-`make markdownlint`, `make nixie`, `make audit`, and `cs delta` pass; rustdoc,
-Clippy, the backend-scoped Whitaker invocation, the remaining lint stages,
-nextest (`2825 passed, 4 skipped`), and the non-Rust suites passed. The
-root-workspace Whitaker and local compile-fail runs were stopped by the
-two-hour background cap while queued for a compile slot; both are green in
-hosted CI on the same code. Every migration-guide section is accounted for in
-the applicability matrix above. Windows path shapes and the `extends` depth
-limit are not applicable: the repository names no Windows-specific
-configuration paths, does not use `extends`, and runs CI on Linux only.
+`a6af96d` passed with 2815. Locally, on the repair head `81a7eaf`,
+`make check-fmt`, `make spelling`, `make markdownlint`, `make nixie`,
+`make audit`, and `cs delta` pass; rustdoc, Clippy, the backend-scoped Whitaker
+invocation, the remaining lint stages, nextest (`2825 passed, 4 skipped`), and
+the non-Rust suites passed. The root-workspace Whitaker and local compile-fail
+runs were stopped by the two-hour background cap while queued for a compile
+slot; both are green in hosted CI on the same code. Every migration-guide
+section is accounted for in the applicability matrix above. Windows path shapes
+and the `extends` depth limit are not applicable: the repository names no
+Windows-specific configuration paths, does not use `extends`, and runs CI on
+Linux only.
 
 Resolved dependency graph before the change:
 
@@ -946,21 +947,21 @@ Dependency acceptance: parsing `Cargo.lock` shows the backend edge to
 `ortho_config 0.12.0` and the only `ortho_config 0.5.0` edge from
 `pg-embed-setup-unpriv 0.5.1`.
 
-Observed local evidence on 2026-12-08 on the repair head: `make check-fmt`
-passed (142 Markdown files unchanged, Rust/Biome/Ruff clean); `make spelling`,
-`make markdownlint`, and `make nixie` passed; `make audit` passed with 0
-vulnerabilities and 45 allowed warnings; `cs delta <base> <head>` reported no
-findings. The local Rust gates ran on the shared admission queue: `cargo doc`
-passed, Clippy passed, the backend-scoped Whitaker invocation passed, the
-architecture, frontend, specification, Python, Makefile, and action lint stages
-passed, and nextest ran `2825 tests: 2825 passed, 4 skipped` in 1172.0 s. The
-non-Rust suites also passed: 676 workflow-contract tests (1 skipped), 142
-script tests (13 skipped), 14 action-lint tests, and the frontend and workspace
-suites. Two commands were stopped by the harness's two-hour background limit
-while still queued for a compile slot: the root-workspace Whitaker invocation
-and the local compile-fail `cargo test`. The hosted `build` job ran both to
-completion green on the same code, so the local gap is limited to those two
-redundant runs.
+Observed local evidence on 2026-12-08 on the repair head `81a7eaf`:
+`make check-fmt` passed (142 Markdown files unchanged, Rust/Biome/Ruff clean);
+`make spelling`, `make markdownlint`, and `make nixie` passed; `make audit`
+passed with 0 vulnerabilities and 45 allowed warnings; `cs delta <base> <head>`
+reported no findings. The local Rust gates ran on the shared admission queue:
+`cargo doc` passed, Clippy passed, the backend-scoped Whitaker invocation
+passed, the architecture, frontend, specification, Python, Makefile, and action
+lint stages passed, and nextest ran `2825 tests: 2825 passed, 4 skipped` in
+1172.0 s. The non-Rust suites also passed: 676 workflow-contract tests (1
+skipped), 142 script tests (13 skipped), 14 action-lint tests, and the frontend
+and workspace suites. Two commands were stopped by the harness's two-hour
+background limit while still queued for a compile slot: the root-workspace
+Whitaker invocation and the local compile-fail `cargo test`. The hosted `build`
+job ran both to completion green on the same code, so the local gap is limited
+to those two redundant runs.
 
 ## Idempotence and recovery
 
@@ -1094,3 +1095,7 @@ v0.12.0.
   classifier and policy are unit-tested, and the binary's error prefix is
   pinned. The CLI suite runs with `SKIP_TEST_CLUSTER=0` in CI; the
   unavailable-cluster path is covered with recorded output.
+- 2026-12-09 (head label): The local gate results are labelled as validation
+  of the repair head `81a7eaf` in the Progress entry, the final summary, and
+  the observed local evidence paragraph, so the 2,825-test local run cannot be
+  read as covering later heads.
