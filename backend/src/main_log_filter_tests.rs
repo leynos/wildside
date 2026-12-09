@@ -129,9 +129,10 @@ fn log_filter_selection(#[case] case: LogFilterCase) {
         expected,
         is_valid,
     } = case;
-    let (filter, is_rust_log_valid) = log_filter(rust_log);
+    let (filter, parse_error) = log_filter(rust_log);
     assert_eq!(
-        is_rust_log_valid, is_valid,
+        parse_error.is_none(),
+        is_valid,
         "RUST_LOG validity for {rust_log:?}"
     );
     let output = render(filter, emit_visibility_events);
@@ -161,14 +162,18 @@ fn log_filter_selection(#[case] case: LogFilterCase) {
 /// reported at error level through the real subscriber.
 #[test]
 fn a_malformed_rust_log_is_reported_under_the_default_filter() {
-    let (filter, is_valid) = log_filter(Some("foo=notalevel"));
-    assert!(!is_valid, "the malformed value must fail to parse");
+    let (filter, parse_error) = log_filter(Some("foo=notalevel"));
+    let parse_error = parse_error.expect("the malformed value must fail to parse");
 
     let output = render(filter, || {
-        report_invalid_rust_log(Some("foo=notalevel"), is_valid);
+        report_invalid_rust_log(Some("foo=notalevel"), Some(&parse_error));
     });
     assert!(
         output.contains("invalid RUST_LOG"),
         "the malformed value must be reported at error level, got: {output}"
+    );
+    assert!(
+        output.contains("parse_error"),
+        "the diagnostic must include the parse error, got: {output}"
     );
 }

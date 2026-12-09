@@ -172,6 +172,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 04:35Z) Third follow-up round: restored the local fragment
+      headings while keeping the anchored upstream section links, included the
+      `RUST_LOG` parse error in the diagnostic, and recorded the lock evidence
+      that `ortho_config` 0.12.0 depends on the single resolved
+      `serde_json` 1.0.157.
 - [x] (2026-12-09 04:06Z) Hosted CI `48222911867` passed every job on
       `0c27911`; coverage ran `2833 tests: 2833 passed, 4 skipped` in 719.3 s,
       including both sequential executable generations and the
@@ -982,3 +987,8 @@ v0.12.0.
   were merged into one sequential test after concurrent `TestCluster::new()`
   calls could not start PostgreSQL. Hosted CI `48222911867` passed with 2833
   tests.
+- 2026-12-09 (third follow-up): Restored the stub headings that the fragment
+  links target, kept the anchored upstream section links, and added the parse
+  error to the malformed-`RUST_LOG` diagnostic. The lock shows `ortho_config`
+  0.12.0 depends on `serde_json`, resolved once at 1.0.157, which is the
+  release that clears RUSTSEC-2026-0649 and RUSTSEC-2026-0650.

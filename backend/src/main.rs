@@ -84,17 +84,16 @@ const DEFAULT_LOG_FILTER: &str = "error,backend::example_data=warn";
 /// Build the application log filter from the supplied `RUST_LOG` value.
 ///
 /// An explicit value replaces the default entirely, including a restrictive
-/// filter that hides the configuration warnings. The second element reports
-/// whether the value parsed; a malformed value falls back to the default and
-/// the caller reports the misconfiguration rather than silently dropping every
-/// directive.
-fn log_filter(rust_log: Option<&str>) -> (EnvFilter, bool) {
+/// filter that hides the configuration warnings. The second element carries a
+/// malformed value's parse error; the caller falls back to the default and
+/// reports the error rather than silently dropping every directive.
+fn log_filter(rust_log: Option<&str>) -> (EnvFilter, Option<String>) {
     match rust_log.map(str::trim) {
         Some(value) if !value.is_empty() => match EnvFilter::try_new(value) {
-            Ok(filter) => (filter, true),
-            Err(_) => (EnvFilter::new(DEFAULT_LOG_FILTER), false),
+            Ok(filter) => (filter, None),
+            Err(error) => (EnvFilter::new(DEFAULT_LOG_FILTER), Some(error.to_string())),
         },
-        _ => (EnvFilter::new(DEFAULT_LOG_FILTER), true),
+        _ => (EnvFilter::new(DEFAULT_LOG_FILTER), None),
     }
 }
 
@@ -102,10 +101,11 @@ fn log_filter(rust_log: Option<&str>) -> (EnvFilter, bool) {
 ///
 /// The error level is visible under the default filter; an explicit filter
 /// that hides errors also hides this diagnostic.
-fn report_invalid_rust_log(rust_log: Option<&str>, is_valid: bool) {
-    if !is_valid {
+fn report_invalid_rust_log(rust_log: Option<&str>, parse_error: Option<&str>) {
+    if let Some(parse_error) = parse_error {
         error!(
             rust_log = %rust_log.unwrap_or_default(),
+            parse_error = %parse_error,
             "invalid RUST_LOG; using the default filter"
         );
     }
@@ -155,11 +155,11 @@ async fn build_db_pool(database_url: Option<String>) -> std::io::Result<Option<D
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     let rust_log = process_env("RUST_LOG");
-    let (filter, is_rust_log_valid) = log_filter(rust_log.as_deref());
+    let (filter, rust_log_error) = log_filter(rust_log.as_deref());
     if let Err(e) = fmt().with_env_filter(filter).json().try_init() {
         warn!(error = %e, "tracing init failed");
     }
-    report_invalid_rust_log(rust_log.as_deref(), is_rust_log_valid);
+    report_invalid_rust_log(rust_log.as_deref(), rust_log_error.as_deref());
 
     let session_env = DefaultEnv::new();
     let session_settings =
