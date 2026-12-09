@@ -75,6 +75,18 @@ fn run_binary(dir: &Path, args: &[&OsStr], envs: &[(&str, &OsStr)]) -> TestResul
     Ok(command.output()?)
 }
 
+/// Report whether `merman-cli` is resolvable on the child's `PATH`.
+///
+/// The renderer is a repository tool rather than a Rust dependency. A local
+/// machine without it still checks the no-SVG path; continuous integration
+/// installs it, so a missing renderer there is a failure.
+fn renderer_is_available() -> bool {
+    let Some(path) = support::process_env("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&path).any(|entry| entry.join("merman-cli").is_file())
+}
+
 /// Scenario: a malformed `ER_SNAPSHOTS_SKIP_SVG` value reaches the loader.
 ///
 /// Invariant: the binary fails before generation and names the malformed
@@ -113,8 +125,9 @@ fn a_malformed_skip_svg_environment_value_fails_the_binary() -> TestResult {
 /// path on stdout, writes the snapshot file, and honours `--skip-svg` by not
 /// writing an SVG. A second run with a true environment value and an explicit
 /// `--skip-svg=false` must render the SVG, proving the flag outranks the
-/// environment. The runs are sequential so only one embedded cluster starts
-/// at a time; an environment that cannot start it skips both only when
+/// environment, unless the local machine lacks `merman-cli` (CI must have it).
+/// The runs are sequential so only one embedded cluster starts at a time; an
+/// environment that cannot start either skips both only when
 /// `SKIP_TEST_CLUSTER` opts out.
 #[test]
 fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult {
@@ -163,6 +176,17 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
 
     // The explicit false flag must outrank a true environment value and render
     // the SVG. Run sequentially so only one embedded cluster starts at a time.
+    // A local machine without `merman-cli` keeps the no-SVG assertions above;
+    // CI installs the tool, so a missing renderer there fails.
+    if !renderer_is_available() {
+        assert!(
+            support::process_env("CI").is_none(),
+            "merman-cli is missing in CI, where the Rust lane installs it; \
+             the SVG precedence case must not be skipped there"
+        );
+        eprintln!("SKIP-TEST-RENDERER: merman-cli is not installed");
+        return Ok(());
+    }
     let svg_output_dir = dir.path().join("er-with-svg");
     let svg_output = run_binary(
         dir.path(),
@@ -173,10 +197,15 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
         ],
         &[("ER_SNAPSHOTS_SKIP_SVG", OsStr::new("true"))],
     )?;
+    let svg_stderr = String::from_utf8_lossy(&svg_output.stderr);
+    if !svg_output.status.success() && svg_stderr.contains("embedded postgres setup failed") {
+        let _skipped: Option<()> =
+            support::cluster_skip::handle_cluster_setup_failure(svg_stderr.trim());
+        return Ok(());
+    }
     assert!(
         svg_output.status.success(),
-        "the explicit false flag must render an SVG, stderr: {}",
-        String::from_utf8_lossy(&svg_output.stderr)
+        "the explicit false flag must render an SVG, stderr: {svg_stderr}"
     );
     let svg = svg_output_dir.join("schema-baseline.svg");
     assert!(

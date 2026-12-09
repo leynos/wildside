@@ -659,9 +659,10 @@ data without rewriting view components.
 > OrthoConfig v0.12.0 with three precedence tiers: built-in defaults, a
 > discovered configuration file selected by `EXAMPLE_DATA_CONFIG_PATH` or the
 > `.example_data.toml` dotfile, and the `EXAMPLE_DATA_` environment layer.
-> Automatic discovery checks `$XDG_CONFIG_HOME/example_data/config.toml` and
-> the other XDG, home, and working-directory candidates before the project
-> dotfile; see the
+> Automatic discovery checks `$XDG_CONFIG_HOME/example_data/config.toml`,
+> the other XDG entries, and the home-directory candidates before the project
+> `.example_data.toml`, which is the only automatic working-directory
+> candidate; see the
 > [users' guide](users-guide.md#example-data-seeding-configuration) for the
 > full order. The derived `er-snapshots` command uses its own `ER_SNAPSHOTS_`
 > configuration and

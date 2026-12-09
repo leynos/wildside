@@ -1,14 +1,16 @@
 # OrthoConfig documentation provenance
 
-The documents in `docs/ortho-config/` are imported verbatim from the
+The five guides under `docs/ortho-config/docs/` are imported verbatim from the
 OrthoConfig project. Contributors read them beside the consumer code so that
 the published configuration contract and the migration notes are available
 without a network fetch. Wildside-specific guidance stays in Wildside's own
 documents; the imported text is never edited.
 
-The files keep their upstream names inside `docs/ortho-config/`, so the
-relative links between the imported guides resolve without rewriting their
-text. Targets that were not imported are mapped to the pinned commit URL below.
+The rest of `docs/ortho-config/` consists of redirect stubs, not imported text:
+each stub names the pinned upstream document it points at. The guides keep
+their upstream names inside the mirror, so the relative links between them
+resolve without rewriting their text. Targets that were not imported are mapped
+to the pinned commit URL below.
 
 ## Source revision
 

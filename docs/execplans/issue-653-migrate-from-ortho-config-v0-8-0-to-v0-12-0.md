@@ -172,6 +172,12 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 10:50Z) Fresh review round: applied the missing-renderer
+      and cluster-skip policies to the second executable run, corrected the
+      D15 file count to 35, limited the provenance verbatim claim to the five
+      guides and named the redirect stubs, corrected the project-dotfile
+      wording, and added the configuration-loader internals subsection to the
+      developers' guide. Recorded the inverse lock evidence for `serde_json`.
 - [x] (2026-12-09 07:35Z) Feature comparison for the four changed warned
       paths: `cargo tree -e features` reports identical enabled features in
       the baseline and current trees for `anyhow` (default, std),
@@ -416,7 +422,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
 - D12. Decision: raise the locked `serde_json` to 1.0.157 in this PR rather
   than ignoring the advisories. Rationale: the audit gate fails closed on the
   two advisories, 1.0.157 is the documented fix, and the update is compatible
-  with the migration. Date/Author: 2026-12-08, agent.
+  with the migration. Inverse lock evidence: 35 packages depend on the single
+  resolved `serde_json`, including `ortho_config` 0.12.0, its macros, and
+  `backend`; the pre-fix lock resolves 1.0.150, for which `cargo audit --file`
+  reports RUSTSEC-2026-0649 and RUSTSEC-2026-0650. Date/Author: 2026-12-08,
+  agent.
 - D13. Decision: add `#[ortho_config(default = false)]` to the `er-snapshots`
   `skip_svg` field. Rationale: v0.12 reports a non-`Option` field without a
   configured default as a missing required value; the explicit default
@@ -435,7 +445,7 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   visibility fixes touch `backend/src/main.rs`,
   `backend/src/main_log_filter_tests.rs`, and `.github/workflows/ci.yml`; and
   the link-preserving layout moves the pre-existing users' guide into
-  `docs/ortho-config/`. The delivered 24 non-ExecPlan files are the documented
+  `docs/ortho-config/`. The delivered 35 non-ExecPlan files are the documented
   scope rather than drift. Date/Author: 2026-12-08, agent.
 - D16. Decision: keep v0.12.0's deferred optional-discovery-error contract,
   pin it with regression tests, and make each deferred failure visible by
@@ -1033,3 +1043,7 @@ v0.12.0.
   and current trees shows identical enabled feature sets on all four warned
   crates whose paths changed; only parent versions and the new `ortho_l10n`
   parents differ. No changed reachability or impact is established.
+- 2026-12-09 (fresh review): Fixed the five findings from the resumed review:
+  the second-run renderer and cluster-skip policies, the D15 count, the
+  provenance stub distinction, the project-dotfile wording, and the missing
+  configuration-loader internals documentation.

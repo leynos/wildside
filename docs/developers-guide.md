@@ -643,6 +643,39 @@ mutate the process environment or working directory. An injected map must pin
 process working directory or a candidate from the host configuration
 directories.
 
+#### Configuration loader internals
+
+`backend/src/example_data/config.rs` builds the `EXAMPLE_DATA_` provider in
+`env_provider(source)`: `CsvEnv::prefixed("EXAMPLE_DATA_")` with upper-cased
+ASCII keys and `__` nesting over a `SharedScanEnvSource`. Production passes
+`process_scan_env_source()`; tests pass an `Arc<MapEnv>`. Both go through the
+same builder, so the provider tests exercise the production chain.
+
+`backend/src/example_data/config_test_support.rs` holds the hermetic fixtures
+shared by `config_tests.rs`, `config_discovery_tests.rs`, and
+`config_env_tests.rs`. `hermetic_env` pins the working directory and the XDG
+and HOME variables into a temporary directory, `load_with_env_layer` loads
+through the injected sources, and the `write_*_config_file` helpers plant
+configuration files without touching the host. Use these helpers rather than
+mutating the process environment or working directory.
+
+`backend/src/main.rs` owns the runtime logging boundary. `DEFAULT_LOG_FILTER` is
+`error,backend::example_data=warn`, so the deferred-discovery warning stays
+visible while other targets keep the historical error level. `log_filter`
+honours an explicit `RUST_LOG`, trims it, and falls back to the default for an
+empty, whitespace-only, or malformed value; `report_invalid_rust_log` logs the
+parse error at error level under that fallback. `main_log_filter_tests.rs`
+asserts the visibility and diagnostic behaviour through the real `fmt`
+subscriber.
+
+`backend/tests/er_snapshots_cli.rs` runs the compiled binary as a child
+process. It clears the child environment, points `HOME` and the XDG variables
+into a temporary directory, forwards only the runner variables the embedded
+cluster needs, and runs the two generations sequentially so one cluster starts
+at a time. Cluster setup failures go through
+`cluster_skip::handle_cluster_setup_failure`, and a missing `merman-cli` skips
+only the SVG assertion locally; CI must have the renderer.
+
 The upstream user's guide, the four intervening migration guides, and their
 provenance record are indexed from `docs/contents.md`. Read
 `docs/ortho-config-doc-provenance.md` before re-importing them; the imported
