@@ -172,6 +172,9 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 11:00Z) CodeScene Large Method: split the executable
+      generation test into `assert_no_svg_generation` and
+      `assert_svg_generation` helpers, leaving a five-line test body.
 - [x] (2026-12-09 10:50Z) Fresh review round: applied the missing-renderer
       and cluster-skip policies to the second executable run, corrected the
       D15 file count to 35, limited the provenance verbatim claim to the five
@@ -1047,3 +1050,5 @@ v0.12.0.
   the second-run renderer and cluster-skip policies, the D15 count, the
   provenance stub distinction, the project-dotfile wording, and the missing
   configuration-loader internals documentation.
+- 2026-12-09 (CodeScene): Split the generation test into two helpers to clear
+  the Large Method threshold.

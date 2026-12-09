@@ -119,22 +119,11 @@ fn a_malformed_skip_svg_environment_value_fails_the_binary() -> TestResult {
     Ok(())
 }
 
-/// Scenario: the binary generates a snapshot against its embedded database.
-///
-/// Invariant: the process exits successfully, reports the written Mermaid
-/// path on stdout, writes the snapshot file, and honours `--skip-svg` by not
-/// writing an SVG. A second run with a true environment value and an explicit
-/// `--skip-svg=false` must render the SVG, proving the flag outranks the
-/// environment, unless the local machine lacks `merman-cli` (CI must have it).
-/// The runs are sequential so only one embedded cluster starts at a time; an
-/// environment that cannot start either skips both only when
-/// `SKIP_TEST_CLUSTER` opts out.
-#[test]
-fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult {
-    let dir = tempfile::tempdir()?;
-    let output_dir = dir.path().join("er");
+/// Run the binary with `--skip-svg` and assert the Mermaid-only outcome.
+fn assert_no_svg_generation(dir: &Path) -> TestResult {
+    let output_dir = dir.join("er");
     let output = run_binary(
-        dir.path(),
+        dir,
         &[
             OsStr::new("--output-dir"),
             output_dir.as_os_str(),
@@ -173,11 +162,15 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
         !output_dir.join("schema-baseline.svg").exists(),
         "--skip-svg must not write an SVG snapshot"
     );
+    Ok(())
+}
 
-    // The explicit false flag must outrank a true environment value and render
-    // the SVG. Run sequentially so only one embedded cluster starts at a time.
-    // A local machine without `merman-cli` keeps the no-SVG assertions above;
-    // CI installs the tool, so a missing renderer there fails.
+/// Run the binary with a true environment value and `--skip-svg=false`.
+///
+/// The explicit false flag must outrank the environment and render the SVG. A
+/// local machine without `merman-cli` skips only this run; CI installs the
+/// renderer, so a missing tool there fails.
+fn assert_svg_generation(dir: &Path) -> TestResult {
     if !renderer_is_available() {
         assert!(
             support::process_env("CI").is_none(),
@@ -187,31 +180,49 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
         eprintln!("SKIP-TEST-RENDERER: merman-cli is not installed");
         return Ok(());
     }
-    let svg_output_dir = dir.path().join("er-with-svg");
-    let svg_output = run_binary(
-        dir.path(),
+
+    let output_dir = dir.join("er-with-svg");
+    let output = run_binary(
+        dir,
         &[
             OsStr::new("--output-dir"),
-            svg_output_dir.as_os_str(),
+            output_dir.as_os_str(),
             OsStr::new("--skip-svg=false"),
         ],
         &[("ER_SNAPSHOTS_SKIP_SVG", OsStr::new("true"))],
     )?;
-    let svg_stderr = String::from_utf8_lossy(&svg_output.stderr);
-    if !svg_output.status.success() && svg_stderr.contains("embedded postgres setup failed") {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    if !output.status.success() && stderr.contains("embedded postgres setup failed") {
         let _skipped: Option<()> =
-            support::cluster_skip::handle_cluster_setup_failure(svg_stderr.trim());
+            support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
         return Ok(());
     }
+
     assert!(
-        svg_output.status.success(),
-        "the explicit false flag must render an SVG, stderr: {svg_stderr}"
+        output.status.success(),
+        "the explicit false flag must render an SVG, stderr: {stderr}"
     );
-    let svg = svg_output_dir.join("schema-baseline.svg");
+    let svg = output_dir.join("schema-baseline.svg");
     assert!(
         svg.is_file(),
         "the explicit false flag must write {}, got none",
         svg.display()
     );
+    Ok(())
+}
+
+/// Scenario: the binary generates snapshots against its embedded database.
+///
+/// Invariant: the Mermaid-only run succeeds and writes no SVG; the second run
+/// proves `--skip-svg=false` outranks a true environment value and renders the
+/// SVG. The runs are sequential so only one embedded cluster starts at a time;
+/// an environment that cannot start either skips both only when
+/// `SKIP_TEST_CLUSTER` opts out.
+#[test]
+fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    assert_no_svg_generation(dir.path())?;
+    assert_svg_generation(dir.path())?;
     Ok(())
 }
