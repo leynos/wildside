@@ -172,6 +172,10 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 04:06Z) Hosted CI `48222911867` passed every job on
+      `0c27911`; coverage ran `2833 tests: 2833 passed, 4 skipped` in 719.3 s,
+      including both sequential executable generations and the
+      malformed-`RUST_LOG` diagnostic.
 - [x] (2026-12-09 03:35Z) Second follow-up round: linked the stub sections to
       the anchored upstream URLs, extracted `report_invalid_rust_log` and
       tested its diagnostic, reduced the filter test to one case-struct
@@ -974,3 +978,7 @@ v0.12.0.
   malformed-`RUST_LOG` diagnostic through the real subscriber, restructured the
   filter cases to satisfy Clippy's argument limit and CodeScene, and required
   the rendered SVG in the precedence test.
+- 2026-12-09 (sequential executable test): The two cluster-bootstrapping tests
+  were merged into one sequential test after concurrent `TestCluster::new()`
+  calls could not start PostgreSQL. Hosted CI `48222911867` passed with 2833
+  tests.
