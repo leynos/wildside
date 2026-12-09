@@ -215,6 +215,22 @@ fn assert_svg_generation(dir: &Path) -> TestResult {
     Ok(())
 }
 
+/// Run the Mermaid-only generation, then the SVG run unless the first skipped.
+///
+/// The first run reports a cluster skip so the SVG run never starts against a
+/// cluster that is known to be unavailable; the injected closures make that
+/// control flow testable without a live cluster.
+fn run_generations(
+    dir: &Path,
+    no_svg: impl FnOnce(&Path) -> TestResult<bool>,
+    svg: impl FnOnce(&Path) -> TestResult,
+) -> TestResult {
+    if no_svg(dir)? {
+        return Ok(());
+    }
+    svg(dir)
+}
+
 /// Scenario: the binary generates snapshots against its embedded database.
 ///
 /// Invariant: the Mermaid-only run succeeds and writes no SVG; the second run
@@ -225,9 +241,27 @@ fn assert_svg_generation(dir: &Path) -> TestResult {
 #[test]
 fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult {
     let dir = tempfile::tempdir()?;
-    if assert_no_svg_generation(dir.path())? {
-        return Ok(());
-    }
-    assert_svg_generation(dir.path())?;
+    run_generations(dir.path(), assert_no_svg_generation, assert_svg_generation)
+}
+
+/// Scenario: the first generation skips because the cluster is unavailable.
+///
+/// Invariant: the SVG run does not start after a first-run skip.
+#[test]
+fn a_first_run_skip_prevents_the_svg_run() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut is_svg_called = false;
+    run_generations(
+        dir.path(),
+        |_| Ok(true),
+        |_| {
+            is_svg_called = true;
+            Ok(())
+        },
+    )?;
+    assert!(
+        !is_svg_called,
+        "the SVG run must not start after the first run skipped"
+    );
     Ok(())
 }

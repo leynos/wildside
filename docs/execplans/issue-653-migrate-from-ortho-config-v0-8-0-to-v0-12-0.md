@@ -172,6 +172,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 11:45Z) Added `run_generations` with injected generation
+      closures and a regression test proving a first-run cluster skip prevents
+      the SVG run. Confirmed the `main-required-checks` ruleset requires only
+      the `build` status; the separate `dependabot-automerge` startup failure
+      is not a required check.
 - [x] (2026-12-09 11:15Z) Propagated the first-run cluster skip out of
       `assert_no_svg_generation` so the SVG run does not start, and named the
       remaining `config_test_support.rs` helpers in the developers' guide.
@@ -1058,3 +1063,5 @@ v0.12.0.
 - 2026-12-09 (skip propagation): `assert_no_svg_generation` reports a cluster
   skip to its caller, and the developers' guide names the remaining hermetic
   fixtures.
+- 2026-12-09 (skip regression): The generation control flow is injectable and
+  covered by a no-cluster test; the ruleset requires only `build`.
