@@ -14,6 +14,8 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use rstest::rstest;
+
 mod support {
     //! Minimal view of the shared test helpers.
     //!
@@ -32,6 +34,38 @@ mod support {
 }
 
 type TestResult<T = ()> = Result<T, Box<dyn StdError>>;
+
+/// Classification of a generation run's raw outcome.
+#[derive(Debug, PartialEq, Eq)]
+enum GenerationFailure {
+    /// The run succeeded.
+    Succeeded,
+    /// The embedded cluster could not start and the suite may skip it.
+    ClusterSkipped,
+    /// The embedded cluster could not start and skipping is not permitted.
+    ClusterUnavailable,
+    /// Any other failure.
+    Other,
+}
+
+/// Classify a generation run from its exit status and stderr.
+fn classify_generation_failure(
+    is_success: bool,
+    stderr: &str,
+    may_skip_cluster: bool,
+) -> GenerationFailure {
+    if is_success {
+        return GenerationFailure::Succeeded;
+    }
+    if stderr.contains("embedded postgres setup failed") {
+        return if may_skip_cluster {
+            GenerationFailure::ClusterSkipped
+        } else {
+            GenerationFailure::ClusterUnavailable
+        };
+    }
+    GenerationFailure::Other
+}
 
 /// Forward one variable from the test process to the child when it is set.
 ///
@@ -73,18 +107,6 @@ fn run_binary(dir: &Path, args: &[&OsStr], envs: &[(&str, &OsStr)]) -> TestResul
         forward(&mut command, name);
     }
     Ok(command.output()?)
-}
-
-/// Report whether `merman-cli` is resolvable on the child's `PATH`.
-///
-/// The renderer is a repository tool rather than a Rust dependency. A local
-/// machine without it still checks the no-SVG path; continuous integration
-/// installs it, so a missing renderer there is a failure.
-fn renderer_is_available() -> bool {
-    let Some(path) = support::process_env("PATH") else {
-        return false;
-    };
-    std::env::split_paths(&path).any(|entry| entry.join("merman-cli").is_file())
 }
 
 /// Scenario: a malformed `ER_SNAPSHOTS_SKIP_SVG` value reaches the loader.
@@ -136,10 +158,17 @@ fn assert_no_svg_generation(dir: &Path) -> TestResult<bool> {
     )?;
     let stderr = String::from_utf8_lossy(&output.stderr);
 
-    if !output.status.success() && stderr.contains("embedded postgres setup failed") {
-        let _skipped: Option<()> =
-            support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
-        return Ok(true);
+    match classify_generation_failure(
+        output.status.success(),
+        &stderr,
+        support::cluster_skip::should_skip_test_cluster(),
+    ) {
+        GenerationFailure::ClusterSkipped => return Ok(true),
+        GenerationFailure::ClusterUnavailable => {
+            let _skipped: Option<()> =
+                support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
+        }
+        GenerationFailure::Succeeded | GenerationFailure::Other => {}
     }
 
     assert!(
@@ -170,20 +199,10 @@ fn assert_no_svg_generation(dir: &Path) -> TestResult<bool> {
 
 /// Run the binary with a true environment value and `--skip-svg=false`.
 ///
-/// The explicit false flag must outrank the environment and render the SVG. A
-/// local machine without `merman-cli` skips only this run; CI installs the
-/// renderer, so a missing tool there fails.
+/// The explicit false flag must outrank the environment and render the SVG.
+/// The renderer `merman-cli` is a repository tool, so the run requires it to be
+/// installed; there is no silent local pass for this precedence case.
 fn assert_svg_generation(dir: &Path) -> TestResult {
-    if !renderer_is_available() {
-        assert!(
-            support::process_env("CI").is_none(),
-            "merman-cli is missing in CI, where the Rust lane installs it; \
-             the SVG precedence case must not be skipped there"
-        );
-        eprintln!("SKIP-TEST-RENDERER: merman-cli is not installed");
-        return Ok(());
-    }
-
     let output_dir = dir.join("er-with-svg");
     let output = run_binary(
         dir,
@@ -196,10 +215,17 @@ fn assert_svg_generation(dir: &Path) -> TestResult {
     )?;
     let stderr = String::from_utf8_lossy(&output.stderr);
 
-    if !output.status.success() && stderr.contains("embedded postgres setup failed") {
-        let _skipped: Option<()> =
-            support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
-        return Ok(());
+    match classify_generation_failure(
+        output.status.success(),
+        &stderr,
+        support::cluster_skip::should_skip_test_cluster(),
+    ) {
+        GenerationFailure::ClusterSkipped => return Ok(()),
+        GenerationFailure::ClusterUnavailable => {
+            let _skipped: Option<()> =
+                support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
+        }
+        GenerationFailure::Succeeded | GenerationFailure::Other => {}
     }
 
     assert!(
@@ -253,7 +279,12 @@ fn a_first_run_skip_prevents_the_svg_run() -> TestResult {
     let mut is_svg_called = false;
     run_generations(
         dir.path(),
-        |_| Ok(true),
+        |_| {
+            Ok(
+                classify_generation_failure(false, "embedded postgres setup failed: test", true)
+                    == GenerationFailure::ClusterSkipped,
+            )
+        },
         |_| {
             is_svg_called = true;
             Ok(())
@@ -264,4 +295,42 @@ fn a_first_run_skip_prevents_the_svg_run() -> TestResult {
         "the SVG run must not start after the first run skipped"
     );
     Ok(())
+}
+
+/// Scenario: a generation run's raw outcome is classified.
+///
+/// Invariant: only an embedded-cluster setup failure can skip, and only when
+/// the suite permits skipping; every other failure is fatal.
+#[rstest]
+#[case::success(true, "", true, GenerationFailure::Succeeded)]
+#[case::cluster_skip(
+    false,
+    "embedded postgres setup failed: test",
+    true,
+    GenerationFailure::ClusterSkipped
+)]
+#[case::cluster_fatal(
+    false,
+    "embedded postgres setup failed: test",
+    false,
+    GenerationFailure::ClusterUnavailable
+)]
+#[case::other(
+    false,
+    "renderer command 'merman-cli' failed",
+    true,
+    GenerationFailure::Other
+)]
+fn generation_failure_classification(
+    #[case] is_success: bool,
+    #[case] stderr: &str,
+    #[case] may_skip_cluster: bool,
+    #[case] expected: GenerationFailure,
+) {
+    assert_eq!(
+        classify_generation_failure(is_success, stderr, may_skip_cluster),
+        expected,
+        "classification for success={is_success}, stderr={stderr:?}, \
+         may_skip={may_skip_cluster}"
+    );
 }

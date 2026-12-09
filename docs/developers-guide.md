@@ -676,9 +676,10 @@ subscriber.
 process. It clears the child environment, points `HOME` and the XDG variables
 into a temporary directory, forwards only the runner variables the embedded
 cluster needs, and runs the two generations sequentially so one cluster starts
-at a time. Cluster setup failures go through
-`cluster_skip::handle_cluster_setup_failure`, and a missing `merman-cli` skips
-only the SVG assertion locally; CI must have the renderer.
+at a time. Cluster setup failures are classified by
+`classify_generation_failure` and routed through
+`cluster_skip::handle_cluster_setup_failure`, and the SVG case requires the
+repository's `merman-cli` renderer.
 
 The upstream user's guide, the four intervening migration guides, and their
 provenance record are indexed from `docs/contents.md`. Read

@@ -172,6 +172,11 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 14:30Z) Testing pre-merge error: extracted
+      `classify_generation_failure` as a pure classification and covered its
+      four outcomes (success, cluster skip, cluster fatal, other), rewrote the
+      skip regression to drive that classifier, and removed the silent local
+      pass so the SVG precedence case requires `merman-cli`.
 - [x] (2026-12-09 12:02Z) Hosted CI `48293652030` passed every job on
       `4bb7f95`; coverage ran `2834 tests: 2834 passed, 4 skipped` in 659.0 s.
 - [x] (2026-12-09 11:45Z) Added `run_generations` with injected generation
@@ -1071,3 +1076,6 @@ v0.12.0.
   covered by a no-cluster test; the ruleset requires only `build`.
 - 2026-12-09 (final run): Hosted CI `48293652030` passed on `4bb7f95` with
   2834 tests, including the skip regression.
+- 2026-12-09 (skip classification): The first-run cluster-skip decision is a
+  pure, tested classifier; the SVG precedence case requires the renderer. The
+  `main` logging wiring remains covered at helper level only.
