@@ -58,14 +58,6 @@ fn render(filter: EnvFilter, emit: impl FnOnce()) -> String {
     String::from_utf8(bytes).expect("log output must be UTF-8")
 }
 
-/// Scenario: `RUST_LOG` is unset, empty, blank, malformed, informational, or
-/// error-only.
-///
-/// Invariant: the default keeps the configuration warning visible while
-/// hiding unrelated events; an explicit value replaces the default, with
-/// surrounding whitespace trimmed; a malformed value falls back to the
-/// default instead of silently disabling every directive.
-#[rstest]
 /// The visibility a case expects from the selected filter.
 #[derive(Debug, Clone, Copy)]
 enum Expected {
@@ -117,6 +109,14 @@ fn emit_visibility_events() {
     tracing::info!(target: "backend::inbound::http", "unrelated info");
 }
 
+/// Scenario: `RUST_LOG` is unset, empty, blank, malformed, informational, or
+/// error-only.
+///
+/// Invariant: the default keeps the configuration warning visible while
+/// hiding unrelated events; an explicit value replaces the default, with
+/// surrounding whitespace trimmed; a malformed value falls back to the
+/// default instead of silently disabling every directive.
+#[rstest]
 #[case::unset(LogFilterCase::new(None, Expected::Default, true))]
 #[case::empty(LogFilterCase::new(Some(""), Expected::Default, true))]
 #[case::whitespace(LogFilterCase::new(Some("   "), Expected::Default, true))]
