@@ -1099,3 +1099,7 @@ v0.12.0.
   of the repair head `81a7eaf` in the Progress entry, the final summary, and
   the observed local evidence paragraph, so the 2,825-test local run cannot be
   read as covering later heads.
+- 2026-12-09 (observable-skip run): Hosted coverage `48364824394` on `5ade037`
+  passed `2841 tests: 2841 passed, 4 skipped` in 653.3 s, including the marker,
+  fatal-policy, and Display-prefix tests. The run's `build` job was superseded
+  by the next head's run, so this result is coverage evidence only.
