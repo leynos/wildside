@@ -172,6 +172,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 07:35Z) Feature comparison for the four changed warned
+      paths: `cargo tree -e features` reports identical enabled features in
+      the baseline and current trees for `anyhow` (default, std),
+      `pin-project-lite` (default), `rustix` (alloc, default, fs, process,
+      std, termios, time), and `unsafe-libyaml` (default). The workspace builds
+      for the host Linux target, and the lock diff adds no target-specific
+      dependency, so the target set is unchanged.
 - [x] (2026-12-09 06:05Z) Warned-dependency comparison: reverse dependency
       closures were compared for all 21 distinct warned crates. Four crates
       change ancestors because `ortho_config` moves from 0.8.0 to 0.12.0
@@ -1022,3 +1029,7 @@ v0.12.0.
   warned crate keeps its version and none is newly introduced. The blank-value
   mutation run did not obtain a compiler slot and was stopped, so it is
   recorded as unavailable rather than passed.
+- 2026-12-09 (warned features): `cargo tree -e features` over the baseline
+  and current trees shows identical enabled feature sets on all four warned
+  crates whose paths changed; only parent versions and the new `ortho_l10n`
+  parents differ. No changed reachability or impact is established.
