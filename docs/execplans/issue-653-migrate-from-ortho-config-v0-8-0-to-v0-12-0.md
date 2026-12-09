@@ -172,6 +172,13 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 17:45Z) Observable-skip round: every cluster-skip branch
+      now reports `SKIP-TEST-CLUSTER` through `skip_marker`, the policy is a
+      testable `apply_generation_policy`, a recorded cluster failure drives
+      the real no-SVG path, the fatal policy is covered by a panic test, and
+      the `EmbeddedPostgres` Display prefix is asserted. CI runs the suite
+      with `SKIP_TEST_CLUSTER=0`; the unavailable-cluster path is covered by
+      the recorded output tests.
 - [x] (2026-12-09 14:47Z) Hosted CI `48322687896` passed every job on
       `5325bf4`; coverage ran `2838 tests: 2838 passed, 4 skipped` in 665.1 s.
 - [x] (2026-12-09 14:30Z) Testing pre-merge error: extracted
@@ -1083,3 +1090,7 @@ v0.12.0.
   `main` logging wiring remains covered at helper level only.
 - 2026-12-09 (classification run): Hosted CI `48322687896` passed with 2838
   tests, including the four classification cases.
+- 2026-12-09 (observable skip): The skip branches print the suite marker, the
+  classifier and policy are unit-tested, and the binary's error prefix is
+  pinned. The CLI suite runs with `SKIP_TEST_CLUSTER=0` in CI; the
+  unavailable-cluster path is covered with recorded output.

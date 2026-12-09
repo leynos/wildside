@@ -14,8 +14,6 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use rstest::rstest;
-
 mod support {
     //! Minimal view of the shared test helpers.
     //!
@@ -33,39 +31,12 @@ mod support {
     pub mod cluster_skip;
 }
 
+#[path = "support/er_snapshots_skip.rs"]
+mod skip;
+
+use skip::{RunOutcome, apply_generation_policy, skip_marker};
+
 type TestResult<T = ()> = Result<T, Box<dyn StdError>>;
-
-/// Classification of a generation run's raw outcome.
-#[derive(Debug, PartialEq, Eq)]
-enum GenerationFailure {
-    /// The run succeeded.
-    Succeeded,
-    /// The embedded cluster could not start and the suite may skip it.
-    ClusterSkipped,
-    /// The embedded cluster could not start and skipping is not permitted.
-    ClusterUnavailable,
-    /// Any other failure.
-    Other,
-}
-
-/// Classify a generation run from its exit status and stderr.
-fn classify_generation_failure(
-    is_success: bool,
-    stderr: &str,
-    may_skip_cluster: bool,
-) -> GenerationFailure {
-    if is_success {
-        return GenerationFailure::Succeeded;
-    }
-    if stderr.contains("embedded postgres setup failed") {
-        return if may_skip_cluster {
-            GenerationFailure::ClusterSkipped
-        } else {
-            GenerationFailure::ClusterUnavailable
-        };
-    }
-    GenerationFailure::Other
-}
 
 /// Forward one variable from the test process to the child when it is set.
 ///
@@ -141,34 +112,27 @@ fn a_malformed_skip_svg_environment_value_fails_the_binary() -> TestResult {
     Ok(())
 }
 
-/// Run the binary with `--skip-svg` and assert the Mermaid-only outcome.
+/// Run the no-SVG generation through `run` and apply the skip policy.
 ///
 /// Returns `true` when the run skipped because the embedded cluster is
-/// unavailable, so the caller can stop before the SVG run starts.
-fn assert_no_svg_generation(dir: &Path) -> TestResult<bool> {
+/// unavailable, reporting the `SKIP-TEST-CLUSTER` marker. The injected `run`
+/// lets a test drive a recorded cluster failure without a live cluster.
+fn assert_no_svg_generation_with(
+    dir: &Path,
+    may_skip_cluster: bool,
+    run: impl FnOnce() -> TestResult<Output>,
+) -> TestResult<bool> {
     let output_dir = dir.join("er");
-    let output = run_binary(
-        dir,
-        &[
-            OsStr::new("--output-dir"),
-            output_dir.as_os_str(),
-            OsStr::new("--skip-svg"),
-        ],
-        &[],
-    )?;
+    let output = run()?;
     let stderr = String::from_utf8_lossy(&output.stderr);
-
-    match classify_generation_failure(
+    let outcome = apply_generation_policy(
         output.status.success(),
         &stderr,
-        support::cluster_skip::should_skip_test_cluster(),
-    ) {
-        GenerationFailure::ClusterSkipped => return Ok(true),
-        GenerationFailure::ClusterUnavailable => {
-            let _skipped: Option<()> =
-                support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
-        }
-        GenerationFailure::Succeeded | GenerationFailure::Other => {}
+        may_skip_cluster,
+        &mut |reason| eprintln!("{}", skip_marker(reason)),
+    );
+    if outcome == RunOutcome::SkippedCluster {
+        return Ok(true);
     }
 
     assert!(
@@ -197,6 +161,29 @@ fn assert_no_svg_generation(dir: &Path) -> TestResult<bool> {
     Ok(false)
 }
 
+/// Run the binary with `--skip-svg` and assert the Mermaid-only outcome.
+///
+/// Returns `true` when the run skipped because the embedded cluster is
+/// unavailable, so the caller can stop before the SVG run starts.
+fn assert_no_svg_generation(dir: &Path) -> TestResult<bool> {
+    let output_dir = dir.join("er");
+    assert_no_svg_generation_with(
+        dir,
+        support::cluster_skip::should_skip_test_cluster(),
+        || {
+            run_binary(
+                dir,
+                &[
+                    OsStr::new("--output-dir"),
+                    output_dir.as_os_str(),
+                    OsStr::new("--skip-svg"),
+                ],
+                &[],
+            )
+        },
+    )
+}
+
 /// Run the binary with a true environment value and `--skip-svg=false`.
 ///
 /// The explicit false flag must outrank the environment and render the SVG.
@@ -214,18 +201,14 @@ fn assert_svg_generation(dir: &Path) -> TestResult {
         &[("ER_SNAPSHOTS_SKIP_SVG", OsStr::new("true"))],
     )?;
     let stderr = String::from_utf8_lossy(&output.stderr);
-
-    match classify_generation_failure(
+    let outcome = apply_generation_policy(
         output.status.success(),
         &stderr,
         support::cluster_skip::should_skip_test_cluster(),
-    ) {
-        GenerationFailure::ClusterSkipped => return Ok(()),
-        GenerationFailure::ClusterUnavailable => {
-            let _skipped: Option<()> =
-                support::cluster_skip::handle_cluster_setup_failure(stderr.trim());
-        }
-        GenerationFailure::Succeeded | GenerationFailure::Other => {}
+        &mut |reason| eprintln!("{}", skip_marker(reason)),
+    );
+    if outcome == RunOutcome::SkippedCluster {
+        return Ok(());
     }
 
     assert!(
@@ -270,21 +253,30 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
     run_generations(dir.path(), assert_no_svg_generation, assert_svg_generation)
 }
 
+/// Build a recorded embedded-cluster setup failure.
+#[cfg(unix)]
+fn cluster_failure_output() -> Output {
+    use std::os::unix::process::ExitStatusExt;
+
+    Output {
+        status: std::process::ExitStatus::from_raw(1),
+        stdout: Vec::new(),
+        stderr: b"embedded postgres setup failed: test".to_vec(),
+    }
+}
+
 /// Scenario: the first generation skips because the cluster is unavailable.
 ///
-/// Invariant: the SVG run does not start after a first-run skip.
+/// Invariant: the real no-SVG classifier and policy report the skip, and the
+/// SVG run does not start.
+#[cfg(unix)]
 #[test]
 fn a_first_run_skip_prevents_the_svg_run() -> TestResult {
     let dir = tempfile::tempdir()?;
     let mut is_svg_called = false;
     run_generations(
         dir.path(),
-        |_| {
-            Ok(
-                classify_generation_failure(false, "embedded postgres setup failed: test", true)
-                    == GenerationFailure::ClusterSkipped,
-            )
-        },
+        |path| assert_no_svg_generation_with(path, true, || Ok(cluster_failure_output())),
         |_| {
             is_svg_called = true;
             Ok(())
@@ -295,42 +287,4 @@ fn a_first_run_skip_prevents_the_svg_run() -> TestResult {
         "the SVG run must not start after the first run skipped"
     );
     Ok(())
-}
-
-/// Scenario: a generation run's raw outcome is classified.
-///
-/// Invariant: only an embedded-cluster setup failure can skip, and only when
-/// the suite permits skipping; every other failure is fatal.
-#[rstest]
-#[case::success(true, "", true, GenerationFailure::Succeeded)]
-#[case::cluster_skip(
-    false,
-    "embedded postgres setup failed: test",
-    true,
-    GenerationFailure::ClusterSkipped
-)]
-#[case::cluster_fatal(
-    false,
-    "embedded postgres setup failed: test",
-    false,
-    GenerationFailure::ClusterUnavailable
-)]
-#[case::other(
-    false,
-    "renderer command 'merman-cli' failed",
-    true,
-    GenerationFailure::Other
-)]
-fn generation_failure_classification(
-    #[case] is_success: bool,
-    #[case] stderr: &str,
-    #[case] may_skip_cluster: bool,
-    #[case] expected: GenerationFailure,
-) {
-    assert_eq!(
-        classify_generation_failure(is_success, stderr, may_skip_cluster),
-        expected,
-        "classification for success={is_success}, stderr={stderr:?}, \
-         may_skip={may_skip_cluster}"
-    );
 }

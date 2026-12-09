@@ -207,6 +207,20 @@ fn cleanup(path: PathBuf) {
 }
 
 #[test]
+fn the_embedded_postgres_error_names_the_setup_failure() {
+    let error = SnapshotGenerationError::EmbeddedPostgres {
+        message: "boom".to_owned(),
+    };
+
+    assert!(
+        error
+            .to_string()
+            .starts_with("embedded postgres setup failed"),
+        "the CLI skip classifier matches this prefix, got: {error}"
+    );
+}
+
+#[test]
 fn the_default_renderer_runs_the_browser_free_merman_cli() {
     let renderer = CommandMermaidRenderer::default();
 
