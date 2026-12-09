@@ -172,6 +172,8 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 12:02Z) Hosted CI `48293652030` passed every job on
+      `4bb7f95`; coverage ran `2834 tests: 2834 passed, 4 skipped` in 659.0 s.
 - [x] (2026-12-09 11:45Z) Added `run_generations` with injected generation
       closures and a regression test proving a first-run cluster skip prevents
       the SVG run. Confirmed the `main-required-checks` ruleset requires only
@@ -515,8 +517,10 @@ subscriber-level tests; the head `0669fbb` passed hosted coverage with
 case passing in 0.764 s. The pre-merge reconciliation replaces the two
 log-filter tests with six parameterized cases and the process-level SVG
 precedence case; the warning head `bb35cd4` and the six-case head `691b4f5`
-passed hosted coverage with 2826 and 2832 tests respectively. The final head is
-expected to run 2833. Hosted CI passed audit, Rust build, fmt, Clippy,
+passed hosted coverage with 2826 and 2832 tests respectively. The final head
+`4bb7f95` passed with `2834 tests run: 2834 passed, 4 skipped` in 659.0 s (run
+`48293652030`), including the first-run skip regression and the combined
+executable generation test. Hosted CI passed audit, Rust build, fmt, Clippy,
 Whitaker, the compile-fail tests, and the remaining artefact steps in the
 `build` job for each head. The four skips are unchanged from the baseline:
 `pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
@@ -1065,3 +1069,5 @@ v0.12.0.
   fixtures.
 - 2026-12-09 (skip regression): The generation control flow is injectable and
   covered by a no-cluster test; the ruleset requires only `build`.
+- 2026-12-09 (final run): Hosted CI `48293652030` passed on `4bb7f95` with
+  2834 tests, including the skip regression.
