@@ -172,6 +172,8 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
       compile-fail tests, artefacts), coverage
       (`2825 tests run: 2825 passed, 4 skipped` in 726.7 s, ratchet
       satisfied), and the pagination image.
+- [x] (2026-12-09 14:47Z) Hosted CI `48322687896` passed every job on
+      `5325bf4`; coverage ran `2838 tests: 2838 passed, 4 skipped` in 665.1 s.
 - [x] (2026-12-09 14:30Z) Testing pre-merge error: extracted
       `classify_generation_failure` as a pure classification and covered its
       four outcomes (success, cluster skip, cluster fatal, other), rewrote the
@@ -523,25 +525,25 @@ case passing in 0.764 s. The pre-merge reconciliation replaces the two
 log-filter tests with six parameterized cases and the process-level SVG
 precedence case; the warning head `bb35cd4` and the six-case head `691b4f5`
 passed hosted coverage with 2826 and 2832 tests respectively. The final head
-`4bb7f95` passed with `2834 tests run: 2834 passed, 4 skipped` in 659.0 s (run
-`48293652030`), including the first-run skip regression and the combined
-executable generation test. Hosted CI passed audit, Rust build, fmt, Clippy,
-Whitaker, the compile-fail tests, and the remaining artefact steps in the
-`build` job for each head. The four skips are unchanged from the baseline:
-`pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
-`RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache` `live_*` tests
-that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
-with 2812 tests before the CodeRabbit-driven revisions, and `a6af96d` passed
-with 2815. Locally, `make check-fmt`, `make spelling`, `make markdownlint`,
-`make nixie`, `make audit`, and `cs delta` pass; rustdoc, Clippy, the
-backend-scoped Whitaker invocation, the remaining lint stages, nextest
-(`2825 passed, 4 skipped`), and the non-Rust suites passed. The root-workspace
-Whitaker and local compile-fail runs were stopped by the two-hour background
-cap while queued for a compile slot; both are green in hosted CI on the same
-code. Every migration-guide section is accounted for in the applicability
-matrix above. Windows path shapes and the `extends` depth limit are not
-applicable: the repository names no Windows-specific configuration paths, does
-not use `extends`, and runs CI on Linux only.
+`5325bf4` passed with `2838 tests run: 2838 passed, 4 skipped` in 665.1 s (run
+`48322687896`), including the pure skip classifier, the first-run skip
+regression, and the combined executable generation test. Hosted CI passed
+audit, Rust build, fmt, Clippy, Whitaker, the compile-fail tests, and the
+remaining artefact steps in the `build` job for each head. The four skips are
+unchanged from the baseline: `pg_embedded_smoke::pg_embedded_cluster_starts`
+(opt-in via `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache`
+`live_*` tests that require `redis-server`. As earlier heads show, `4457ebb`
+passed coverage with 2812 tests before the CodeRabbit-driven revisions, and
+`a6af96d` passed with 2815. Locally, `make check-fmt`, `make spelling`,
+`make markdownlint`, `make nixie`, `make audit`, and `cs delta` pass; rustdoc,
+Clippy, the backend-scoped Whitaker invocation, the remaining lint stages,
+nextest (`2825 passed, 4 skipped`), and the non-Rust suites passed. The
+root-workspace Whitaker and local compile-fail runs were stopped by the
+two-hour background cap while queued for a compile slot; both are green in
+hosted CI on the same code. Every migration-guide section is accounted for in
+the applicability matrix above. Windows path shapes and the `extends` depth
+limit are not applicable: the repository names no Windows-specific
+configuration paths, does not use `extends`, and runs CI on Linux only.
 
 Resolved dependency graph before the change:
 
@@ -1079,3 +1081,5 @@ v0.12.0.
 - 2026-12-09 (skip classification): The first-run cluster-skip decision is a
   pure, tested classifier; the SVG precedence case requires the renderer. The
   `main` logging wiring remains covered at helper level only.
+- 2026-12-09 (classification run): Hosted CI `48322687896` passed with 2838
+  tests, including the four classification cases.
