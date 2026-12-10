@@ -169,28 +169,13 @@ fn assert_no_svg_generation_with(
     Ok(false)
 }
 
-/// Run the binary with `--skip-svg` and assert the Mermaid-only outcome.
-///
-/// Returns `true` when the run skipped because the embedded cluster is
-/// unavailable, so the caller can stop before the SVG run starts.
-fn assert_no_svg_generation(dir: &Path) -> TestResult<bool> {
-    let output_dir = dir.join("er");
-    assert_no_svg_generation_with(
-        dir,
-        support::cluster_skip::should_skip_test_cluster(),
-        &mut std::io::stderr(),
-        || {
-            run_binary(
-                dir,
-                &[
-                    OsStr::new("--output-dir"),
-                    output_dir.as_os_str(),
-                    OsStr::new("--skip-svg"),
-                ],
-                &[],
-            )
-        },
-    )
+/// The two live generation cases the executable boundary test drives.
+#[derive(Clone, Copy)]
+enum LiveCase {
+    /// The Mermaid-only run, selected by `--skip-svg`.
+    NoSvg,
+    /// The SVG run, selected by `--skip-svg=false` against a true environment.
+    Svg,
 }
 
 /// Run the SVG generation through `run` and apply the skip policy.
@@ -226,25 +211,36 @@ fn assert_svg_generation_with(
     Ok(false)
 }
 
-/// Run the binary with a true environment value and `--skip-svg=false`.
-fn assert_svg_generation(dir: &Path) -> TestResult<bool> {
-    let output_dir = dir.join("er-with-svg");
-    assert_svg_generation_with(
-        dir,
-        support::cluster_skip::should_skip_test_cluster(),
-        &mut std::io::stderr(),
-        || {
-            run_binary(
-                dir,
-                &[
-                    OsStr::new("--output-dir"),
-                    output_dir.as_os_str(),
-                    OsStr::new("--skip-svg=false"),
-                ],
-                &[("ER_SNAPSHOTS_SKIP_SVG", OsStr::new("true"))],
-            )
-        },
-    )
+/// Run one live generation case through the matching assertion helper.
+///
+/// Returns `true` when the run skipped because the embedded cluster is
+/// unavailable, so the caller can stop before the SVG run starts.
+fn assert_live_generation(dir: &Path, case: LiveCase) -> TestResult<bool> {
+    let (suffix, flag) = match case {
+        LiveCase::NoSvg => ("er", "--skip-svg"),
+        LiveCase::Svg => ("er-with-svg", "--skip-svg=false"),
+    };
+    let output_dir = dir.join(suffix);
+    let args = [
+        OsStr::new("--output-dir"),
+        output_dir.as_os_str(),
+        OsStr::new(flag),
+    ];
+    let may_skip_cluster = support::cluster_skip::should_skip_test_cluster();
+    let mut stderr = std::io::stderr();
+    match case {
+        LiveCase::NoSvg => {
+            assert_no_svg_generation_with(dir, may_skip_cluster, &mut stderr, || {
+                run_binary(dir, &args, &[])
+            })
+        }
+        LiveCase::Svg => {
+            let envs = [("ER_SNAPSHOTS_SKIP_SVG", OsStr::new("true"))];
+            assert_svg_generation_with(dir, may_skip_cluster, &mut stderr, || {
+                run_binary(dir, &args, &envs)
+            })
+        }
+    }
 }
 
 /// Run the Mermaid-only generation, then the SVG run unless the first skipped.
@@ -273,7 +269,11 @@ fn run_generations(
 #[test]
 fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult {
     let dir = tempfile::tempdir()?;
-    run_generations(dir.path(), assert_no_svg_generation, assert_svg_generation)
+    run_generations(
+        dir.path(),
+        |path| assert_live_generation(path, LiveCase::NoSvg),
+        |path| assert_live_generation(path, LiveCase::Svg),
+    )
 }
 
 /// Build a recorded embedded-cluster setup failure.

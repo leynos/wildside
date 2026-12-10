@@ -1132,3 +1132,8 @@ v0.12.0.
   `cluster_skip.rs:38` with
   `Test cluster setup failed: … Set SKIP_TEST_CLUSTER=1 to skip.` and exited
   101, confirming the fatal policy.
+- 2026-12-10 (CodeScene dedup): The `a7ea274` CodeScene delta failed its
+  advisory gate on Code Duplication between the two live generation wrappers
+  (score 9.39). They are now one `assert_live_generation(dir, LiveCase)` helper
+  with a two-case enum; `cs review backend/tests/er_snapshots_cli.rs` reports
+  10.0 with no findings.
