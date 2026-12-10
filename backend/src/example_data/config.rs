@@ -1,16 +1,43 @@
-//! Example data configuration loaded via OrthoConfig helpers.
+//! Load and merge the settings that control example data seeding.
+//!
+//! [`ExampleDataSettings`] composes built-in defaults, configuration files
+//! discovered through `EXAMPLE_DATA_CONFIG_PATH` or `.example_data.toml`, and
+//! the `EXAMPLE_DATA_` environment layer. Both the value provider and the
+//! discovery source are injected through `compose_layers` and
+//! `ExampleDataSettings::load_with_sources`, so tests exercise the real
+//! composition without reading or changing the process environment.
+//!
+//! The sibling `mod.rs` re-exports [`ExampleDataSettings`], and `startup.rs`
+//! consumes it. The `alias` submodule owns the `count`/`user_count`
+//! supersession rule, and the `env` submodule owns the environment-provider
+//! builder that the tests share. The module includes `config_test_support.rs`,
+//! `config_tests.rs`, `config_discovery_tests.rs`, and `config_env_tests.rs`
+//! through `#[path]` declarations at the end of the file.
+//!
+//! Composition and reporting are separate: `compose_layers` returns the
+//! deferred optional-candidate failures with the layers, and the loading
+//! boundary logs them. A malformed or unreadable automatic candidate is
+//! skipped when a later candidate loads, and the deferred failure is reported
+//! as a warning so it stays visible (#563).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use ortho_config::declarative::{LayerComposition, MergeComposer, MergeLayer, merge_value};
 use ortho_config::discovery::{ConfigDiscovery, DiscoveryLayersOutcome};
 use ortho_config::figment::{Figment, Provider};
-use ortho_config::uncased::{Uncased, UncasedStr};
 use ortho_config::{
-    CsvEnv, OrthoConfig, OrthoJsonMergeExt, OrthoMergeExt, OrthoResult, sanitize_value,
+    OrthoConfig, OrthoError, OrthoJsonMergeExt, OrthoMergeExt, OrthoResult, SharedEnvSource,
+    process_env_source, sanitize_value,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use self::alias::supersede_count_spelling;
+use self::env::process_env_provider;
+
+mod alias;
+mod env;
 
 const APP_NAME: &str = "example_data";
 const CONFIG_ENV_VAR: &str = "EXAMPLE_DATA_CONFIG_PATH";
@@ -124,18 +151,31 @@ impl ExampleDataSettings {
     /// Load the settings from the defaults, any discovered configuration
     /// files, and an explicit environment layer.
     ///
-    /// This is the whole of [`OrthoConfig::load_from_iter`] apart from
-    /// constructing the provider, so a test that calls it exercises the same
-    /// composition and merge path the application uses (#464).
-    fn load_with_provider(env_provider: impl Provider) -> OrthoResult<Self> {
-        compose_layers(env_provider).into_merge_result(Self::merge_from_layers)
+    /// Both the value provider and the discovery source are injected. The
+    /// production entry point supplies the process-backed pair, while tests
+    /// supply a `MapEnv` so they exercise the same composition and discovery
+    /// path without reading or changing the process environment (#464, #653).
+    /// Deferred optional-candidate failures are reported here, at the loading
+    /// boundary, rather than inside the composition.
+    fn load_with_sources(
+        env_provider: impl Provider,
+        discovery_env: SharedEnvSource,
+    ) -> OrthoResult<Self> {
+        let ComposedLayers {
+            composition,
+            deferred,
+        } = compose_layers(env_provider, discovery_env);
+        report_deferred_candidates(&deferred);
+        composition.into_merge_result(Self::merge_from_layers)
     }
 
     /// Merge the composed layers, lowest precedence first, into the settings.
     fn merge_from_layers(layers: Vec<MergeLayer<'static>>) -> OrthoResult<Self> {
         let mut buffer = Value::Object(Map::new());
         for layer in layers {
-            merge_value(&mut buffer, layer.into_value());
+            let value = layer.into_value();
+            supersede_count_spelling(&mut buffer, &value);
+            merge_value(&mut buffer, value);
         }
         serde_json::from_value(buffer).into_ortho_merge_json()
     }
@@ -147,7 +187,7 @@ impl OrthoConfig for ExampleDataSettings {
         I: IntoIterator<Item = T>,
         T: Into<std::ffi::OsString> + Clone,
     {
-        Self::load_with_provider(process_env_provider())
+        Self::load_with_sources(process_env_provider(), process_env_source())
     }
 
     fn prefix() -> &'static str {
@@ -155,33 +195,41 @@ impl OrthoConfig for ExampleDataSettings {
     }
 }
 
-/// The `EXAMPLE_DATA_`-prefixed process environment, as a Figment provider.
+/// Report optional candidates that failed on the way to a later success.
 ///
-/// This is the only place the settings loader touches the environment;
-/// [`compose_layers`] takes the provider as an argument so its merge
-/// precedence can be exercised against an explicit layer instead (#464).
-fn process_env_provider() -> impl Provider {
-    CsvEnv::prefixed(ENV_PREFIX)
-        .map(uppercase_env_key)
-        .split("__")
+/// v0.12.0 withholds an optional candidate's error once a later candidate
+/// loads. Dropping the error silently would hide a malformed or unreadable
+/// file, so each deferred failure is logged while the winning layer is kept
+/// (#563). When no candidate loads, the caller receives the error instead.
+fn report_deferred_candidates(errors: &[Arc<OrthoError>]) {
+    for error in errors {
+        tracing::warn!(
+            error = %error,
+            "optional configuration candidate failed; a later candidate supplied the value"
+        );
+    }
 }
 
-/// Normalize an environment variable name to the upper-case form the layer
-/// keys on.
+/// A composition paired with the optional-candidate failures it superseded.
 ///
-/// Named rather than inlined so the mapping the provider applies can be
-/// asserted without reading the process.
-fn uppercase_env_key(key: &UncasedStr) -> Uncased<'_> {
-    Uncased::new(key.as_str().to_ascii_uppercase())
+/// Keeping the deferred failures separate lets the loading boundary decide
+/// how to report them, so composition stays free of logging side effects.
+struct ComposedLayers {
+    /// The layers and accumulated errors for the merge.
+    composition: LayerComposition,
+    /// Optional candidates that failed while a later candidate loaded.
+    deferred: Vec<Arc<OrthoError>>,
 }
 
 /// Compose the defaults, any discovered configuration files, and the supplied
 /// environment layer, in ascending order of precedence.
 ///
 /// Errors from each stage are collected rather than short-circuiting, so a
-/// caller sees every problem at once.
-fn compose_layers(env_provider: impl Provider) -> LayerComposition {
+/// caller sees every problem at once. Failures from optional candidates are
+/// returned alongside the composition for the caller to report.
+fn compose_layers(provider: impl Provider, discovery_env: SharedEnvSource) -> ComposedLayers {
     let mut errors = Vec::new();
+    let mut deferred = Vec::new();
     let mut composer = MergeComposer::with_capacity(3);
 
     let defaults = ExampleDataSettings {
@@ -198,6 +246,7 @@ fn compose_layers(env_provider: impl Provider) -> LayerComposition {
     let discovery = ConfigDiscovery::builder(APP_NAME)
         .env_var(CONFIG_ENV_VAR)
         .dotfile_name(DOTFILE_NAME)
+        .env_source(discovery_env)
         .build();
     let DiscoveryLayersOutcome {
         value: layers,
@@ -207,12 +256,14 @@ fn compose_layers(env_provider: impl Provider) -> LayerComposition {
     errors.append(&mut required_errors);
     if layers.is_empty() {
         errors.append(&mut optional_errors);
+    } else {
+        deferred.append(&mut optional_errors);
     }
     for layer in layers {
         composer.push_layer(layer);
     }
 
-    match Figment::from(env_provider)
+    match Figment::from(provider)
         .extract::<Value>()
         .into_ortho_merge()
     {
@@ -220,121 +271,24 @@ fn compose_layers(env_provider: impl Provider) -> LayerComposition {
         Err(err) => errors.push(err),
     }
 
-    LayerComposition::new(composer.layers(), errors)
+    ComposedLayers {
+        composition: LayerComposition::new(composer.layers(), errors),
+        deferred,
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    //! Unit tests for example data configuration parsing.
+#[path = "config_test_support.rs"]
+mod test_support;
 
-    use super::*;
-    use std::error::Error as StdError;
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;
 
-    use ortho_config::figment::providers::Serialized;
-    use rstest::rstest;
-    use serde_json::json;
+#[cfg(test)]
+#[path = "config_discovery_tests.rs"]
+mod discovery_tests;
 
-    type TestResult<T = ()> = Result<T, Box<dyn StdError>>;
-
-    /// Load the settings from an explicit environment layer.
-    ///
-    /// `load_with_provider` is the whole of `load_from_iter` apart from
-    /// constructing the provider, so these cases exercise the real defaults,
-    /// discovery, and merge path with the process read replaced by a layer
-    /// (#464).
-    fn load_with_env_layer(env_layer: Value) -> TestResult<ExampleDataSettings> {
-        Ok(ExampleDataSettings::load_with_provider(
-            Serialized::defaults(env_layer),
-        )?)
-    }
-
-    /// Scenario: no `EXAMPLE_DATA_*` value reaches the loader.
-    ///
-    /// Invariant: every setting falls back to its documented default.
-    #[rstest]
-    fn default_values_are_used_when_missing() -> TestResult {
-        let settings = load_with_env_layer(json!({}))?;
-
-        assert!(!settings.is_enabled());
-        assert_eq!(settings.seed_name(), DEFAULT_SEED_NAME);
-        assert_eq!(settings.registry_path(), default_registry_path());
-        assert!(settings.count.is_none());
-        Ok(())
-    }
-
-    /// Scenario: every setting is supplied through the environment layer.
-    ///
-    /// Invariant: the environment layer wins over the defaults layer for each
-    /// field.
-    #[rstest]
-    fn environment_overrides_are_respected() -> TestResult {
-        let settings = load_with_env_layer(json!({
-            "is_enabled": true,
-            "seed_name": "rainbow-fox",
-            "count": 5,
-            "registry_path": "/tmp/example_registry.json",
-        }))?;
-
-        assert!(settings.is_enabled());
-        assert_eq!(settings.seed_name(), "rainbow-fox");
-        assert_eq!(
-            settings.registry_path(),
-            PathBuf::from("/tmp/example_registry.json")
-        );
-        assert_eq!(settings.count, Some(5));
-        Ok(())
-    }
-
-    /// Scenario: the environment layer supplies one field and omits the rest.
-    ///
-    /// Invariant: the supplied field overrides its default and the omitted
-    /// ones keep theirs, so the layers merge field by field rather than
-    /// wholesale.
-    #[rstest]
-    fn a_partial_environment_layer_overrides_only_its_own_fields() -> TestResult {
-        let settings = load_with_env_layer(json!({ "seed_name": "rainbow-fox" }))?;
-
-        assert_eq!(settings.seed_name(), "rainbow-fox");
-        assert!(
-            !settings.is_enabled(),
-            "an unset toggle must keep its default rather than being cleared"
-        );
-        assert!(
-            settings.count.is_none(),
-            "an unset count must keep its default rather than being cleared"
-        );
-        Ok(())
-    }
-
-    /// Scenario: the environment layer carries a value of the wrong type.
-    ///
-    /// Invariant: loading reports an error rather than silently falling back
-    /// to the default, so a malformed `EXAMPLE_DATA_COUNT` is not mistaken for
-    /// an absent one.
-    #[rstest]
-    fn a_malformed_value_fails_the_load() {
-        let outcome = load_with_env_layer(json!({ "count": "not-a-number" }));
-
-        assert!(
-            outcome.is_err(),
-            "a non-numeric count must fail the load, not fall back to the default"
-        );
-    }
-
-    /// Scenario: the provider maps a lower-case variable name.
-    ///
-    /// Invariant: the key is upper-cased, which is what lets the
-    /// `EXAMPLE_DATA_` prefix and the `__` nesting separator match regardless
-    /// of how the variable was spelled.
-    #[rstest]
-    #[case::lower_case("example_data_seed_name", "EXAMPLE_DATA_SEED_NAME")]
-    #[case::mixed_case("Example_Data__Seed_Name", "EXAMPLE_DATA__SEED_NAME")]
-    #[case::already_upper_case("EXAMPLE_DATA_COUNT", "EXAMPLE_DATA_COUNT")]
-    fn the_provider_upper_cases_environment_keys(#[case] key: &str, #[case] expected: &str) {
-        assert_eq!(
-            uppercase_env_key(UncasedStr::new(key)).as_str(),
-            expected,
-            "the provider must key on the upper-case form of the variable name"
-        );
-    }
-}
+#[cfg(test)]
+#[path = "config_env_tests.rs"]
+mod env_tests;

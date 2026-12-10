@@ -13,7 +13,7 @@ use backend::outbound::persistence::{DbPool, PoolConfig};
 use ortho_config::OrthoConfig;
 use std::env;
 use std::net::SocketAddr;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 use tracing_subscriber::{EnvFilter, fmt};
 
 use backend::inbound::http::health::HealthState;
@@ -75,6 +75,42 @@ fn process_env(name: &str) -> Option<String> {
     env::var(name).ok()
 }
 
+/// Default log filter used when `RUST_LOG` is unset or empty.
+///
+/// Keeps the historical ERROR default while enabling configuration-loader
+/// warnings, so a deferred discovery failure stays visible (#563).
+const DEFAULT_LOG_FILTER: &str = "error,backend::example_data=warn";
+
+/// Build the application log filter from the supplied `RUST_LOG` value.
+///
+/// An explicit value replaces the default entirely, including a restrictive
+/// filter that hides the configuration warnings. The second element carries a
+/// malformed value's parse error; the caller falls back to the default and
+/// reports the error rather than silently dropping every directive.
+fn log_filter(rust_log: Option<&str>) -> (EnvFilter, Option<String>) {
+    match rust_log.map(str::trim) {
+        Some(value) if !value.is_empty() => match EnvFilter::try_new(value) {
+            Ok(filter) => (filter, None),
+            Err(error) => (EnvFilter::new(DEFAULT_LOG_FILTER), Some(error.to_string())),
+        },
+        _ => (EnvFilter::new(DEFAULT_LOG_FILTER), None),
+    }
+}
+
+/// Report a malformed `RUST_LOG` once the default filter is installed.
+///
+/// The error level is visible under the default filter; an explicit filter
+/// that hides errors also hides this diagnostic.
+fn report_invalid_rust_log(rust_log: Option<&str>, parse_error: Option<&str>) {
+    if let Some(parse_error) = parse_error {
+        error!(
+            rust_log = %rust_log.unwrap_or_default(),
+            parse_error = %parse_error,
+            "invalid RUST_LOG; using the default filter"
+        );
+    }
+}
+
 /// Resolve the listen address from `HOST` and `PORT` read through `read_env`.
 ///
 /// Any combination the reader supplies that does not parse as a socket address
@@ -118,13 +154,12 @@ async fn build_db_pool(database_url: Option<String>) -> std::io::Result<Option<D
 /// Application bootstrap.
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
-    if let Err(e) = fmt()
-        .with_env_filter(EnvFilter::from_default_env())
-        .json()
-        .try_init()
-    {
+    let rust_log = process_env("RUST_LOG");
+    let (filter, rust_log_error) = log_filter(rust_log.as_deref());
+    if let Err(e) = fmt().with_env_filter(filter).json().try_init() {
         warn!(error = %e, "tracing init failed");
     }
+    report_invalid_rust_log(rust_log.as_deref(), rust_log_error.as_deref());
 
     let session_env = DefaultEnv::new();
     let session_settings =
@@ -167,6 +202,10 @@ async fn main() -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "main_log_filter_tests.rs"]
+mod log_filter_tests;
 
 #[cfg(all(test, feature = "metrics"))]
 mod pagination_metrics_exposition_tests {

@@ -621,6 +621,72 @@ ceiling). `tests/workflow_contracts/build_standard_test.py` holds the
 configuration, the footprint settings, the Makefile composition, the target
 refusal and the CI provisioning.
 
+### OrthoConfig configuration library
+
+The `backend` crate requires `ortho_config = "0.12.0"` with its default
+`serde_json` and `toml` features. It derives the `er-snapshots` command-line
+parser and implements the `ExampleDataSettings` layered loader by hand. Keep
+the direct requirement and any `ortho_config_macros` requirement on the same
+release.
+
+`Cargo.lock` also resolves `ortho_config` 0.5.0 through `pg-embed-setup-unpriv`
+0.5.1. That copy belongs to the embedded PostgreSQL test fixture, is outside
+this repository's control, and must not be aligned with the application release
+or upgraded as part of a configuration change. Record the dependency chain
+rather than forcing a single resolved version.
+
+Tests that exercise discovery or the environment layer inject a `MapEnv` through
+`ConfigDiscoveryBuilder::env_source` or `CsvEnv::with_source`. They never
+mutate the process environment or working directory. An injected map must pin
+`with_current_dir` to a temporary directory and set `XDG_CONFIG_HOME`,
+`XDG_CONFIG_DIRS` and `HOME`; otherwise discovery can load a dotfile from the
+process working directory or a candidate from the host configuration
+directories.
+
+#### Configuration loader internals
+
+`backend/src/example_data/config.rs` builds the `EXAMPLE_DATA_` provider in
+`env_provider(source)`: `CsvEnv::prefixed("EXAMPLE_DATA_")` with upper-cased
+ASCII keys and `__` nesting over a `SharedScanEnvSource`. Production passes
+`process_scan_env_source()`; tests pass an `Arc<MapEnv>`. Both go through the
+same builder, so the provider tests exercise the production chain.
+
+`backend/src/example_data/config_test_support.rs` holds the hermetic fixtures
+shared by `config_tests.rs`, `config_discovery_tests.rs`, and
+`config_env_tests.rs`. `hermetic_env` pins the working directory and the XDG
+and HOME variables into a temporary directory, and `hermetic_discovery` wraps
+it as the `SharedEnvSource` discovery input. `load_with_env_layer` loads
+through the injected sources; `write_dotfile` plants the project
+`.example_data.toml`; `write_config_file` and `write_nested_config_file` plant
+named and nested candidates. `injected_env_provider` builds the production
+`CsvEnv` over a `MapEnv`, and `csv_env_layer` extracts the layer it produces
+for provider assertions. Use these helpers rather than mutating the process
+environment or working directory.
+
+`backend/src/main.rs` owns the runtime logging boundary. `DEFAULT_LOG_FILTER` is
+`error,backend::example_data=warn`, so the deferred-discovery warning stays
+visible while other targets keep the historical error level. `log_filter`
+honours an explicit `RUST_LOG`, trims it, and falls back to the default for an
+empty, whitespace-only, or malformed value; `report_invalid_rust_log` logs the
+parse error at error level under that fallback. `main_log_filter_tests.rs`
+asserts the visibility and diagnostic behaviour through the real `fmt`
+subscriber.
+
+`backend/tests/er_snapshots_cli.rs` runs the compiled binary as a child
+process. It clears the child environment, points `HOME` and the XDG variables
+into a temporary directory, forwards only the runner variables the embedded
+cluster needs, and runs the two generations sequentially so one cluster starts
+at a time. Cluster setup failures are classified by
+`classify_generation_failure` and routed through
+`cluster_skip::handle_cluster_setup_failure`, and the SVG case requires the
+repository's `merman-cli` renderer.
+
+The upstream user's guide, the four intervening migration guides, and their
+provenance record are indexed from `docs/contents.md`. Read
+`docs/ortho-config-doc-provenance.md` before re-importing them; the imported
+text is kept byte-for-byte and new Wildside-specific notes belong in this guide
+rather than in the imported copies.
+
 ### Cranelift is not the development backend
 
 The Cranelift codegen backend is not part of this repository's standard,
@@ -1199,6 +1265,14 @@ shared helpers under `backend/tests/support/`:
   temporary database cloned from a migration-backed template.
 - `cluster_skip::handle_cluster_setup_failure()` is the single policy point for
   converting setup failures into explicit `SKIP-TEST-CLUSTER` outcomes.
+
+The coverage lane sets `SKIP_TEST_CLUSTER=0` explicitly. The variable is the
+suite-wide opt-out; a falsy value makes a cluster setup failure fail the run
+instead of converting it into a skip, so the acceptance record cannot hide an
+unavailable cluster. `backend/tests/er_snapshots_cli.rs` runs the compiled
+`er-snapshots` executable against its own embedded cluster and uses the same
+policy point: the success case must generate, and only an explicit truthy
+`SKIP_TEST_CLUSTER` may skip it.
 
 This strategy is the default because it keeps test runtime low while preserving
 database-level isolation. Only use direct per-test cluster construction when a

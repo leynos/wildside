@@ -654,6 +654,24 @@ data without rewriting view components.
 > disabled, already applied, or a database URL is missing, the service logs the
 > skip; registry parse failures or missing seeds abort startup to prevent
 > partial demo data.
+>
+> **Design decision (2026-12-07):** `ExampleDataSettings` loads through
+> OrthoConfig v0.12.0 with three precedence tiers: built-in defaults, a
+> discovered configuration file selected by `EXAMPLE_DATA_CONFIG_PATH` or the
+> `.example_data.toml` dotfile, and the `EXAMPLE_DATA_` environment layer.
+> Automatic discovery checks `$XDG_CONFIG_HOME/example_data/config.toml`,
+> the other XDG entries, and the home-directory candidates before the project
+> `.example_data.toml`, which is the only automatic working-directory
+> candidate; see the
+> [users' guide](users-guide.md#example-data-seeding-configuration) for the
+> full order. The derived `er-snapshots` command uses its own `ER_SNAPSHOTS_`
+> configuration and
+> does not read `EXAMPLE_DATA_CONFIG_PATH` or the example-data file. A
+> non-empty selector is a required candidate: a missing, unreadable, or
+> malformed selected file fails startup instead of silently falling back to the
+> dotfile. Tests inject `MapEnv` discovery and merge sources rather than
+> changing the process environment, and the manual loader applies the same
+> cross-layer Serde-alias rule as the derived loader.
 
 #### Demo data flow (startup seeding)
 

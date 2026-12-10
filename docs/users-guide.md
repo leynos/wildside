@@ -385,3 +385,36 @@ budget.
 Retry jitter comes from a `JitterSource`. Use
 `RetryingJobServiceConfig::with_jitter` to replace the default random source
 with a deterministic one, which makes scheduled delays reproducible in a test.
+
+## Example data seeding configuration
+
+When the backend is built with the `example-data` feature, startup reads
+`ExampleDataSettings` through OrthoConfig. Values come, lowest precedence
+first, from built-in defaults, discovered configuration files, and
+`EXAMPLE_DATA_*` environment variables.
+
+A non-empty `EXAMPLE_DATA_CONFIG_PATH` selects one file and must name a
+readable file in a format the build enables. Startup fails when that file is
+missing, unreadable, or malformed, even when an automatic candidate is present.
+Unset the variable, or set it to an empty value, to return to automatic
+discovery.
+
+Automatic discovery uses the first candidate that loads. Candidates are
+`example_data/config.toml` and `.example_data.toml` under `$XDG_CONFIG_HOME`,
+then under each `$XDG_CONFIG_DIRS` entry; on Unix-family and Redox targets an
+absent or empty directory list falls back to `/etc/xdg`. On Windows the same
+names are searched under `%APPDATA%` and then `%LOCALAPPDATA%`. The home
+directory contributes `~/.config/example_data/config.toml`,
+`~/.config/.example_data.toml`, and then `~/.example_data.toml`. Finally,
+`.example_data.toml` in the working directory is considered.
+
+Automatic candidates are optional, so an absent candidate is skipped. A
+candidate that exists but cannot be parsed or read is skipped as well when a
+later candidate loads, and the failure is logged as a warning so it stays
+visible under the default log filter; an explicitly restrictive `RUST_LOG` can
+hide it, and a malformed `RUST_LOG` falls back to the default filter and is
+reported at error level. The load reports the failure when no candidate loads.
+An explicit selector never falls back.
+
+The [backend v0.2.0 migration guide](backend-v0-2-0-migration-guide.md) records
+the selector change and its upgrade step.
