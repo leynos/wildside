@@ -540,25 +540,29 @@ subscriber-level tests; the head `0669fbb` passed hosted coverage with
 case passing in 0.764 s. The pre-merge reconciliation replaces the two
 log-filter tests with six parameterized cases and the process-level SVG
 precedence case; the warning head `bb35cd4` and the six-case head `691b4f5`
-passed hosted coverage with 2826 and 2832 tests respectively. The final head
-`5325bf4` passed with `2838 tests run: 2838 passed, 4 skipped` in 665.1 s (run
-`48322687896`), including the pure skip classifier, the first-run skip
-regression, and the combined executable generation test. Hosted CI passed
-audit, Rust build, fmt, Clippy, Whitaker, the compile-fail tests, and the
-remaining artefact steps in the `build` job for each head. The four skips are
-unchanged from the baseline: `pg_embedded_smoke::pg_embedded_cluster_starts`
-(opt-in via `RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache`
-`live_*` tests that require `redis-server`. As earlier heads show, `4457ebb`
-passed coverage with 2812 tests before the CodeRabbit-driven revisions, and
-`a6af96d` passed with 2815. Locally, on the repair head `81a7eaf`,
-`make check-fmt`, `make spelling`, `make markdownlint`, `make nixie`,
-`make audit`, and `cs delta` pass; rustdoc, Clippy, the backend-scoped Whitaker
-invocation, the remaining lint stages, nextest (`2825 passed, 4 skipped`), and
-the non-Rust suites passed. The root-workspace Whitaker and local compile-fail
-runs were stopped by the two-hour background cap while queued for a compile
-slot; both are green in hosted CI on the same code. Every migration-guide
-section is accounted for in the applicability matrix above. Windows path shapes
-and the `extends` depth limit are not applicable: the repository names no
+passed hosted coverage with 2826 and 2832 tests respectively. The
+classification head `5325bf4` passed with
+`2838 tests run: 2838 passed, 4 skipped` in 665.1 s (run `48322687896`),
+including the pure skip classifier, the first-run skip regression, and the
+combined executable generation test. The latest validated head `c8d5eb8` passed
+with `2842 tests run: 2842 passed, 4 skipped` in 655.0 s (run `48458525934`),
+including the skip-reporter, deliberate-unavailable-cluster, and
+CodeScene-dedup changes. Hosted CI passed audit, Rust build, fmt, Clippy,
+Whitaker, the compile-fail tests, and the remaining artefact steps in the
+`build` job for each head. The four skips are unchanged from the baseline:
+`pg_embedded_smoke::pg_embedded_cluster_starts` (opt-in via
+`RUN_PG_EMBEDDED=1`) and the three `backend/src/outbound/cache` `live_*` tests
+that require `redis-server`. As earlier heads show, `4457ebb` passed coverage
+with 2812 tests before the CodeRabbit-driven revisions, and `a6af96d` passed
+with 2815. Locally, on the repair head `81a7eaf`, `make check-fmt`,
+`make spelling`, `make markdownlint`, `make nixie`, `make audit`, and
+`cs delta` pass; rustdoc, Clippy, the backend-scoped Whitaker invocation, the
+remaining lint stages, nextest (`2825 passed, 4 skipped`), and the non-Rust
+suites passed. The root-workspace Whitaker and local compile-fail runs were
+stopped by the two-hour background cap while queued for a compile slot; both
+are green in hosted CI on the same code. Every migration-guide section is
+accounted for in the applicability matrix above. Windows path shapes and the
+`extends` depth limit are not applicable: the repository names no
 Windows-specific configuration paths, does not use `extends`, and runs CI on
 Linux only.
 
