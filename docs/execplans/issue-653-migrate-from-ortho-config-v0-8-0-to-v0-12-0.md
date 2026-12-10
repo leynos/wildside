@@ -499,6 +499,15 @@ Comparison base: `git diff --stat` against commit `560472a` on branch
   subscriber-level tests assert both outcomes. The coverage lane also sets
   `SKIP_TEST_CLUSTER=0`, so the embedded-cluster opt-out is explicitly falsy in
   the acceptance run. Date/Author: 2026-12-08, agent.
+- D19. Decision: make composition a query and reporting a boundary concern.
+  `compose_layers` now returns the optional-candidate failures with the layers,
+  and `load_with_sources` logs them; the `count`/`user_count` supersession and
+  the environment-provider builder live in the `alias` and `env` submodules.
+  Rationale: the 2026-12-09 review asked for the deferred reporting to leave
+  `compose_layers` and for the helpers to be separated, and a pure composition
+  is easier to reason about and test. The skip policy likewise writes through
+  an injected writer so both generation helpers and their tests share one
+  reporter. Date/Author: 2026-12-09, agent.
 
 ## Outcomes & retrospective
 
@@ -1103,3 +1112,23 @@ v0.12.0.
   passed `2841 tests: 2841 passed, 4 skipped` in 653.3 s, including the marker,
   fatal-policy, and Display-prefix tests. The run's `build` job was superseded
   by the next head's run, so this result is coverage evidence only.
+- 2026-12-09 (reviewer follow-up): The 17:46 follow-up asked for the skip
+  reporter to be exercised through the generation paths, a run against a
+  deliberately unavailable cluster, the deferred-error reporting moved out of
+  `compose_layers`, the alias and environment-provider helpers separated, and
+  the `serde_json` minimum re-established. The skip policy now writes through
+  an injected writer that both generation helpers and the tests share, so the
+  marker content is asserted on both paths. `compose_layers` returns the
+  deferred failures and `load_with_sources` reports them, and the new `alias`
+  and `env` submodules own their helpers. The advisory database records
+  `patched = [">= 1.0.157"]` for RUSTSEC-2026-0649 and RUSTSEC-2026-0650, which
+  establishes 1.0.157 as the minimum patched release.
+- 2026-12-10 (deliberate unavailable cluster): The built CLI suite was run
+  directly with `SKIP_TEST_CLUSTER=1` and
+  `PG_EMBEDDED_WORKER=/nonexistent/pg_worker`, so cluster setup failed for a
+  known reason. All 16 tests passed, and the generation test emitted
+  `SKIP-TEST-CLUSTER: ... embedded postgres setup failed ...` before returning
+  success. With `SKIP_TEST_CLUSTER=0` the same generation test panicked at
+  `cluster_skip.rs:38` with
+  `Test cluster setup failed: … Set SKIP_TEST_CLUSTER=1 to skip.` and exited
+  101, confirming the fatal policy.

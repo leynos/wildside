@@ -11,6 +11,7 @@
 
 use std::error::Error as StdError;
 use std::ffi::OsStr;
+use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -34,7 +35,7 @@ mod support {
 #[path = "support/er_snapshots_skip.rs"]
 mod skip;
 
-use skip::{RunOutcome, apply_generation_policy, skip_marker};
+use skip::{RunOutcome, apply_generation_policy};
 
 type TestResult<T = ()> = Result<T, Box<dyn StdError>>;
 
@@ -112,29 +113,36 @@ fn a_malformed_skip_svg_environment_value_fails_the_binary() -> TestResult {
     Ok(())
 }
 
+/// Apply the skip policy to a recorded run and assert the marker was written.
+///
+/// Returns `true` when the run skipped because the embedded cluster is
+/// unavailable. The `writer` is injected so a test can assert the emitted
+/// marker; production callers pass the process's standard error.
+fn policy_for_run(output: &Output, may_skip_cluster: bool, writer: &mut dyn Write) -> RunOutcome {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    apply_generation_policy(output.status.success(), &stderr, may_skip_cluster, writer)
+}
+
 /// Run the no-SVG generation through `run` and apply the skip policy.
 ///
 /// Returns `true` when the run skipped because the embedded cluster is
-/// unavailable, reporting the `SKIP-TEST-CLUSTER` marker. The injected `run`
-/// lets a test drive a recorded cluster failure without a live cluster.
+/// unavailable. The injected `run` lets a test drive a recorded cluster
+/// failure without a live cluster; the injected `writer` lets it assert the
+/// emitted marker.
 fn assert_no_svg_generation_with(
     dir: &Path,
     may_skip_cluster: bool,
+    writer: &mut dyn Write,
     run: impl FnOnce() -> TestResult<Output>,
 ) -> TestResult<bool> {
     let output_dir = dir.join("er");
     let output = run()?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let outcome = apply_generation_policy(
-        output.status.success(),
-        &stderr,
-        may_skip_cluster,
-        &mut |reason| eprintln!("{}", skip_marker(reason)),
-    );
+    let outcome = policy_for_run(&output, may_skip_cluster, writer);
     if outcome == RunOutcome::SkippedCluster {
         return Ok(true);
     }
 
+    let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         output.status.success(),
         "a valid configuration must generate a snapshot, stderr: {stderr}"
@@ -170,6 +178,7 @@ fn assert_no_svg_generation(dir: &Path) -> TestResult<bool> {
     assert_no_svg_generation_with(
         dir,
         support::cluster_skip::should_skip_test_cluster(),
+        &mut std::io::stderr(),
         || {
             run_binary(
                 dir,
@@ -184,33 +193,26 @@ fn assert_no_svg_generation(dir: &Path) -> TestResult<bool> {
     )
 }
 
-/// Run the binary with a true environment value and `--skip-svg=false`.
+/// Run the SVG generation through `run` and apply the skip policy.
 ///
 /// The explicit false flag must outrank the environment and render the SVG.
 /// The renderer `merman-cli` is a repository tool, so the run requires it to be
-/// installed; there is no silent local pass for this precedence case.
-fn assert_svg_generation(dir: &Path) -> TestResult {
+/// installed; there is no silent local pass for this precedence case. Returns
+/// `true` when the embedded cluster was unavailable and the run skipped.
+fn assert_svg_generation_with(
+    dir: &Path,
+    may_skip_cluster: bool,
+    writer: &mut dyn Write,
+    run: impl FnOnce() -> TestResult<Output>,
+) -> TestResult<bool> {
     let output_dir = dir.join("er-with-svg");
-    let output = run_binary(
-        dir,
-        &[
-            OsStr::new("--output-dir"),
-            output_dir.as_os_str(),
-            OsStr::new("--skip-svg=false"),
-        ],
-        &[("ER_SNAPSHOTS_SKIP_SVG", OsStr::new("true"))],
-    )?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let outcome = apply_generation_policy(
-        output.status.success(),
-        &stderr,
-        support::cluster_skip::should_skip_test_cluster(),
-        &mut |reason| eprintln!("{}", skip_marker(reason)),
-    );
+    let output = run()?;
+    let outcome = policy_for_run(&output, may_skip_cluster, writer);
     if outcome == RunOutcome::SkippedCluster {
-        return Ok(());
+        return Ok(true);
     }
 
+    let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         output.status.success(),
         "the explicit false flag must render an SVG, stderr: {stderr}"
@@ -221,7 +223,28 @@ fn assert_svg_generation(dir: &Path) -> TestResult {
         "the explicit false flag must write {}, got none",
         svg.display()
     );
-    Ok(())
+    Ok(false)
+}
+
+/// Run the binary with a true environment value and `--skip-svg=false`.
+fn assert_svg_generation(dir: &Path) -> TestResult<bool> {
+    let output_dir = dir.join("er-with-svg");
+    assert_svg_generation_with(
+        dir,
+        support::cluster_skip::should_skip_test_cluster(),
+        &mut std::io::stderr(),
+        || {
+            run_binary(
+                dir,
+                &[
+                    OsStr::new("--output-dir"),
+                    output_dir.as_os_str(),
+                    OsStr::new("--skip-svg=false"),
+                ],
+                &[("ER_SNAPSHOTS_SKIP_SVG", OsStr::new("true"))],
+            )
+        },
+    )
 }
 
 /// Run the Mermaid-only generation, then the SVG run unless the first skipped.
@@ -232,12 +255,12 @@ fn assert_svg_generation(dir: &Path) -> TestResult {
 fn run_generations(
     dir: &Path,
     no_svg: impl FnOnce(&Path) -> TestResult<bool>,
-    svg: impl FnOnce(&Path) -> TestResult,
+    svg: impl FnOnce(&Path) -> TestResult<bool>,
 ) -> TestResult {
     if no_svg(dir)? {
         return Ok(());
     }
-    svg(dir)
+    svg(dir).map(|_| ())
 }
 
 /// Scenario: the binary generates snapshots against its embedded database.
@@ -267,8 +290,9 @@ fn cluster_failure_output() -> Output {
 
 /// Scenario: the first generation skips because the cluster is unavailable.
 ///
-/// Invariant: the real no-SVG classifier and policy report the skip, and the
-/// SVG run does not start.
+/// Invariant: the real no-SVG classifier and policy report the skip through
+/// the reporter, the emitted message carries the marker, and the SVG run does
+/// not start.
 #[cfg(unix)]
 #[test]
 fn a_first_run_skip_prevents_the_svg_run() -> TestResult {
@@ -276,15 +300,58 @@ fn a_first_run_skip_prevents_the_svg_run() -> TestResult {
     let mut is_svg_called = false;
     run_generations(
         dir.path(),
-        |path| assert_no_svg_generation_with(path, true, || Ok(cluster_failure_output())),
+        |path| {
+            let mut reported = Vec::new();
+            let skipped = assert_no_svg_generation_with(path, true, &mut reported, || {
+                Ok(cluster_failure_output())
+            })?;
+            let reported = String::from_utf8_lossy(&reported);
+            assert!(
+                skipped,
+                "a permitted cluster failure must skip the no-SVG run"
+            );
+            assert!(
+                reported.contains("SKIP-TEST-CLUSTER:"),
+                "the no-SVG skip must emit the suite marker, got: {reported}"
+            );
+            Ok(true)
+        },
         |_| {
             is_svg_called = true;
-            Ok(())
+            Ok(false)
         },
     )?;
     assert!(
         !is_svg_called,
         "the SVG run must not start after the first run skipped"
+    );
+    Ok(())
+}
+
+/// Scenario: the SVG generation skips because the cluster is unavailable.
+///
+/// Invariant: the real SVG classifier and policy report the skip through the
+/// reporter, the emitted message carries the marker, and no SVG is required.
+#[cfg(unix)]
+#[test]
+fn an_svg_run_skip_is_reported() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut reported = Vec::new();
+    let skipped = assert_svg_generation_with(dir.path(), true, &mut reported, || {
+        Ok(cluster_failure_output())
+    })?;
+    let reported = String::from_utf8_lossy(&reported);
+
+    assert!(skipped, "a permitted cluster failure must skip the SVG run");
+    assert!(
+        reported.contains("SKIP-TEST-CLUSTER:"),
+        "the SVG skip must emit the suite marker, got: {reported}"
+    );
+    let svg = dir.path().join("er-with-svg").join("schema-baseline.svg");
+    assert!(
+        !svg.exists(),
+        "a skipped SVG run must not leave {}, got one",
+        svg.display()
     );
     Ok(())
 }

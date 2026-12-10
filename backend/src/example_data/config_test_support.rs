@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use cap_std::{ambient_authority, fs::Dir};
 use ortho_config::figment::providers::Serialized;
-use ortho_config::{MapEnv, OrthoMergeExt, SharedEnvSource};
+use ortho_config::{CsvEnv, MapEnv, OrthoMergeExt, SharedEnvSource};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -84,7 +84,7 @@ pub(super) fn write_nested_config_file(
 
 /// Build the production environment provider over an injected `MapEnv`.
 pub(super) fn injected_env_provider(env: MapEnv) -> CsvEnv {
-    super::env_provider(Arc::new(env))
+    super::env::env_provider(Arc::new(env))
 }
 
 /// Extract the environment layer produced by the real `CsvEnv` provider.

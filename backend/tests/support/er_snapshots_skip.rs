@@ -1,9 +1,13 @@
 //! Cluster-skip classification and policy for the `er-snapshots` CLI tests.
 //!
 //! The classifier is pure, so the skip policy is exercised without a live
-//! cluster. A permitted skip is reported through the caller's marker writer;
-//! a cluster failure with skipping disallowed delegates to the shared
-//! `cluster_skip` policy point, which panics.
+//! cluster. A permitted skip is written through the reporter the generation
+//! helpers use, and the caller injects the writer, so a test can prove the
+//! emitted message carries the `SKIP-TEST-CLUSTER` marker. A cluster failure
+//! with skipping disallowed delegates to the shared `cluster_skip` policy
+//! point, which panics.
+
+use std::io::Write;
 
 use rstest::rstest;
 
@@ -55,20 +59,31 @@ pub(super) fn skip_marker(reason: &str) -> String {
     format!("SKIP-TEST-CLUSTER: {reason}")
 }
 
+/// Write a permitted cluster skip through `writer`.
+///
+/// The generation helpers pass the process's standard error, and tests pass a
+/// buffer, so both exercise the same reporter and the marker content is
+/// asserted rather than assumed.
+pub(super) fn report_skip(writer: &mut dyn Write, reason: &str) {
+    let marker = skip_marker(reason);
+    // Mirror `eprintln!`: a broken test log must not mask the skip itself.
+    let _ = writeln!(writer, "{marker}");
+}
+
 /// Apply the cluster-skip policy to a classified run.
 ///
-/// A skip is reported through `report` and returned as a distinct outcome; a
+/// A skip is reported through `writer` and returned as a distinct outcome; a
 /// cluster failure with skipping disallowed goes through the shared policy
 /// point, which panics.
 pub(super) fn apply_generation_policy(
     is_success: bool,
     stderr: &str,
     may_skip_cluster: bool,
-    report: &mut dyn FnMut(&str),
+    writer: &mut dyn Write,
 ) -> RunOutcome {
     match classify_generation_failure(is_success, stderr, may_skip_cluster) {
         GenerationFailure::ClusterSkipped => {
-            report(stderr);
+            report_skip(writer, stderr);
             RunOutcome::SkippedCluster
         }
         GenerationFailure::ClusterUnavailable => {
@@ -81,17 +96,19 @@ pub(super) fn apply_generation_policy(
 
 /// Scenario: a permitted cluster failure is handled.
 ///
-/// Invariant: the policy reports the reason and returns the distinct skip
-/// outcome, and the marker carries the suite prefix.
+/// Invariant: the policy reports the skip through the injected writer and
+/// returns the distinct skip outcome, and the emitted message carries the
+/// suite prefix and the failure reason.
 #[test]
 fn a_cluster_skip_reports_the_marker() {
-    let mut reported = String::new();
+    let mut reported = Vec::new();
     let outcome = apply_generation_policy(
         false,
         "embedded postgres setup failed: test",
         true,
-        &mut |reason| reported.push_str(reason),
+        &mut reported,
     );
+    let reported = String::from_utf8_lossy(&reported);
 
     assert_eq!(
         outcome,
@@ -99,13 +116,12 @@ fn a_cluster_skip_reports_the_marker() {
         "a permitted cluster failure must be reported as a skip"
     );
     assert!(
-        reported.contains("embedded postgres setup failed"),
-        "the skip must carry the cluster failure, got: {reported}"
+        reported.contains("SKIP-TEST-CLUSTER:"),
+        "the emitted message must carry the suite prefix, got: {reported}"
     );
     assert!(
-        skip_marker(&reported).starts_with("SKIP-TEST-CLUSTER:"),
-        "the skip marker must use the suite prefix, got: {}",
-        skip_marker(&reported)
+        reported.contains("embedded postgres setup failed"),
+        "the emitted message must carry the cluster failure, got: {reported}"
     );
 }
 
@@ -123,7 +139,7 @@ fn a_cluster_failure_without_skipping_fails() {
             false,
             "embedded postgres setup failed: test",
             false,
-            &mut |_| {},
+            &mut std::io::sink(),
         )
     });
     assert!(

@@ -8,30 +8,36 @@
 //! composition without reading or changing the process environment.
 //!
 //! The sibling `mod.rs` re-exports [`ExampleDataSettings`], and `startup.rs`
-//! consumes it. The module includes `config_test_support.rs`,
+//! consumes it. The `alias` submodule owns the `count`/`user_count`
+//! supersession rule, and the `env` submodule owns the environment-provider
+//! builder that the tests share. The module includes `config_test_support.rs`,
 //! `config_tests.rs`, `config_discovery_tests.rs`, and `config_env_tests.rs`
-//! through `#[path]` declarations at the end of the file; those modules share
-//! the production provider builder and the alias-supersession rule.
+//! through `#[path]` declarations at the end of the file.
 //!
-//! A malformed or unreadable automatic candidate is skipped when a later
-//! candidate loads, and the deferred failure is logged as a warning so it
-//! stays visible (#563).
+//! Composition and reporting are separate: `compose_layers` returns the
+//! deferred optional-candidate failures with the layers, and the loading
+//! boundary logs them. A malformed or unreadable automatic candidate is
+//! skipped when a later candidate loads, and the deferred failure is reported
+//! as a warning so it stays visible (#563).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ortho_config::declarative::{
-    LayerComposition, MergeComposer, MergeLayer, merge_value, supersede_alias_spellings,
-};
+use ortho_config::declarative::{LayerComposition, MergeComposer, MergeLayer, merge_value};
 use ortho_config::discovery::{ConfigDiscovery, DiscoveryLayersOutcome};
 use ortho_config::figment::{Figment, Provider};
 use ortho_config::{
-    CsvEnv, OrthoConfig, OrthoError, OrthoJsonMergeExt, OrthoMergeExt, OrthoResult,
-    SharedEnvSource, SharedScanEnvSource, process_env_source, process_scan_env_source,
-    sanitize_value,
+    OrthoConfig, OrthoError, OrthoJsonMergeExt, OrthoMergeExt, OrthoResult, SharedEnvSource,
+    process_env_source, sanitize_value,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use self::alias::supersede_count_spelling;
+use self::env::process_env_provider;
+
+mod alias;
+mod env;
 
 const APP_NAME: &str = "example_data";
 const CONFIG_ENV_VAR: &str = "EXAMPLE_DATA_CONFIG_PATH";
@@ -149,11 +155,18 @@ impl ExampleDataSettings {
     /// production entry point supplies the process-backed pair, while tests
     /// supply a `MapEnv` so they exercise the same composition and discovery
     /// path without reading or changing the process environment (#464, #653).
+    /// Deferred optional-candidate failures are reported here, at the loading
+    /// boundary, rather than inside the composition.
     fn load_with_sources(
         env_provider: impl Provider,
         discovery_env: SharedEnvSource,
     ) -> OrthoResult<Self> {
-        compose_layers(env_provider, discovery_env).into_merge_result(Self::merge_from_layers)
+        let ComposedLayers {
+            composition,
+            deferred,
+        } = compose_layers(env_provider, discovery_env);
+        report_deferred_candidates(&deferred);
+        composition.into_merge_result(Self::merge_from_layers)
     }
 
     /// Merge the composed layers, lowest precedence first, into the settings.
@@ -182,36 +195,6 @@ impl OrthoConfig for ExampleDataSettings {
     }
 }
 
-/// Remove a lower layer's spelling of the aliased `count` field.
-///
-/// Serde accepts `count` and `user_count`, but the merge overlays JSON by key.
-/// Without this step a lower layer's spelling and a higher layer's other
-/// spelling would both survive, and Serde would reject the merged document as
-/// a duplicate field. The v0.12.0 derived loader applies the same rule, so the
-/// manual loader stays in step with it.
-fn supersede_count_spelling(buffer: &mut Value, layer: &Value) {
-    if let Some(map) = layer.as_object() {
-        supersede_alias_spellings(buffer, map, "count", &["user_count"]);
-    }
-}
-
-/// Build the `EXAMPLE_DATA_` environment provider over `source`.
-///
-/// Production passes the process-backed scan source; tests pass a `MapEnv`.
-/// Sharing this builder keeps the prefix, case normalization, and `__` nesting
-/// under the same code the tests exercise.
-fn env_provider(source: SharedScanEnvSource) -> CsvEnv {
-    CsvEnv::prefixed(ENV_PREFIX)
-        .uppercase(true)
-        .split("__")
-        .with_source(source)
-}
-
-/// The process-backed `EXAMPLE_DATA_` environment provider.
-fn process_env_provider() -> CsvEnv {
-    env_provider(process_scan_env_source())
-}
-
 /// Report optional candidates that failed on the way to a later success.
 ///
 /// v0.12.0 withholds an optional candidate's error once a later candidate
@@ -227,13 +210,26 @@ fn report_deferred_candidates(errors: &[Arc<OrthoError>]) {
     }
 }
 
+/// A composition paired with the optional-candidate failures it superseded.
+///
+/// Keeping the deferred failures separate lets the loading boundary decide
+/// how to report them, so composition stays free of logging side effects.
+struct ComposedLayers {
+    /// The layers and accumulated errors for the merge.
+    composition: LayerComposition,
+    /// Optional candidates that failed while a later candidate loaded.
+    deferred: Vec<Arc<OrthoError>>,
+}
+
 /// Compose the defaults, any discovered configuration files, and the supplied
 /// environment layer, in ascending order of precedence.
 ///
 /// Errors from each stage are collected rather than short-circuiting, so a
-/// caller sees every problem at once.
-fn compose_layers(provider: impl Provider, discovery_env: SharedEnvSource) -> LayerComposition {
+/// caller sees every problem at once. Failures from optional candidates are
+/// returned alongside the composition for the caller to report.
+fn compose_layers(provider: impl Provider, discovery_env: SharedEnvSource) -> ComposedLayers {
     let mut errors = Vec::new();
+    let mut deferred = Vec::new();
     let mut composer = MergeComposer::with_capacity(3);
 
     let defaults = ExampleDataSettings {
@@ -261,7 +257,7 @@ fn compose_layers(provider: impl Provider, discovery_env: SharedEnvSource) -> La
     if layers.is_empty() {
         errors.append(&mut optional_errors);
     } else {
-        report_deferred_candidates(&optional_errors);
+        deferred.append(&mut optional_errors);
     }
     for layer in layers {
         composer.push_layer(layer);
@@ -275,7 +271,10 @@ fn compose_layers(provider: impl Provider, discovery_env: SharedEnvSource) -> La
         Err(err) => errors.push(err),
     }
 
-    LayerComposition::new(composer.layers(), errors)
+    ComposedLayers {
+        composition: LayerComposition::new(composer.layers(), errors),
+        deferred,
+    }
 }
 
 #[cfg(test)]
