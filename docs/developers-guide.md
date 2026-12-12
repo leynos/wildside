@@ -708,7 +708,7 @@ measurement above as a whole, and the cause of the earlier failure was not
 isolated. The same suite passes on the LLVM backend. The pin is now
 `nightly-2026-10-31`; the first measurement above was taken on
 `nightly-2026-10-28` and has not been repeated in full on the newer pin, and
-Dependabot moves the pin daily. Re-measure on the next deliberate toolchain
+Dependabot moves the pin weekly, on Thursday. Re-measure on the next deliberate toolchain
 bump or by 2026-11-30, whichever is first, and adopt the backend, through
 `[unstable] codegen-backend` and `[profile.dev] codegen-backend = "cranelift"`,
 when the suite passes under it.
