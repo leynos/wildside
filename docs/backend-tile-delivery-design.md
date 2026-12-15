@@ -304,6 +304,12 @@ not single examples. Recommend a `proptest` property for each, following the
 strategies compose valid values, `prop_assert*` carries the assertion, and a
 shrunk counter-example becomes a named `rstest` case.
 
+A property test samples the input space; it does not prove an invariant over
+every input, and these properties are recorded as sampled coverage rather than
+proof. Where a requirement genuinely needs a guarantee over all inputs or
+orderings, add the bounded model check or proof described at the end of this
+section instead of treating the property as sufficient.
+
 - **Identity round trip.** Generated `u64` IDs and typed OSM element identities
   must survive ingest, store, solve, and serialization unchanged, and a node
   and a way sharing a numeric ID must remain distinct.

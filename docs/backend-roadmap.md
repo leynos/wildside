@@ -365,13 +365,13 @@ tiles; POI-only rollout can proceed independently of engine geometry.
     atomically with ordered POIs and provenance before reporting completion.
     Acceptance: deterministic adapter contracts and a real queued worker test
     prove retry-safe persistence and failure mapping. A `proptest` property
-    covers generated crash, duplicate-delivery, and retry sequences so each
-    ordering converges on one committed result, including a crash between
-    commit and completion publication, and a test subscriber receives exactly
-    one completion event for it; a second property covers the identity round
-    trip through ingest, store, solve, and
-    serialization. Requires 5.3.1 and 6.1.1.1; route geometry also requires the
-    engine follow-up in the design.
+    samples generated crash, duplicate-delivery, and retry sequences and checks
+    that each sampled ordering converges on one committed result, including a
+    crash between commit and completion publication, with a test subscriber
+    receiving exactly one completion event; a second property samples identity
+    values through the ingest, store, solve, and serialization round trip.
+    Requires 5.3.1 and 6.1.1.1; route geometry also requires the engine
+    follow-up in the design.
   - [ ] 6.1.1.3. Extend `deploy/charts/wildside` with opt-in Martin Deployment,
     Service, ConfigMap, dedicated Secret references, resources, probes, and
     network policies. Pin an upstream image and explicitly allowlist sources;
@@ -400,18 +400,19 @@ tiles; POI-only rollout can proceed independently of engine geometry.
     clip and transform geometry, and emit a Mapbox Vector Tile (MVT).
     Acceptance: real PostGIS/Martin tests decode the expected layer, reject bad
     coordinates and identifiers, return empty tiles outside the route, and
-    verify read-only grants. A `proptest` property covers generated `z`, `x`,
-    and `y` across valid and invalid ranges, so no out-of-bounds tile reaches
-    spatial work. Requires 6.1.1.1 and 6.1.1.2.
+    verify read-only grants. A `proptest` property samples generated `z`, `x`,
+    and `y` across valid and invalid ranges and checks that no sampled
+    out-of-bounds tile reaches spatial work. Requires 6.1.1.1 and 6.1.1.2.
   - [ ] 6.1.2.2. Add session-authorized route tile grants and a fail-closed
     backend JWT validator/proxy. Bind tokens to subject, route, revision,
     issuer, audience, and expiry; enforce current access on every request and
     construct the internal Martin URL without forwarding client query data.
     Acceptance: expired, forged, wrong-route, revoked-access, and direct-source
     requests fail, including after a successful cache warm-up; rotation passes
-    its end-to-end test. A `proptest` property covers generated route and
-    revision sequences and proves a superseded revision is never served from a
-    tile or cache path. The two-ingress-mode end-to-end test belongs to 6.1.1.4
+    its end-to-end test. A `proptest` property samples generated route and
+    revision sequences and checks that a superseded revision is not served from
+    a tile or cache path; that is sampled coverage, not proof of the property
+    over every sequence. The two-ingress-mode end-to-end test belongs to 6.1.1.4
     so this task does not depend on ingress that 6.1.1.4 supplies. Requires
     6.1.2.1.
   - [ ] 6.1.2.3. Add optional Prometheus scraping, Grafana dashboard resources,
