@@ -384,10 +384,12 @@ tiles; POI-only rollout can proceed independently of engine geometry.
     `/` with `Prefix`, so use a separate tile host or Ingress object that keeps
     the `/metrics` guard protections rather than widening the existing paths.
     Acceptance: local preview decodes both sources, checks TileJSON URLs, and
-    proves direct route-source bypass is denied. Document Nile Valley overlay
-    requirements and rollback. Requires 6.1.1.3 for POI-only ingress; route
-    ingress additionally requires 6.1.1.2 and 6.1.2.2. POI-only acceptance
-    decodes POIs and denies all route paths.
+    proves direct route-source bypass is denied; the grant, expiry, and
+    revoked-access cases from 6.1.2.2 pass end to end in both ingress modes,
+    which this task owns because it creates those modes. Document Nile Valley
+    overlay requirements and rollback. Requires 6.1.1.3 for POI-only ingress;
+    route ingress additionally requires 6.1.1.2 and 6.1.2.2. POI-only
+    acceptance decodes POIs and denies all route paths.
 - [ ] 6.1.2. Add the `get_route_tile` PostGIS function, JSON Web Token (JWT)
   validation path, and Grafana dashboards covering tile latency and error rates.
   - [ ] 6.1.2.1. Add `get_route_tile(z integer, x integer, y integer,
@@ -404,10 +406,12 @@ tiles; POI-only rollout can proceed independently of engine geometry.
     issuer, audience, and expiry; enforce current access on every request and
     construct the internal Martin URL without forwarding client query data.
     Acceptance: expired, forged, wrong-route, revoked-access, and direct-source
-    requests fail, including after a successful cache warm-up; rotation and
-    both ingress modes pass end-to-end tests. A `proptest` property covers
-    generated route and revision sequences and proves a superseded revision is
-    never served from a tile or cache path. Requires 6.1.2.1.
+    requests fail, including after a successful cache warm-up; rotation passes
+    its end-to-end test. A `proptest` property covers generated route and
+    revision sequences and proves a superseded revision is never served from a
+    tile or cache path. The two-ingress-mode end-to-end test belongs to 6.1.1.4
+    so this task does not depend on ingress that 6.1.1.4 supplies. Requires
+    6.1.2.1.
   - [ ] 6.1.2.3. Add optional Prometheus scraping, Grafana dashboard resources,
     and alerts with bounded source/status labels for tile request rates,
     p50/p95/p99 latency, authorization failures, and server error ratios.

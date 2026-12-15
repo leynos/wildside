@@ -95,6 +95,16 @@ crashes before and after commit and duplicate job delivery. Never invoke the
 solver on a tile request, and never substitute straight lines between POIs for
 walkable inferred geometry. POI tiles can ship before this route capability.
 
+Commit and completion publication are two steps, so a crash between them must
+not lose the event. Record completion publication as part of the committed
+state, for example with a persisted "published" marker written in the same
+transaction as the route or updated immediately after it. A retry that finds
+the route already committed must resume publication rather than treat the job
+as a finished duplicate, and publishing must be idempotent so a crash after
+sending but before marking it published cannot emit a second completion. The
+retry therefore converges on both one committed result and one completion
+event; only then may the job be acknowledged as done.
+
 ## 4. PostGIS read models and function contract
 
 Provision a PostGIS-capable database and install its extension through the
