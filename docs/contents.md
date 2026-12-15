@@ -55,10 +55,10 @@
   exact route to a closed port](adrs/adr-0006-public-metrics-ingress-guard.md)
   – the guard Service, rejected middleware rewrite, and controller-dependent
   consequences. _Audience: backend developers and platform engineers._
-
-- [ADR 003: Protected route tile delivery](adr-003-protected-route-tile-delivery.md)
-  – proposed backend authorization boundary for private Martin sources.
-  _Audience: backend developers and platform engineers._
+- [Architecture Decision Record (ADR) 0007: Protected route tile
+  delivery](adrs/adr-0007-protected-route-tile-delivery.md) – proposed backend
+  authorization boundary for private Martin sources. _Audience: backend
+  developers and platform engineers._
 
 ## Frontend development
 

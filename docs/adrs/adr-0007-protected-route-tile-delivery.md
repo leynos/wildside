@@ -1,4 +1,6 @@
-# ADR 003: Protected route tile delivery
+# Architecture Decision Record (ADR) 0007: Protected route tile delivery
+
+Renumbered from 0003 on 2026-12-15 (duplicate number).
 
 ## Status
 
@@ -58,8 +60,8 @@ Martin's internal route source or catalogue publicly. Disable shared caching of
 private responses initially. Verify tokens and current access on every request,
 including cache hits. Keep JWT keys outside PostgreSQL and Martin configuration.
 
-The [tile delivery design](backend-tile-delivery-design.md) defines public and
-internal URLs, claims, migration order, role grants, cache rules, network
+The [tile delivery design](../backend-tile-delivery-design.md) defines public
+and internal URLs, claims, migration order, role grants, cache rules, network
 restrictions, rollout tests, and the proposed engine roadmap follow-up.
 
 ## Known risks and limitations

@@ -2176,8 +2176,9 @@ Martin delivery is planned work tracked in backend roadmap section 6.1. The
 [backend tile delivery design](backend-tile-delivery-design.md) specifies the
 Helm resources, PostGIS migration, engine integration, function signature,
 protected request path, and observability acceptance criteria.
-[ADR 003](adr-003-protected-route-tile-delivery.md) records the proposed choice
-to validate route grants in a backend adapter before forwarding to Martin.
+[ADR 0007](adrs/adr-0007-protected-route-tile-delivery.md) records the proposed
+choice to validate route grants in a backend adapter before forwarding to
+Martin.
 
 Public POI requests reach an allowlisted Martin source. Private route requests
 reach the backend validator first; no public path exposes Martin's internal

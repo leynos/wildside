@@ -5,7 +5,7 @@
 Audience: backend developers and platform engineers. This document specifies
 planned backend roadmap section 6.1. It does not claim that Martin, route
 inference workers, tile authorization, or dashboards are implemented.
-[ADR 003](adr-003-protected-route-tile-delivery.md) records the proposed
+[ADR 0007](adrs/adr-0007-protected-route-tile-delivery.md) records the proposed
 authorization boundary. The backend owns delivery adapters; the
 `wildside-engine` repository owns reusable ingestion and route inference.
 
