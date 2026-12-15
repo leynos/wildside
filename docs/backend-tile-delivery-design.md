@@ -18,8 +18,8 @@ in workers and materializes geometry before any tile can be requested.
 ## 2. Current state and dependencies
 
 The chart in `deploy/charts/wildside` currently deploys only the backend. Its
-`networking.k8s.io/v1` Ingress sends every configured path to that Service, and
-it renders a backend ServiceMonitor when the Prometheus Operator API is
+`networking.k8s.io/v1` Ingress forwards `/` to that Service and nothing else,
+and it renders a backend ServiceMonitor when the Prometheus Operator API is
 present. There is no Martin Deployment or Martin source configuration.
 
 The schema baseline migration stores `pois.location` as native PostgreSQL
