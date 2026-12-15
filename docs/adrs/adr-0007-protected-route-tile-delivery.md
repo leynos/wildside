@@ -56,11 +56,12 @@ revocation path.
 
 ## Decision outcome / proposed direction
 
-Choose option B. Public POI tiles may reach Martin through an allowlisted
-Ingress path. Route tiles must pass through the backend validator; never expose
-Martin's internal route source or catalogue publicly. Disable shared caching of
-private responses initially. Verify tokens and current access on every request,
-including cache hits. Keep JWT keys outside PostgreSQL and Martin configuration.
+Choose option B. Public POI tiles may reach Martin through an allowlisted path
+on a tile-specific Ingress or tile host. Route tiles must pass through the
+backend validator; never expose Martin's internal route source or catalogue
+publicly. Disable shared caching of private responses initially. Verify tokens
+and current access on every request, including cache hits. Keep JWT keys
+outside PostgreSQL and Martin configuration.
 
 The [tile delivery design](../backend-tile-delivery-design.md) defines public
 and internal URLs, claims, migration order, role grants, cache rules, network
