@@ -70,11 +70,10 @@ restrictions, rollout tests, and the proposed engine roadmap follow-up.
 
 The backend hop adds latency and capacity demand; measure it separately from
 Martin latency. Ingress rewriting varies by controller and must be tested in
-both deployment modes, and it cannot be added to the chart's guard-limited
-Ingress without weakening the `/metrics` protection. Network policy alone
-cannot filter source paths from an allowed ingress controller. Walkable route
-geometry is an upstream engine gap, so private route enablement remains blocked
-until that contract is met.
+both deployment modes, in a tile-specific Ingress or tile host that preserves
+the `/metrics` guard. Network policy alone cannot filter source paths from an
+allowed ingress controller. Walkable route geometry is an upstream engine gap,
+so private route enablement remains blocked until that contract is met.
 
 ## Outstanding decisions
 
