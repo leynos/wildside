@@ -24,7 +24,9 @@ credentials also do not establish end-user authorization.
 - Keep access policy in the backend and delivery in adapters.
 - Deny requests before retrieving private bytes or consulting shared caches.
 - Keep the engine focused on ingestion and route inference.
-- Match the existing chart's standard Kubernetes Ingress interface.
+- Match the existing chart's standard Kubernetes Ingress interface without
+  weakening the separate public `/metrics` guard, which already restricts the
+  chart's Ingress to `/` with `Prefix`.
 
 ## Requirements
 
@@ -68,9 +70,11 @@ restrictions, rollout tests, and the proposed engine roadmap follow-up.
 
 The backend hop adds latency and capacity demand; measure it separately from
 Martin latency. Ingress rewriting varies by controller and must be tested in
-both deployment modes. Network policy alone cannot filter source paths from an
-allowed ingress controller. Walkable route geometry is an upstream engine gap,
-so private route enablement remains blocked until that contract is met.
+both deployment modes, and it cannot be added to the chart's guard-limited
+Ingress without weakening the `/metrics` protection. Network policy alone
+cannot filter source paths from an allowed ingress controller. Walkable route
+geometry is an upstream engine gap, so private route enablement remains blocked
+until that contract is met.
 
 ## Outstanding decisions
 

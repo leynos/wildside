@@ -18,8 +18,9 @@ in workers and materializes geometry before any tile can be requested.
 ## 2. Current state and dependencies
 
 The chart in `deploy/charts/wildside` currently deploys only the backend. Its
-`networking.k8s.io/v1` Ingress sends every configured path to that Service.
-There is no Martin Deployment, source configuration, or monitoring resource.
+`networking.k8s.io/v1` Ingress sends every configured path to that Service, and
+it renders a backend ServiceMonitor when the Prometheus Operator API is
+present. There is no Martin Deployment or Martin source configuration.
 
 The schema baseline migration stores `pois.location` as native PostgreSQL
 `POINT` and `routes.path` as native `PATH`; neither is PostGIS geometry.
@@ -174,11 +175,14 @@ returns access decisions; it neither parses JWTs nor proxies tile bytes.
 
 Public POI tiles use `/tiles/pois/{z}/{x}/{y}.pbf`. Ingress strips `/tiles` and
 any suffix only as required by the pinned Martin version; test this rewrite
-instead of assuming native support for the public URL. TileJSON must advertise
-public URLs. Any route TileJSON endpoint must enforce the same grant policy. For
-`tiles.wildside.app`, retain the same path contract and configure exact
-allowed web origins, Authorization preflight, TLS, and cache variation by
-Origin. Cross-origin resource sharing (CORS) is not authorization.
+instead of assuming native support for the public URL. That rewrite must live
+in a tile-specific Ingress or tile host, because the chart's current guard
+permits only `/` with `Prefix` and rejects prefix-rewriting annotations.
+TileJSON must advertise public URLs. Any route TileJSON endpoint must enforce
+the same grant policy. For `tiles.wildside.app`, retain the same path contract
+and configure exact allowed web origins, Authorization preflight, TLS, and
+cache variation by Origin. Cross-origin resource sharing (CORS) is not
+authorization.
 
 Disable shared CDN, proxy, browser, and service-worker caching of private route
 responses initially (`Cache-Control: private, no-store`). Authorize before
@@ -209,13 +213,21 @@ every replica on a transient database outage. Reload configuration and
 credentials through a controlled rollout with tested readiness and rollback
 behaviour.
 
-Use standard Kubernetes Ingress, matching the existing chart API. Create
-explicit path backends: route requests reach the backend validator; POI
-requests reach Martin. Do not publish a catch-all Martin host, source
-catalogue, composite source URL, internal `routes` endpoint, or metrics
-endpoint. Document controller-specific prefix rewriting in Nile Valley
-overlays; do not require Traefik `IngressRoute` custom resources for the
-default chart.
+Use standard Kubernetes Ingress, matching the existing chart API. The chart now
+refuses to render when any ingress path is other than `/` with
+`PathType: Prefix`, deliberately, so that a path rewrite cannot reach the
+guarded public `/metrics` route; see
+[ADR 0006](adrs/adr-0006-public-metrics-ingress-guard.md). Tile routing must
+therefore not simply add `/tiles` entries to the current guard-limited Ingress.
+Serve tiles from a separate host (`tiles.wildside.app`) or a separate Ingress
+object that carries the same protections, and extend the chart so tile paths
+are explicit path backends: route requests reach the backend validator; POI
+requests reach Martin. Whatever the shape, keep the guard's constraints intact
+and prove that no tile path can reach the backend's `/metrics`. Do not publish
+a catch-all Martin host, source catalogue, composite source URL, internal
+`routes` endpoint, or metrics endpoint. Document controller-specific prefix
+rewriting in Nile Valley overlays; do not require Traefik `IngressRoute` custom
+resources for the default chart.
 
 Network policies permit only the backend and ingress controller to reach
 Martin, only the monitoring collector to scrape metrics, and only required

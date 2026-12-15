@@ -2188,11 +2188,13 @@ MVT bytes. The backend supplies authorized route and revision parameters. JWT
 verification does not run in PostGIS, and tile serving and telemetry remain
 adapter concerns. Domain services use event and metrics ports only.
 
-The current chart uses standard Kubernetes Ingress, and the current schema uses
-native PostgreSQL `POINT` and `PATH`, not PostGIS geometry. Implementation must
-add explicit geometry read models and inferred route persistence before
-enabling route tiles. The engine currently returns ordered POIs and duration;
-the linked design proposes a separate engine roadmap PR for walkable geometry,
+The current chart uses standard Kubernetes Ingress, restricted to `/` with
+`Prefix` by the `/metrics` guard, and the current schema uses native PostgreSQL
+`POINT` and `PATH`, not PostGIS geometry. Implementation must add explicit
+geometry read models and inferred route persistence before enabling route
+tiles, and must serve them from a tile host or Ingress object that keeps the
+guard protections. The engine currently returns ordered POIs and duration; the
+linked design proposes a separate engine roadmap PR for walkable geometry,
 identity, and inference failure contracts. Neither a sequence of POIs nor a
 legacy placeholder path is sufficient evidence of a walkable route.
 
@@ -2766,9 +2768,11 @@ workflows ensuring declarative, reproducible environments.
   in Nile Valley. Terminate TLS with cert-manager and Let’s Encrypt. Route
   `/api`, `/ws`, and protected `/tiles/routes` requests to the backend; expose
   only the public POI source directly through Martin. Route static assets to
-  the frontend hosting solution (CDN or object storage). See the
-  [tile delivery design](backend-tile-delivery-design.md) for path rewriting
-  and source allowlisting.
+  the frontend hosting solution (CDN or object storage). The current chart
+  renders its guard-limited Ingress only for `/` with `Prefix`, so tile paths
+  need a separate host or Ingress object that preserves the same metrics
+  protections; see the [tile delivery design](backend-tile-delivery-design.md)
+  for that constraint, path rewriting, and source allowlisting.
 - Expose `/health/live` and `/health/ready` endpoints for liveness and
   readiness probes. Keep timeouts conservative to avoid restarting pods during
   normal start-up.

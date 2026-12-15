@@ -376,11 +376,14 @@ tiles; POI-only rollout can proceed independently of engine geometry.
   - [ ] 6.1.1.4. Route public POI traffic to Martin and protected route traffic
     through the backend tile adapter, using standard Kubernetes Ingress for
     either `/tiles` or the tile hostname, with TLS, explicit prefix handling,
-    and origin configuration. Acceptance: local preview decodes both sources,
-    checks TileJSON URLs, and proves direct route-source bypass is denied.
-    Document Nile Valley overlay requirements and rollback. Requires 6.1.1.3
-    for POI-only ingress; route ingress additionally requires 6.1.1.2 and
-    6.1.2.2. POI-only acceptance decodes POIs and denies all route paths.
+    and origin configuration. The chart's guard-limited Ingress only renders
+    `/` with `Prefix`, so use a separate tile host or Ingress object that keeps
+    the `/metrics` guard protections rather than widening the existing paths.
+    Acceptance: local preview decodes both sources, checks TileJSON URLs, and
+    proves direct route-source bypass is denied. Document Nile Valley overlay
+    requirements and rollback. Requires 6.1.1.3 for POI-only ingress; route
+    ingress additionally requires 6.1.1.2 and 6.1.2.2. POI-only acceptance
+    decodes POIs and denies all route paths.
 - [ ] 6.1.2. Add the `get_route_tile` PostGIS function, JSON Web Token (JWT)
   validation path, and Grafana dashboards covering tile latency and error rates.
   - [ ] 6.1.2.1. Add `get_route_tile(z integer, x integer, y integer,
