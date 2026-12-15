@@ -366,8 +366,10 @@ tiles; POI-only rollout can proceed independently of engine geometry.
     Acceptance: deterministic adapter contracts and a real queued worker test
     prove retry-safe persistence and failure mapping. A `proptest` property
     covers generated crash, duplicate-delivery, and retry sequences so each
-    ordering converges on one committed result and one completion event, and a
-    second covers the identity round trip through ingest, store, solve, and
+    ordering converges on one committed result, including a crash between
+    commit and completion publication, and a test subscriber receives exactly
+    one completion event for it; a second property covers the identity round
+    trip through ingest, store, solve, and
     serialization. Requires 5.3.1 and 6.1.1.1; route geometry also requires the
     engine follow-up in the design.
   - [ ] 6.1.1.3. Extend `deploy/charts/wildside` with opt-in Martin Deployment,

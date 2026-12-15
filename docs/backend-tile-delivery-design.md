@@ -313,7 +313,10 @@ shrunk counter-example becomes a named `rstest` case.
   work.
 - **Idempotent job handling.** Generated sequences of crash-before-commit,
   crash-after-commit, duplicate delivery, and retry must converge on one
-  committed result with one completion event.
+  committed result, and a test subscriber must receive exactly one completion
+  event for it. The property asserts delivery to the subscriber, not merely
+  that publication was attempted, so a crash between commit and publication
+  still ends with the subscriber seeing the event once.
 - **Revision isolation.** Generated route and revision sequences must never
   serve a tile or cache entry from a superseded revision.
 
