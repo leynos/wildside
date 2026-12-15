@@ -364,8 +364,12 @@ tiles; POI-only rollout can proceed independently of engine geometry.
     and result types, bound worker concurrency, and persist inferred geometry
     atomically with ordered POIs and provenance before reporting completion.
     Acceptance: deterministic adapter contracts and a real queued worker test
-    prove retry-safe persistence and failure mapping. Requires 5.3.1 and
-    6.1.1.1; route geometry also requires the engine follow-up in the design.
+    prove retry-safe persistence and failure mapping. A `proptest` property
+    covers generated crash, duplicate-delivery, and retry sequences so each
+    ordering converges on one committed result and one completion event, and a
+    second covers the identity round trip through ingest, store, solve, and
+    serialization. Requires 5.3.1 and 6.1.1.1; route geometry also requires the
+    engine follow-up in the design.
   - [ ] 6.1.1.3. Extend `deploy/charts/wildside` with opt-in Martin Deployment,
     Service, ConfigMap, dedicated Secret references, resources, probes, and
     network policies. Pin an upstream image and explicitly allowlist sources;
@@ -392,14 +396,18 @@ tiles; POI-only rollout can proceed independently of engine geometry.
     clip and transform geometry, and emit a Mapbox Vector Tile (MVT).
     Acceptance: real PostGIS/Martin tests decode the expected layer, reject bad
     coordinates and identifiers, return empty tiles outside the route, and
-    verify read-only grants. Requires 6.1.1.1 and 6.1.1.2.
+    verify read-only grants. A `proptest` property covers generated `z`, `x`,
+    and `y` across valid and invalid ranges, so no out-of-bounds tile reaches
+    spatial work. Requires 6.1.1.1 and 6.1.1.2.
   - [ ] 6.1.2.2. Add session-authorized route tile grants and a fail-closed
     backend JWT validator/proxy. Bind tokens to subject, route, revision,
     issuer, audience, and expiry; enforce current access on every request and
     construct the internal Martin URL without forwarding client query data.
     Acceptance: expired, forged, wrong-route, revoked-access, and direct-source
     requests fail, including after a successful cache warm-up; rotation and
-    both ingress modes pass end-to-end tests. Requires 6.1.2.1.
+    both ingress modes pass end-to-end tests. A `proptest` property covers
+    generated route and revision sequences and proves a superseded revision is
+    never served from a tile or cache path. Requires 6.1.2.1.
   - [ ] 6.1.2.3. Add optional Prometheus scraping, Grafana dashboard resources,
     and alerts with bounded source/status labels for tile request rates,
     p50/p95/p99 latency, authorization failures, and server error ratios.

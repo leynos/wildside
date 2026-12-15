@@ -286,6 +286,35 @@ Update OpenAPI, the users' guide, and the local preview guide when the
 endpoints ship; document MapLibre header injection and grant refresh before
 expiry.
 
+### 7.1 Property-based tests for the stated invariants
+
+Several requirements above are invariants over a range of inputs or orderings,
+not single examples. Recommend a `proptest` property for each, following the
+[developers' guide](developers-guide.md#rust-property-testing-conventions):
+strategies compose valid values, `prop_assert*` carries the assertion, and a
+shrunk counter-example becomes a named `rstest` case.
+
+- **Identity round trip.** Generated `u64` IDs and typed OSM element identities
+  must survive ingest, store, solve, and serialization unchanged, and a node
+  and a way sharing a numeric ID must remain distinct.
+- **Coordinate validation.** Generated `z`, `x`, and `y` across valid and
+  invalid ranges must be accepted or rejected consistently by both the backend
+  adapter and `get_route_tile`, with no out-of-bounds value reaching spatial
+  work.
+- **Idempotent job handling.** Generated sequences of crash-before-commit,
+  crash-after-commit, duplicate delivery, and retry must converge on one
+  committed result with one completion event.
+- **Revision isolation.** Generated route and revision sequences must never
+  serve a tile or cache entry from a superseded revision.
+
+Keep the example-based fixtures, render tests, and end-to-end tests above; they
+complement these properties and do not replace them. Where an invariant needs a
+guarantee over all orderings that sampling cannot give, such as exactly-once
+completion under concurrent delivery, name a bounded model checker or proof
+tool and state precisely what it proves; do not substitute an unstated
+assumption. Record any finite-test fallback with its argument, as the
+developers' guide requires.
+
 ## 8. Proposed second PR: engine roadmap amendments
 
 Proposed title: **Specify route geometry and ingestion identity contracts** in
