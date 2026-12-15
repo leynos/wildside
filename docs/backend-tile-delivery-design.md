@@ -235,6 +235,13 @@ changes; retain additive geometry data and never drop PostGIS on rollback.
 
 ## 7. Observability and acceptance
 
+Domain metrics follow the repository conventions delivered by roadmap 1.3.4 and
+recorded in the [developers’ guide](developers-guide.md#metrics-conventions).
+Inject ports with `NoOp` defaults at server composition, keep Prometheus
+adapters in `outbound::metrics`, and keep metric state out of process globals.
+Tile work must not restore the removed `RouteMetrics` placeholder; introduce a
+port only for an observation the tile adapter actually records.
+
 Instrument the backend tile adapter and Martin independently. Reuse outbound
 metrics adapters for domain observations; no Prometheus dependency enters the
 domain or engine types. Engine diagnostics remain values, mapped through
