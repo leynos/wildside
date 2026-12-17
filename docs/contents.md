@@ -127,6 +127,15 @@
   patterns for maintainable doctests. _Audience: Rust developers._
 - [Mastering test fixtures in Rust with `rstest`](rust-testing-with-rstest-fixtures.md)
   – fixture and parameterized testing techniques. _Audience: Rust developers._
+- [pgtestkit users' guide](pgtestkit-users-guide.md) – upstream guide to
+  embedded PostgreSQL clusters, fixtures, configuration, templates and
+  troubleshooting. _Audience: backend developers._
+- [pgtestkit v0.9.0 migration guide](pgtestkit-v0-9-0-migration-guide.md) –
+  changes from v0.8.0 and the package rename from `pg-embed-setup-unpriv` to
+  `pgtestkit`. _Audience: backend developers._
+- [pgtestkit v0.9.0 documentation provenance](pgtestkit-v0-9-0-provenance.md) –
+  upstream revision, digests, and vendoring record for the imported guides.
+  _Audience: maintainers._
 
 ## Configuration reference
 
