@@ -21,17 +21,22 @@ Rust behavioural suites use `rstest-bdd` v0.5.0 with strict compile-time
 validation through `rstest-bdd-macros`. This keeps Gherkin scenarios aligned
 with local step definitions at build time.
 
-## Embedded Postgres worker path
+## Embedded Postgres helper tools
 
-`make test` now uses the `pg_worker` helper shipped by `pg-embed-setup-unpriv`
-(imported as `pg_embedded_setup_unpriv` in Rust).
+`make test` runs `make prepare-pg-worker`, which provisions the `pgtestkit`
+setup binary and its sibling `pg_worker` helper. `pgtestkit` requires a matching
+`pg_worker` for every cluster lifecycle operation, and the Makefile derives
+the expected version from `Cargo.lock` so the tools cannot drift from the
+library the tests link against.
 
-- If the pinned `pg-embed-setup-unpriv` release is already installed, the
-  Makefile copies its `pg_worker` to `PG_WORKER_PATH`.
-- Otherwise, if `cargo-binstall` is available, the Makefile downloads the
-  pinned release and copies the binary. Nothing is compiled.
-- Failing both, an existing `pg_worker` on `PATH` is used, with a warning that
-  its version is unchecked. Install `cargo-binstall` to get the pinned one.
+- If `pgtestkit` is already on `PATH` and `pgtestkit --version` reports
+  `pgtestkit <locked version>`, and an executable `pg_worker` sits beside it,
+  the Makefile copies that worker to `PG_WORKER_PATH`.
+- Otherwise, when `cargo-binstall` is available, the Makefile runs a
+  fail-closed `cargo binstall` of `pgtestkit@<locked version>`. The release
+  archive installs both binaries and nothing is compiled from source.
+- If no matching pair can be found or installed, the target fails. It does not
+  fall back to an unchecked `pg_worker` on `PATH`.
 - By default, `PG_WORKER_PATH` is `target/pg_worker`. Override it when you need
   a different writable destination, for example:
 
@@ -39,31 +44,53 @@ with local step definitions at build time.
   PG_WORKER_PATH=/tmp/pg_worker make test
   ```
 
-- The Makefile forwards `PG_WORKER_PATH` to `PG_EMBEDDED_WORKER`, keeping the
-  test runner and the helper aligned while still allowing local overrides.
+- The Makefile exports `PG_WORKER_PATH` as `PG_EMBEDDED_WORKER` to the test
+  runner, keeping the test runner and the helper aligned while still allowing
+  local overrides. `make -s print-pgtestkit-version` prints the locked version.
 
 ## Embedded Postgres test strategy
 
-Backend integration tests use the shared cluster helpers from
-`pg-embed-setup-unpriv` v0.5.0. A single embedded PostgreSQL instance is
-started per test process, and each test receives a temporary database cloned
-from a migration-backed template. This keeps per-test setup fast while
-preserving database-level isolation.
+Backend integration tests use `pgtestkit` 0.9.0.
+`pgtestkit::fixtures::shared_cluster_handle()` provisions one shared cluster
+handle per test process, and `backend/tests/support/embedded_postgres.rs`
+creates a migration-backed template through
+`ClusterHandle::ensure_template_exists` and clones it per test into a
+`TemporaryDatabase`. This keeps per-test setup fast while preserving
+database-level isolation. The template name includes the first eight characters
+of `hash_directory`'s digest of `backend/migrations`, so changing a migration
+creates a new template name.
 
-The test harness sets `PG_TEST_BACKEND=postgresql_embedded` when not already
-provided. This matches v0.5.0 strict backend validation and keeps local and CI
-behaviour explicit.
+`pgtestkit` gives each bootstrap its own per-cluster data directory and
+serializes shared setup, so concurrent test processes do not share a mutable
+cluster directory. Test clusters use `initdb --no-sync` by default; set
+`PG_EMBED_DURABLE=1` only when a durable test cluster is required. Cluster
+setup failures fail the test directly; no skip opt-out exists.
+
+The test harness consults `PG_TEST_BACKEND` according to `pgtestkit`'s backend
+selection; `postgresql_embedded` is the supported value. The runner supplies
+`PG_PASSWORD`, `PG_EMBEDDED_WORKER` and the PostgreSQL version/release-mirror
+settings through the Makefile, CI step environment, and `.cargo/config.toml`
+rather than the test process mutating its own environment.
 
 If full cluster-level isolation is required (for example, to change server-wide
-settings), switch the test to the per-test `TestCluster` helper instead of the
-shared cluster path.
+settings), use the per-test `pgtestkit::TestCluster` helper
+(`TestCluster::new()` or `TestCluster::new_split()`) instead of the shared
+cluster path.
 
-To force the template to rebuild locally, delete the workspace cache under
-`target/pg-embed/shared-*` and re-run the relevant tests.
+A migration change selects a new template name automatically. To drop old
+template databases from the local shared cluster root, stop the test processes
+that own them and remove the `pgtestkit` data root (by default
+`/var/tmp/pg-embed-<uid>` on Linux, or the configured `PG_EMBED_ROOT`); the
+next run recreates it. `TemporaryDatabase` guards drop their databases when
+tests finish, and the shared cluster shutdown hook stops the server on process
+exit.
 
 ## Troubleshooting
 
 - Permission denied during `prepare-pg-worker`: re-run with `PG_WORKER_PATH` as
   shown above, or ensure the destination directory is writable.
+- `pgtestkit ... not found` from `prepare-pg-worker`: install `cargo-binstall`
+  so the locked release archive can be fetched, or place `pgtestkit` and its
+  sibling `pg_worker` from the same release on `PATH`.
 - Doctor-style errors from doctests: ensure `TraceId` imports use the public
   re-export (`use backend::TraceId;`).

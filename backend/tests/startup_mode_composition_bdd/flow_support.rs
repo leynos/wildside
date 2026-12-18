@@ -43,7 +43,6 @@ pub(crate) struct World {
     /// Persisted validation snapshot from the first mode run, used to compare
     /// error envelope equality across startup modes.
     pub(crate) validation_baseline: Option<ValidationBaseline>,
-    pub(crate) skip_reason: Option<String>,
 }
 
 /// Structural representation of a validation error envelope, used to assert
@@ -53,16 +52,6 @@ pub(crate) struct ValidationBaseline {
     pub(crate) status: u16,
     pub(crate) code: String,
     pub(crate) has_details: bool,
-}
-
-/// Check if the scenario should be skipped due to cluster setup failure.
-pub(crate) fn is_skipped(world: &World) -> bool {
-    if let Some(reason) = world.skip_reason.as_deref() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped ({reason})");
-        true
-    } else {
-        false
-    }
 }
 
 /// Assert that a snapshot represents a 500 Internal Server Error with stable

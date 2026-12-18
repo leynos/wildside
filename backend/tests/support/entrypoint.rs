@@ -10,9 +10,8 @@ macro rather than an inner `//!` module doc: an inner doc comment at an
 
 `declare_test_support!` expands to a `support` submodule that re-exports the
 shared helpers in `../support/mod.rs` and conditionally wires in additional
-support submodules (for example `atexit_cleanup`, `cluster_skip`,
-`embedded_postgres`) by name, so each test binary only compiles the support
-code it actually uses.
+support submodules (for example `embedded_postgres`) by name, so each test
+binary only compiles the support code it actually uses.
 */
 macro_rules! declare_test_support {
     ($($module:ident),+ $(,)?) => {
@@ -27,14 +26,6 @@ macro_rules! declare_test_support {
     (@module apalis_job_id) => {
         #[path = "../support/apalis_job_id.rs"]
         pub mod apalis_job_id;
-    };
-    (@module atexit_cleanup) => {
-        #[path = "../support/atexit_cleanup.rs"]
-        pub mod atexit_cleanup;
-    };
-    (@module cluster_skip) => {
-        #[path = "../support/cluster_skip.rs"]
-        pub mod cluster_skip;
     };
     (@module embedded_postgres) => {
         #[path = "../support/embedded_postgres.rs"]

@@ -16,16 +16,14 @@ use std::sync::{Arc, Mutex};
 use backend::domain::ports::{ExampleDataRunsError, ExampleDataRunsRepository, SeedingResult};
 use backend::outbound::persistence::{DbPool, DieselExampleDataRunsRepository, PoolConfig};
 use futures::future::join_all;
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::{fixture, rstest};
 use rstest_bdd_macros::{given, then, when};
 use tokio::runtime::Runtime;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use support::cluster_skip::handle_cluster_setup_failure;
+declare_test_support!(embedded_postgres);
 use support::embedded_postgres::provision_template_database;
 
 const TEST_SEED_KEY: &str = "test-seed";
@@ -77,10 +75,8 @@ fn with_context_async<F, R, U>(
 }
 
 fn setup_test_context() -> Result<TestContext, String> {
-    // Repair stale shared-cluster password state before acquiring the cluster.
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let runtime = Runtime::new().map_err(|err| err.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|e| e.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|e| e.to_string())?;
     let temp_db = provision_template_database(cluster).map_err(|err| err.to_string())?;
 
     let database_url = temp_db.url().to_string();
@@ -106,10 +102,10 @@ fn setup_test_context() -> Result<TestContext, String> {
 }
 
 #[fixture]
-fn diesel_world() -> Option<SharedContext> {
+fn diesel_world() -> SharedContext {
     match setup_test_context() {
-        Ok(ctx) => Some(Arc::new(Mutex::new(ctx))),
-        Err(reason) => handle_cluster_setup_failure(reason),
+        Ok(ctx) => Arc::new(Mutex::new(ctx)),
+        Err(reason) => panic!("Test cluster setup failed: {reason}"),
     }
 }
 
@@ -215,24 +211,16 @@ fn is_seeded_returns_false(world: SharedContext) {
 }
 
 #[rstest]
-fn try_record_seed_returns_applied_on_first_insert(diesel_world: Option<SharedContext>) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: try_record_seed_returns_applied_on_first_insert skipped");
-        return;
-    };
-
+fn try_record_seed_returns_applied_on_first_insert(diesel_world: SharedContext) {
+    let world = diesel_world;
     a_diesel_backed_example_data_runs_repository(world.clone());
     the_repository_records_a_seed(world.clone());
     the_result_is_applied(world);
 }
 
 #[rstest]
-fn try_record_seed_returns_already_seeded_on_duplicate(diesel_world: Option<SharedContext>) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: try_record_seed_returns_already_seeded_on_duplicate skipped");
-        return;
-    };
-
+fn try_record_seed_returns_already_seeded_on_duplicate(diesel_world: SharedContext) {
+    let world = diesel_world;
     a_diesel_backed_example_data_runs_repository(world.clone());
     the_repository_records_a_seed(world.clone());
     the_result_is_applied(world.clone());
@@ -242,12 +230,8 @@ fn try_record_seed_returns_already_seeded_on_duplicate(diesel_world: Option<Shar
 }
 
 #[rstest]
-fn different_seeds_are_independent(diesel_world: Option<SharedContext>) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: different_seeds_are_independent skipped");
-        return;
-    };
-
+fn different_seeds_are_independent(diesel_world: SharedContext) {
+    let world = diesel_world;
     a_diesel_backed_example_data_runs_repository(world.clone());
 
     // First seed
@@ -260,24 +244,16 @@ fn different_seeds_are_independent(diesel_world: Option<SharedContext>) {
 }
 
 #[rstest]
-fn is_seeded_returns_false_for_unknown_seed(diesel_world: Option<SharedContext>) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: is_seeded_returns_false_for_unknown_seed skipped");
-        return;
-    };
-
+fn is_seeded_returns_false_for_unknown_seed(diesel_world: SharedContext) {
+    let world = diesel_world;
     a_diesel_backed_example_data_runs_repository(world.clone());
     the_repository_checks_if_unknown_seed_exists(world.clone());
     is_seeded_returns_false(world);
 }
 
 #[rstest]
-fn is_seeded_returns_true_after_recording(diesel_world: Option<SharedContext>) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: is_seeded_returns_true_after_recording skipped");
-        return;
-    };
-
+fn is_seeded_returns_true_after_recording(diesel_world: SharedContext) {
+    let world = diesel_world;
     a_diesel_backed_example_data_runs_repository(world.clone());
 
     // Initially not seeded
@@ -297,12 +273,8 @@ fn is_seeded_returns_true_after_recording(diesel_world: Option<SharedContext>) {
 /// still respect once-only semantics: exactly one caller applies the seed,
 /// the rest observe it as already seeded.
 #[rstest]
-fn concurrent_calls_for_same_seed_are_once_only(diesel_world: Option<SharedContext>) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: concurrent_calls_for_same_seed_are_once_only skipped");
-        return;
-    };
-
+fn concurrent_calls_for_same_seed_are_once_only(diesel_world: SharedContext) {
+    let world = diesel_world;
     const CONCURRENT_SEED_KEY: &str = "concurrent-seed";
     const CONCURRENT_CALLS: usize = 10;
 
@@ -347,16 +319,8 @@ fn concurrent_calls_for_same_seed_are_once_only(diesel_world: Option<SharedConte
 /// Verify that recording the same seed_key with different metadata values
 /// still returns AlreadySeeded and does not update the original record.
 #[rstest]
-fn same_seed_key_with_different_metadata_returns_already_seeded(
-    diesel_world: Option<SharedContext>,
-) {
-    let Some(world) = diesel_world else {
-        eprintln!(
-            "SKIP-TEST-CLUSTER: same_seed_key_with_different_metadata_returns_already_seeded skipped"
-        );
-        return;
-    };
-
+fn same_seed_key_with_different_metadata_returns_already_seeded(diesel_world: SharedContext) {
+    let world = diesel_world;
     const METADATA_TEST_KEY: &str = "metadata-test-seed";
     const ORIGINAL_USER_COUNT: i32 = 100;
     const ORIGINAL_SEED_VALUE: i64 = 9999;

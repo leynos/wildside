@@ -7,7 +7,8 @@ use backend::domain::ports::{WalkSessionRepository, WalkSessionRepositoryError};
 use backend::domain::{UserId, WalkSession};
 use backend::outbound::persistence::{DbPool, DieselWalkSessionRepository, PoolConfig};
 use chrono::{DateTime, Duration, Utc};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::{fixture, rstest};
 use tokio::runtime::Runtime;
 use uuid::Uuid;
@@ -16,16 +17,11 @@ use uuid::Uuid;
 mod diesel_walk_session_repository_test_params;
 include!("support/entrypoint.rs");
 declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
     embedded_postgres,
     seed_connection_helpers,
     seed_helpers,
     table_helpers
 );
-
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use crate::support::cluster_skip::handle_cluster_setup_failure;
 use crate::support::embedded_postgres::provision_template_database;
 use crate::support::seed_connection_helpers::seed_user_and_route;
 use crate::support::table_helpers::drop_table;
@@ -87,10 +83,8 @@ fn build_session_with_id(
 }
 
 fn setup_context() -> Result<TestContext, String> {
-    // Repair stale shared-cluster password state before acquiring the cluster.
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let runtime = Runtime::new().map_err(|err| err.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|e| e.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|e| e.to_string())?;
     let temp_db = provision_template_database(cluster).map_err(|err| err.to_string())?;
     let database_url = temp_db.url().to_string();
 
@@ -118,20 +112,16 @@ fn setup_context() -> Result<TestContext, String> {
 }
 
 #[fixture]
-fn repo_context() -> Option<TestContext> {
+fn repo_context() -> TestContext {
     match setup_context() {
-        Ok(ctx) => Some(ctx),
-        Err(reason) => handle_cluster_setup_failure(reason),
+        Ok(ctx) => ctx,
+        Err(reason) => panic!("Test cluster setup failed: {reason}"),
     }
 }
 
 #[rstest]
-fn walk_repository_save_find_and_summary_filtering(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!("SKIP-TEST-CLUSTER: walk_repository_save_find_and_summary_filtering skipped");
-        return;
-    };
-
+fn walk_repository_save_find_and_summary_filtering(repo_context: TestContext) {
+    let context = repo_context;
     let repository = context.repository.clone();
     let now = Utc::now();
     let latest_completed = build_session(
@@ -197,12 +187,8 @@ fn walk_repository_save_find_and_summary_filtering(repo_context: Option<TestCont
 }
 
 #[rstest]
-fn walk_repository_upsert_persists_latest_values(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!("SKIP-TEST-CLUSTER: walk_repository_upsert_persists_latest_values skipped");
-        return;
-    };
-
+fn walk_repository_upsert_persists_latest_values(repo_context: TestContext) {
+    let context = repo_context;
     let repository = context.repository.clone();
     let session_id = Uuid::new_v4();
     let started_at = Utc::now();
@@ -271,12 +257,8 @@ fn walk_repository_upsert_persists_latest_values(repo_context: Option<TestContex
 }
 
 #[rstest]
-fn walk_repository_summary_filters_out_other_users(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!("SKIP-TEST-CLUSTER: walk_repository_summary_filters_out_other_users skipped");
-        return;
-    };
-
+fn walk_repository_summary_filters_out_other_users(repo_context: TestContext) {
+    let context = repo_context;
     let repository = context.repository.clone();
     let now = Utc::now();
     let user_a_session = build_session(
@@ -336,12 +318,8 @@ fn walk_repository_summary_filters_out_other_users(repo_context: Option<TestCont
 }
 
 #[rstest]
-fn walk_repository_maps_missing_schema_to_query_error(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!("SKIP-TEST-CLUSTER: walk_repository_maps_missing_schema_to_query_error skipped");
-        return;
-    };
-
+fn walk_repository_maps_missing_schema_to_query_error(repo_context: TestContext) {
+    let context = repo_context;
     drop_table(context.database_url.as_str(), "walk_sessions").expect("drop table succeeds");
 
     let repository = context.repository.clone();

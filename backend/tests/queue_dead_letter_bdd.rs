@@ -3,12 +3,7 @@
 #[path = "queue_dead_letter_bdd/mod.rs"]
 mod queue_dead_letter_world;
 include!("support/entrypoint.rs");
-declare_test_support!(
-    apalis_job_id,
-    atexit_cleanup,
-    embedded_postgres,
-    queue_retry_worker
-);
+declare_test_support!(apalis_job_id, embedded_postgres, queue_retry_worker);
 
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};

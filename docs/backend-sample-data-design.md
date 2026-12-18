@@ -208,14 +208,13 @@ user content to keep logs clean.
 
 ### Backend integration tests
 
-Use `pg_embedded_setup_unpriv` to validate seeding behaviour:
+Use `pgtestkit` to validate seeding behaviour:
 
 - First run inserts users, preferences, and a marker row.
 - Second run with the same seed key inserts nothing new.
 - Seed marker values match the configuration (seed key, seed, count).
 
-Tests should honour `SKIP_TEST_CLUSTER=1` to allow opt-out in restricted
-environments.
+Cluster setup failures fail the tests; there is no skip opt-out.
 
 ### CLI tests
 

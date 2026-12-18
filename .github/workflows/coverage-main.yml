@@ -73,7 +73,7 @@ jobs:
           # A hosted runner's compiler cache is GitHub's store, so `ubicloud`
           # would fail closed here.
           expect-cache: any
-      - name: Install pg_worker binary
+      - name: Install pgtestkit
         env:
           # cargo-binstall resolves the release archive through the GitHub
           # API, which is rate-limited hard when unauthenticated.
@@ -81,7 +81,7 @@ jobs:
         run: make prepare-pg-worker
       - name: Warm PostgreSQL embedded binary cache
         env:
-          # Increase GitHub API rate limits for postgresql_embedded downloads.
+          # Increase GitHub API rate limits for PostgreSQL binary downloads.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Pin the embedded PostgreSQL version so postgresql_archive skips
           # release-listing queries; the "=" prefix requests an exact match.
@@ -114,7 +114,8 @@ jobs:
           # composes it; a random per-process password would make later test
           # binaries fail with `28P01 password authentication failed`.
           PG_PASSWORD: wildside_embedded_test
-          # Root-path bootstrap requires the worker binary for privilege demotion.
+          # The pgtestkit lifecycle requires the matching worker binary for
+          # every cluster start; `make prepare-pg-worker` verifies its version.
           PG_EMBEDDED_WORKER: ${{ github.workspace }}/target/pg_worker
         with:
           # Force Rust-only coverage: the repo's root pyproject.toml is
@@ -228,8 +229,9 @@ jobs:
           RUNNER_SCOPE: ${{ runner.os }}-${{ runner.arch }}-${{ runner.environment }}
           CARGO_LOCK_HASH: ${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
           SHARED_ACTIONS_PIN: f84a7def5646a6fc7ba77c1f486906f66a0fed96
-          # The Makefile pins pg-embed-setup-unpriv, whose pg_worker binary
-          # lands in the cargo bin directory this archive carries.
+          # The Makefile derives the pgtestkit pin from Cargo.lock, and the
+          # setup binary plus sibling pg_worker land in the cargo bin
+          # directory this archive carries.
           MAKEFILE_HASH: ${{ hashFiles('Makefile') }}
         run: |
           set -euo pipefail
@@ -262,9 +264,9 @@ jobs:
         with:
           path: |
             ~/.cargo/bin
-            # `cargo install --list`, which the pg_worker probe reads, lives
-            # here. Without it a warm job restores the binary but not the
-            # record of its version, and reinstalls on every run.
+            # cargo-binstall records installs in this manifest; keeping it
+            # beside the binaries lets a warm job detect the cached pgtestkit
+            # pair without re-downloading on every run.
             ~/.cargo/.crates2.json
             ~/.cache/uv
             ~/.local/bin
@@ -292,7 +294,7 @@ jobs:
           # build, with a `sccache-fallback` warning, if the server will not start.
           expect-cache: ubicloud
 
-      - name: Install pg_worker binary
+      - name: Install pgtestkit
         env:
           # cargo-binstall resolves the release archive through the GitHub
           # API, which is rate-limited hard when unauthenticated.
@@ -300,7 +302,7 @@ jobs:
         run: make prepare-pg-worker
       - name: Warm PostgreSQL embedded binary cache
         env:
-          # Increase GitHub API rate limits for postgresql_embedded downloads.
+          # Increase GitHub API rate limits for PostgreSQL binary downloads.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Pin the embedded PostgreSQL version so postgresql_archive skips
           # release-listing queries; the "=" prefix requests an exact match.
@@ -352,9 +354,9 @@ jobs:
         with:
           path: |
             ~/.cargo/bin
-            # `cargo install --list`, which the pg_worker probe reads, lives
-            # here. Without it a warm job restores the binary but not the
-            # record of its version, and reinstalls on every run.
+            # cargo-binstall records installs in this manifest; keeping it
+            # beside the binaries lets a warm job detect the cached pgtestkit
+            # pair without re-downloading on every run.
             ~/.cargo/.crates2.json
             ~/.cache/uv
             ~/.local/bin

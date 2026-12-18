@@ -55,7 +55,7 @@ the reason each is pinned verbatim.
 The profile is asserted by absence rather than by value on purpose.
 Neither invocation passed `--profile` and neither declared
 `NEXTEST_PROFILE` at any scope, so both ran `profile.default` with its
-60 s slow timeout and its `pg-embed` serialization group. Asserting that
+60 s slow timeout and its bounded `pg-embed` concurrency group. Asserting that
 no scope declares the variable is what makes a later `NEXTEST_PROFILE`
 on the coverage job fail here rather than silently turn the surviving
 lane into a different run from the one that was measured.
@@ -183,8 +183,8 @@ def test_the_coverage_lane_selects_the_measured_superset(
     nextest as its runner and keeps the three features whose selection
     was measured. Dropping a feature shrinks the selection below the set
     the deleted step used to cover, and dropping nextest changes both
-    which binaries run and how the embedded-Postgres suites are
-    serialized.
+    which binaries run and how the embedded-Postgres suites' concurrency
+    is bounded.
     """
     options = lanes.coverage_steps_of(lanes.job_named(document, "coverage"))[0].get(
         "with"
@@ -192,8 +192,7 @@ def test_the_coverage_lane_selects_the_measured_superset(
     assert isinstance(options, dict), "the coverage step must declare inputs"
     assert options.get("use-cargo-nextest") == "true", (
         "the coverage step must run through nextest; .config/nextest.toml's "
-        "pg-embed test group is what keeps the embedded-Postgres binaries off "
-        "one another's cluster directory"
+        "pg-embed test group bounds the embedded-Postgres binaries' concurrency"
     )
     assert options.get("features") == MEASURED_FEATURES, (
         f"the coverage step must select {MEASURED_FEATURES!r}, the feature set "
@@ -209,7 +208,7 @@ def test_no_scope_declares_a_nextest_profile_for_the_coverage_lane(
 
     Scenario: both invocations ran without ``--profile`` and without
     ``NEXTEST_PROFILE`` at any scope, so both took ``profile.default``
-    with its 60 s slow timeout and its ``pg-embed`` serialization group.
+    with its 60 s slow timeout and its bounded ``pg-embed`` concurrency group.
     Invariant: no scope declares the variable. A declaration at step,
     job or workflow level would run the surviving lane under a different
     profile from the one the subset was measured under, which is exactly

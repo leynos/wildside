@@ -7,15 +7,11 @@ use uuid::Uuid;
 
 include!("support/entrypoint.rs");
 declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
     embedded_postgres,
     fixture_auth,
     flow_helpers,
-    session_middleware,
+    session_middleware
 );
-
-use support::cluster_skip::handle_cluster_setup_failure;
 
 #[path = "user_interests_revision_conflicts_bdd/flow_support.rs"]
 mod flow_support;
@@ -23,15 +19,13 @@ mod flow_support;
 use flow_support::{
     ExpectedPreferences, FIRST_THEME_ID, FIXTURE_AUTH_ID, SAFETY_TOGGLE_ID, SECOND_THEME_ID,
     SeedPreferences, THIRD_THEME_ID, World, assert_conflict_snapshot, assert_interests_snapshot,
-    assert_preferences_snapshot, is_skipped, run_first_write, run_matching_revision_write,
+    assert_preferences_snapshot, run_first_write, run_matching_revision_write,
     run_missing_revision_conflict, run_preserve_non_interest_flow, run_stale_revision_conflict,
     seed_preferences, seed_user, setup_db_context,
 };
 
 fn with_world<F: FnOnce(&mut World)>(world: &mut World, f: F) {
-    if !is_skipped(world) {
-        f(world);
-    }
+    f(world);
 }
 
 fn then_first_update_is_interests(world: &mut World, ids: &[&str], revision: u32) {
@@ -77,22 +71,14 @@ fn seed_prefs(world: &mut World, prefs: SeedPreferences<'_>) {
 
 #[given("db-present startup mode backed by embedded postgres")]
 fn db_present_startup_mode_backed_by_embedded_postgres(world: &mut World) {
-    match setup_db_context() {
-        Ok(db) => {
-            seed_user(
-                db.database_url.as_str(),
-                Uuid::parse_str(FIXTURE_AUTH_ID).expect("valid fixture UUID"),
-                "Revision Ada",
-            )
-            .expect("seed db user");
-            world.db = Some(db);
-            world.skip_reason = None;
-        }
-        Err(error) => {
-            let _ = handle_cluster_setup_failure::<()>(error.as_str());
-            world.skip_reason = Some(error);
-        }
-    }
+    let db = setup_db_context().expect("test cluster setup");
+    seed_user(
+        db.database_url.as_str(),
+        Uuid::parse_str(FIXTURE_AUTH_ID).expect("valid fixture UUID"),
+        "Revision Ada",
+    )
+    .expect("seed db user");
+    world.db = Some(db);
 }
 
 #[given("existing preferences revision 1 with preserved safety and unit settings")]

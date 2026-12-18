@@ -1,8 +1,14 @@
 //! Scenario-world methods for Overpass enrichment BDD tests.
 
+use pgtestkit::fixtures::shared_cluster_handle;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::support::embedded_postgres::provision_template_database;
+use crate::{
+    DatabaseHandle, ImmediateSleeper, MutableClock, NoJitter, OverpassEnrichmentWorld,
+    RecordingEnrichmentMetrics, RuntimeHandle, ScriptedOverpassSource, launch_a_bounding_box,
+};
 use backend::domain::ports::{
     EnrichmentPoi, EnrichmentRequest, EnrichmentResponse, EnrichmentSourceError,
 };
@@ -18,14 +24,6 @@ use postgres::NoTls;
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use crate::support::cluster_skip::handle_cluster_setup_failure;
-use crate::support::embedded_postgres::provision_template_database;
-use crate::{
-    DatabaseHandle, ImmediateSleeper, MutableClock, NoJitter, OverpassEnrichmentWorld,
-    RecordingEnrichmentMetrics, RuntimeHandle, ScriptedOverpassSource, launch_a_bounding_box,
-};
-
 enum CountTable {
     Pois,
     OverpassEnrichmentProvenance,
@@ -38,29 +36,10 @@ impl OverpassEnrichmentWorld {
         config: OverpassEnrichmentWorkerConfig,
         source_data: Vec<Result<EnrichmentResponse, EnrichmentSourceError>>,
     ) {
-        // Repair stale shared-cluster password state before acquiring the cluster.
-        ensure_stable_cluster_environment()
-            .expect("reconcile stable cluster environment before cluster access");
         let runtime = Runtime::new().expect("create runtime");
 
-        let cluster = match bootstrap_shared_cluster() {
-            Ok(cluster) => cluster,
-            Err(reason) => {
-                let message = reason.to_string();
-                let _: Option<()> = handle_cluster_setup_failure(&message);
-                self.setup_error.set(message);
-                return;
-            }
-        };
-
-        let temp_db = match provision_template_database(cluster) {
-            Ok(db) => db,
-            Err(error) => {
-                let _: Option<()> = handle_cluster_setup_failure(error.to_string());
-                self.setup_error.set(error.to_string());
-                return;
-            }
-        };
+        let cluster = shared_cluster_handle().expect("shared test cluster");
+        let temp_db = provision_template_database(cluster).expect("template database");
 
         let database_url = temp_db.url().to_string();
         let pool = runtime
@@ -140,38 +119,20 @@ impl OverpassEnrichmentWorld {
         }
     }
 
-    /// Return whether the scenario should be skipped because setup failed.
-    pub fn is_skipped(&self) -> bool {
-        self.setup_error.get().is_some()
-    }
-
-    /// Print the standard skip marker when setup failed and return `true`.
-    pub fn skip_if_needed(&self) -> bool {
-        if self.is_skipped() {
-            eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-            return true;
-        }
-        false
-    }
-
     /// Run an operation with runtime, worker, and database URL handles.
     pub fn execute_async<T>(
         &self,
         operation: impl FnOnce(&Runtime, &Arc<OverpassEnrichmentWorker>, &str) -> T,
-    ) -> Option<T> {
-        if self.is_skipped() {
-            return None;
-        }
-
+    ) -> T {
         let runtime = self.runtime.get().expect("runtime should be set");
         let worker = self.worker.get().expect("worker should be set");
         let database_url = self.database_url.get().expect("database URL should be set");
-        Some(operation(&runtime.0, &worker, database_url.as_str()))
+        operation(&runtime.0, &worker, database_url.as_str())
     }
 
     /// Execute one enrichment job for the Launch-A bounds fixture.
     pub fn run_job(&self) {
-        if let Some(result) = self.execute_async(|runtime, worker, _database_url| {
+        let result = self.execute_async(|runtime, worker, _database_url| {
             runtime.block_on(async {
                 let request = EnrichmentRequest {
                     job_id: Uuid::new_v4(),
@@ -180,17 +141,12 @@ impl OverpassEnrichmentWorld {
                 };
                 worker.process_job(request).await
             })
-        }) {
-            self.last_result.set(result);
-        }
+        });
+        self.last_result.set(result);
     }
 
     /// Generic helper for querying the row count of a single table.
-    fn query_table_count(&self, table: CountTable, description: &str) -> Option<i64> {
-        if self.is_skipped() {
-            return None;
-        }
-
+    fn query_table_count(&self, table: CountTable, description: &str) -> i64 {
         let database_url = self.database_url.get().expect("database URL should be set");
         let mut client =
             postgres::Client::connect(database_url.as_str(), NoTls).expect("connect postgres");
@@ -204,7 +160,7 @@ impl OverpassEnrichmentWorld {
             .query_one(query, &[])
             .expect(description)
             .get::<_, i64>(0);
-        Some(count)
+        count
     }
 
     /// Query the persisted POI count from the scenario database.
@@ -214,9 +170,9 @@ impl OverpassEnrichmentWorld {
     /// ```ignore
     /// world.run_job();
     ///
-    /// assert_eq!(world.query_poi_count(), Some(2));
+    /// assert_eq!(world.query_poi_count(), 2);
     /// ```
-    pub fn query_poi_count(&self) -> Option<i64> {
+    pub fn query_poi_count(&self) -> i64 {
         self.query_table_count(CountTable::Pois, "poi count query")
     }
 
@@ -227,9 +183,9 @@ impl OverpassEnrichmentWorld {
     /// ```ignore
     /// world.run_job();
     ///
-    /// assert_eq!(world.query_provenance_count(), Some(1));
+    /// assert_eq!(world.query_provenance_count(), 1);
     /// ```
-    pub fn query_provenance_count(&self) -> Option<i64> {
+    pub fn query_provenance_count(&self) -> i64 {
         self.query_table_count(
             CountTable::OverpassEnrichmentProvenance,
             "provenance count query",
@@ -245,17 +201,12 @@ impl OverpassEnrichmentWorld {
     ///
     /// let latest = world
     ///     .query_latest_provenance()
-    ///     .expect("scenario setup succeeded")
     ///     .expect("one provenance row");
     ///
     /// assert_eq!(latest.0, "https://overpass.example/api/interpreter");
     /// assert_eq!(latest.1, "2026-02-26T12:00:00Z");
     /// ```
-    pub fn query_latest_provenance(&self) -> Option<Option<(String, String, [f64; 4])>> {
-        if self.is_skipped() {
-            return None;
-        }
-
+    pub fn query_latest_provenance(&self) -> Option<(String, String, [f64; 4])> {
         let database_url = self.database_url.get().expect("database URL should be set");
         let mut client =
             postgres::Client::connect(database_url.as_str(), NoTls).expect("connect postgres");
@@ -275,7 +226,7 @@ impl OverpassEnrichmentWorld {
             )
             .expect("latest provenance query");
 
-        Some(row.map(|row| {
+        row.map(|row| {
             let source_url = row.get::<_, String>(0);
             let imported_at = row.get::<_, String>(1);
             let bounding_box = [
@@ -285,7 +236,7 @@ impl OverpassEnrichmentWorld {
                 row.get::<_, f64>(5),
             ];
             (source_url, imported_at, bounding_box)
-        }))
+        })
     }
 
     /// Drop the provenance table to force persistence failures.
@@ -298,10 +249,6 @@ impl OverpassEnrichmentWorld {
     /// // A subsequent job now fails during provenance persistence.
     /// ```
     pub fn drop_provenance_table(&self) {
-        if self.is_skipped() {
-            return;
-        }
-
         let database_url = self.database_url.get().expect("database URL should be set");
         let mut client =
             postgres::Client::connect(database_url.as_str(), NoTls).expect("connect postgres");
@@ -312,9 +259,6 @@ impl OverpassEnrichmentWorld {
 
     /// Advance the fixture clock by the provided number of seconds.
     pub fn advance_clock_seconds(&self, seconds: i64) {
-        if self.is_skipped() {
-            return;
-        }
         let clock = self.clock.get().expect("clock should be set");
         clock.advance_seconds(seconds);
     }

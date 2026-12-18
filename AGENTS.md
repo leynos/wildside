@@ -259,10 +259,11 @@ project:
     `checkmake` and `mbake` for the Makefile, and `scripts/lint_actions.py` for
     workflows.
   - `make test` runs `make test-rust`, which first runs
-    `make prepare-pg-worker`. That target reuses an existing pinned
-    `pg_worker`, installs the pinned release with `cargo-binstall`, or, when
-    neither applies, falls back to a `pg_worker` already on `PATH` with a
-    warning that its version is not checked. `test-rust` then runs
+    `make prepare-pg-worker`. That target derives the `pgtestkit` version from
+    `Cargo.lock`, verifies `pgtestkit --version` and a sibling `pg_worker`, and
+    either copies the verified worker to `target/pg_worker` or reinstalls the
+    matching release archive with fail-closed `cargo-binstall`; it fails rather
+    than using an unchecked binary. `test-rust` then runs
     `cargo nextest run --workspace --all-targets --all-features --no-fail-fast`,
     excluding the `declare_test_support_compile_fail`, `compile_fail_tests`, and
     `sha2_digest_formatting_compile_fail` binaries. It runs the first and third

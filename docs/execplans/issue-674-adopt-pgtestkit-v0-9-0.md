@@ -274,18 +274,25 @@ separately.
   skip-policy, Makefile/workflow, contract-test, architecture-lint and
   documentation sites mapped to documented `pgtestkit` 0.9.0 capabilities; a
   harness site assessment table is recorded under `## Harness assessment`.
-- [ ] Milestone 1 (`EP-M1`): vendor upstream guides, provenance, retire
-  superseded guides and update documentation indexes.
+- [x] (2026-12-17) Milestone 1 (`EP-M1`): vendored upstream guides and
+  provenance, retired the two superseded guides and the mutex proposal, and
+  updated `docs/contents.md` (committed in `5980fdb`).
 - [ ] Milestone 2 (`EP-M2`): replace dependency with `pgtestkit = "0.9.0"`,
   regenerate lockfile, rename crate/binary in code, lint and docs; update
-  Makefile and CI for worker provisioning and version alignment.
+  Makefile and CI for worker provisioning and version alignment. Dependency,
+  lockfile, crate path, Makefile and workflow changes are in the working tree;
+  compile/lint verification is still queued on compile admission.
 - [ ] Milestone 3 (`EP-M3`): migrate runtime and test harness to the library's
   shared cluster/template APIs; delete every mandatory-removal mechanism and all
   `SKIP_TEST_CLUSTER` skip plumbing; add one shared async `spawn_blocking`
-  helper; make all affected tests fail closed.
+  helper; make all affected tests fail closed. Implemented in the working tree;
+  awaiting compile and test verification.
 - [ ] Milestone 4 (`EP-M4`): update architecture lint, workflow/environment
   contract tests, nextest grouping (measured), ADR/design docs, developers'
   guide, testing guide and remaining docs; record `er-snapshots` decision.
+  Architecture lint, workflow contracts and live docs are updated, ADR-0008 is
+  written, and the mutex proposal is retired; nextest concurrency measurement
+  is pending.
 - [ ] Milestone 5 (`EP-M5`): verification — cold/warm cache, UTC via Diesel,
   missing worker/version drift, concurrency, cleanup, privilege modes where
   supported, full gates, and proof that PostgreSQL tests ran.
@@ -316,6 +323,11 @@ separately.
   forwards only `PG_PASSWORD`, `PG_EMBEDDED_WORKER` and
   `POSTGRESQL_RELEASES_URL`; `PG_VERSION_REQ` must be forwarded (or set
   explicitly) so the child does not resolve an unpinned PostgreSQL release.
+- (2026-12-17) The upstream 0.9.0 users' guide still documents a
+  `SKIP-TEST-CLUSTER`-prefixed panic for first-run failures and invalid
+  `PG_TEST_BACKEND`. The repository's own skip policy is removed everywhere;
+  behaviour observed from `pgtestkit` itself will be recorded during
+  verification, and the upstream wording is noted for the postmortem.
 - (2026-12-17) `.github/workflows/mutation-testing.yml` sets
   `POSTGRESQL_VERSION==16.10.0` (a double `=` producing `=16.10.0`), and
   `POSTGRESQL_RELEASES_URL` is used by the cache-warming script; `pgtestkit`
@@ -361,11 +373,11 @@ separately.
   where the warm-cache script and contract tests require them; document which
   are or are not read by pgtestkit 0.9.0 at runtime, and record any redundancy
   as retained debt. Forward `PG_VERSION_REQ` to the `er-snapshots` child.
-- D8 (2026-12-17): Replace the
-  `pg-embed-setup-unpriv-mutex-enhancement-proposal.md` document with a
-  repository-owned note (or remove it if unreferenced) stating that pgtestkit
-  0.9.0's mutation-free design supersedes the mutex proposal; keep historical
-  ExecPlans untouched.
+- D8 (2026-12-17): Deleted
+  `docs/pg-embed-setup-unpriv-mutex-enhancement-proposal.md`; it was
+  unreferenced outside historical ExecPlans, and `pgtestkit` 0.9.0's
+  per-cluster directories and internal locking supersede the proposal.
+  Historical ExecPlans were left untouched.
 - D9 (2026-12-17): Nextest `pg-embed` group starts from the 0.8.0 adoption
   evidence (`max-threads = 4`, no `threads-required = 4` override) because
   0.9.0 uses per-cluster directories and supports concurrent PostgreSQL tests;

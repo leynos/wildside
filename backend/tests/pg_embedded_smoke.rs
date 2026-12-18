@@ -1,7 +1,7 @@
 //! Optional embedded Postgres smoke test gated by RUN_PG_EMBEDDED.
 //! Use `cargo test -- --ignored` with `RUN_PG_EMBEDDED=1` to run it.
 
-use pg_embedded_setup_unpriv::TestCluster;
+use pgtestkit::TestCluster;
 
 #[path = "support/test_env.rs"]
 mod test_env;
@@ -19,7 +19,7 @@ fn should_run_smoke_test(read_env: impl Fn(&str) -> Option<String>) -> bool {
 #[ignore = "requires embedded Postgres binaries; opt-in via RUN_PG_EMBEDDED=1"]
 fn pg_embedded_cluster_starts() {
     if !should_run_smoke_test(test_env::process_env) {
-        eprintln!("SKIP-TEST-CLUSTER: set RUN_PG_EMBEDDED=1 to run");
+        eprintln!("run with RUN_PG_EMBEDDED=1 to run the embedded Postgres smoke test");
         return;
     }
 

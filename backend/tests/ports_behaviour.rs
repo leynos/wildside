@@ -5,17 +5,15 @@ use backend::domain::ports::{UserPersistenceError, UserRepository};
 use backend::domain::{DisplayName, User, UserId};
 use chrono::{DateTime, Utc};
 use futures::executor::block_on;
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use rstest::{fixture, rstest};
 use rstest_bdd_macros::{given, then, when};
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
-
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use crate::support::cluster_skip::handle_cluster_setup_failure;
+declare_test_support!(embedded_postgres);
 use crate::support::embedded_postgres::drop_users_table;
 use crate::support::embedded_postgres::provision_template_database;
 use crate::support::format_postgres_error;
@@ -116,23 +114,12 @@ struct RepoContext {
 type SharedContext = Arc<Mutex<RepoContext>>;
 
 #[fixture]
-fn repo_context() -> Option<RepoContext> {
-    ensure_stable_cluster_environment()
-        .expect("reconcile stable cluster environment before cluster access");
-    let cluster = match bootstrap_shared_cluster() {
-        Ok(c) => c,
-        Err(reason) => return handle_cluster_setup_failure(reason),
-    };
-    let temp_db = match provision_template_database(cluster) {
-        Ok(db) => db,
-        Err(err) => return handle_cluster_setup_failure(err),
-    };
+fn repo_context() -> RepoContext {
+    let cluster = shared_cluster_handle().expect("shared test cluster");
+    let temp_db = provision_template_database(cluster).expect("template database");
     let database_url = temp_db.url().to_string();
-    let repository = match PgUserRepository::connect(&database_url) {
-        Ok(r) => r,
-        Err(err) => return handle_cluster_setup_failure(err.to_string()),
-    };
-    Some(RepoContext {
+    let repository = PgUserRepository::connect(&database_url).expect("connect user repository");
+    RepoContext {
         repository,
         database_url,
         last_write_error: None,
@@ -140,12 +127,12 @@ fn repo_context() -> Option<RepoContext> {
         last_fetch_error: None,
         persisted_user: None,
         _database: temp_db,
-    })
+    }
 }
 
 #[fixture]
-fn repo_world(repo_context: Option<RepoContext>) -> Option<SharedContext> {
-    repo_context.map(|ctx| Arc::new(Mutex::new(ctx)))
+fn repo_world(repo_context: RepoContext) -> SharedContext {
+    Arc::new(Mutex::new(repo_context))
 }
 
 #[given("a postgres-backed user repository")]
@@ -231,11 +218,7 @@ fn persistence_fails_with_a_query_error(repo_world: SharedContext) {
 }
 
 #[rstest]
-fn user_repository_round_trip(repo_world: Option<SharedContext>, sample_user: User) {
-    let Some(repo_world) = repo_world else {
-        eprintln!("SKIP-TEST-CLUSTER: user_repository_round_trip skipped due to missing cluster");
-        return;
-    };
+fn user_repository_round_trip(repo_world: SharedContext, sample_user: User) {
     a_postgres_backed_user_repository(repo_world.clone());
     the_repository_upserts_the_user(repo_world.clone(), sample_user.clone());
     the_repository_fetches_the_user(repo_world.clone());
@@ -244,15 +227,9 @@ fn user_repository_round_trip(repo_world: Option<SharedContext>, sample_user: Us
 
 #[rstest]
 fn user_repository_reports_errors_when_schema_missing(
-    repo_world: Option<SharedContext>,
+    repo_world: SharedContext,
     sample_user: User,
 ) {
-    let Some(repo_world) = repo_world else {
-        eprintln!(
-            "SKIP-TEST-CLUSTER: user_repository_reports_errors_when_schema_missing skipped due to missing cluster"
-        );
-        return;
-    };
     a_postgres_backed_user_repository(repo_world.clone());
     the_users_table_is_dropped(repo_world.clone());
     the_repository_upserts_the_user(repo_world.clone(), sample_user);
@@ -261,16 +238,9 @@ fn user_repository_reports_errors_when_schema_missing(
 
 #[rstest]
 fn template_databases_isolate_contract_runs(
-    #[from(repo_context)] context_one: Option<RepoContext>,
-    #[from(repo_context)] context_two: Option<RepoContext>,
+    #[from(repo_context)] context_one: RepoContext,
+    #[from(repo_context)] context_two: RepoContext,
 ) {
-    let Some(context_one) = context_one else {
-        return;
-    };
-    let Some(context_two) = context_two else {
-        return;
-    };
-
     let user = User::try_from_strings("22222222-2222-2222-2222-222222222222", "Isolation User")
         .expect("isolation user is valid");
 

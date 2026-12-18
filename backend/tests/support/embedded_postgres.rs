@@ -3,21 +3,24 @@
 //! These helpers keep embedded PostgreSQL setup consistent across integration
 //! test suites:
 //!
-//! - Database reset and creation use `postgres` to avoid Diesel transaction
-//!   semantics interfering with `DROP DATABASE`.
+//! - Template databases are created through `pgtestkit::ClusterHandle`'s locked
+//!   `ensure_template_exists` operation, with migrations applied before any
+//!   clone is handed out.
+//! - Per-test isolation clones that template into a `TemporaryDatabase` guard.
 //! - Schema setup runs embedded Diesel migrations so test schemas do not drift.
 //! - Table teardown helpers provide a standard way to simulate schema loss.
+//! - Blocking database and template helpers called from async tests go through
+//!   one shared [`run_blocking_postgres`] wrapper.
 
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
 
 use backend::domain::ports::UserPersistenceError;
+use color_eyre::eyre::eyre;
 use diesel::Connection;
 use diesel::pg::PgConnection;
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
-use pg_embedded_setup_unpriv::test_support::hash_directory;
-use pg_embedded_setup_unpriv::{ClusterHandle, TemporaryDatabase};
+use pgtestkit::test_support::hash_directory;
+use pgtestkit::{BootstrapError, BootstrapResult, ClusterHandle, TemporaryDatabase};
 use postgres::{Client, NoTls};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -27,19 +30,14 @@ use super::format_postgres_error;
 /// Embedded migrations from the backend/migrations directory.
 const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
 
-static TEMPLATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-
 const TEMPLATE_NAME_PREFIX: &str = "backend_template";
-const TEMPLATE_PROVISION_RETRIES: usize = 5;
-const TEMPLATE_PROVISION_RETRY_DELAY: Duration = Duration::from_millis(500);
 
 fn migrations_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("migrations")
 }
 
-fn template_database_name() -> Result<String, UserPersistenceError> {
-    let hash = hash_directory(migrations_dir())
-        .map_err(|err| UserPersistenceError::query(format!("hash migrations: {err}")))?;
+fn template_database_name() -> BootstrapResult<String> {
+    let hash = hash_directory(migrations_dir())?;
     let short_hash = hash.get(..8).unwrap_or(&hash);
     Ok(format!("{TEMPLATE_NAME_PREFIX}_{short_hash}"))
 }
@@ -48,92 +46,71 @@ fn new_test_database_name() -> String {
     format!("test_{}", Uuid::new_v4())
 }
 
-/// Attempts one template-clone provisioning pass for a test database.
+/// Runs a blocking embedded-PostgreSQL database or template helper off the
+/// async runtime.
 ///
-/// Uses `attempt` (typically in the `1..=TEMPLATE_PROVISION_RETRIES` range) to
-/// annotate retry-aware `UserPersistenceError` messages. Returns
-/// `Ok(TemporaryDatabase)` when both template resolution
-/// (`ensure_template_database`) and `ClusterHandle::temporary_database_from_template`
-/// succeed, and returns `Err(UserPersistenceError)` when either step fails.
+/// `pgtestkit` 0.9.0's database and template helpers are blocking. Async tests
+/// must not call them directly on an executor thread; upstream issue #515
+/// tracks async equivalents, and this is the single shared wrapper until they
+/// land.
+///
+/// # Errors
+///
+/// Returns the operation's [`BootstrapError`], or a bootstrap error wrapping a
+/// failed or cancelled blocking task. A panic inside the operation surfaces as
+/// a `JoinError` wrapped in that error rather than unwinding the executor
+/// thread.
 ///
 /// # Examples
 ///
 /// ```text
-/// attempt = 1
-/// provision_template_database_attempt(&cluster, attempt)
-///   -> Ok(TemporaryDatabase { name: "test_1234...", .. })
-///
-/// attempt = 1
-/// provision_template_database_attempt(&cluster, attempt)
-///   -> Err(UserPersistenceError::query(
-///        "template check: attempt 1/5: ..."
-///      ))
+/// let cluster = run_blocking_postgres(|| {
+///     pgtestkit::fixtures::shared_cluster_handle()
+/// })
+/// .await?;
+/// let database = run_blocking_postgres(move || {
+///     provision_template_database(cluster)
+/// })
+/// .await?;
 /// ```
-fn provision_template_database_attempt(
-    cluster: &ClusterHandle,
-    attempt: usize,
-) -> Result<TemporaryDatabase, UserPersistenceError> {
-    let template_name = ensure_template_database(cluster).map_err(|error| {
-        UserPersistenceError::query(format!(
-            "template check: attempt {attempt}/{TEMPLATE_PROVISION_RETRIES}: {error:?}"
-        ))
-    })?;
-    let db_name = new_test_database_name();
-    cluster
-        .temporary_database_from_template(db_name.as_str(), template_name.as_str())
-        .map_err(|error| {
-            UserPersistenceError::query(format!(
-                "create database from template: attempt {attempt}/{TEMPLATE_PROVISION_RETRIES}: {error:?}"
-            ))
-        })
-}
-
-/// Creates or reuses a template database with the latest migrations applied.
-fn ensure_template_database(cluster: &ClusterHandle) -> Result<String, UserPersistenceError> {
-    let template_name = template_database_name()?;
-    let _lock = TEMPLATE_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|err| err.into_inner());
-
-    let exists = cluster
-        .database_exists(template_name.as_str())
-        .map_err(|err| UserPersistenceError::query(format!("template check: {err:?}")))?;
-
-    if !exists {
-        cluster
-            .create_database(template_name.as_str())
-            .map_err(|err| UserPersistenceError::query(format!("create template: {err:?}")))?;
-
-        let url = cluster.connection().database_url(&template_name);
-        migrate_schema(&url)?;
+pub async fn run_blocking_postgres<T, F>(operation: F) -> BootstrapResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> BootstrapResult<T> + Send + 'static,
+{
+    match tokio::task::spawn_blocking(operation).await {
+        Ok(result) => result,
+        Err(error) => Err(BootstrapError::from(eyre!(
+            "blocking embedded PostgreSQL helper failed: {error}"
+        ))),
     }
-
-    Ok(template_name)
 }
 
 /// Provisions a temporary database cloned from the migration template.
 ///
-/// Retries up to [`TEMPLATE_PROVISION_RETRIES`] times with
-/// [`TEMPLATE_PROVISION_RETRY_DELAY`] between attempts to tolerate transient
-/// cluster errors during parallel test runs.
-pub fn provision_template_database(
-    cluster: &ClusterHandle,
-) -> Result<TemporaryDatabase, UserPersistenceError> {
-    let mut last_error = None;
-    for attempt in 1..=TEMPLATE_PROVISION_RETRIES {
-        match provision_template_database_attempt(cluster, attempt) {
-            Ok(database) => return Ok(database),
-            Err(error) => last_error = Some(error),
-        };
-        if attempt < TEMPLATE_PROVISION_RETRIES {
-            std::thread::sleep(TEMPLATE_PROVISION_RETRY_DELAY);
-        }
-    }
+/// The template is created once per migrations directory digest through
+/// `ClusterHandle::ensure_template_exists`, which serializes concurrent
+/// creators per template name and drops a partially created database when
+/// setup fails. Each call then clones that template into a unique
+/// `TemporaryDatabase` guard that drops its database when dropped.
+///
+/// # Errors
+///
+/// Returns a [`BootstrapError`] when hashing the migrations directory, creating
+/// or migrating the template, or cloning the temporary database fails.
+pub fn provision_template_database(cluster: &ClusterHandle) -> BootstrapResult<TemporaryDatabase> {
+    let template_name = template_database_name()?;
+    cluster.ensure_template_exists(template_name.as_str(), |db_name| {
+        let url = cluster.connection().database_url(db_name);
+        migrate_schema(&url).map_err(|error| {
+            BootstrapError::from(eyre!(
+                "apply Diesel migrations to template database '{db_name}': {error}"
+            ))
+        })
+    })?;
 
-    Err(last_error.unwrap_or_else(|| {
-        UserPersistenceError::query("create database from template: exhausted retries")
-    }))
+    let db_name = new_test_database_name();
+    cluster.temporary_database_from_template(db_name.as_str(), template_name.as_str())
 }
 
 /// Runs all pending Diesel migrations against the test database.
@@ -188,29 +165,24 @@ pub async fn setup_apalis_storage(url: &str) -> Result<PgPool, UserPersistenceEr
 
     Ok(pool)
 }
+
+#[cfg(test)]
 mod tests {
     //! Linkage checks for embedded postgres helpers.
 
     use super::*;
 
     #[test]
-    fn drop_users_table_is_linked() {
+    fn template_helpers_are_linked() {
         let _ = MIGRATIONS;
-        let _ = &TEMPLATE_LOCK;
-        let _ = TEMPLATE_NAME_PREFIX;
-        let _ = TEMPLATE_PROVISION_RETRIES;
-        let _ = TEMPLATE_PROVISION_RETRY_DELAY;
         let _ = migrations_dir as fn() -> PathBuf;
-        let _ = template_database_name as fn() -> Result<String, UserPersistenceError>;
+        let _ = template_database_name as fn() -> BootstrapResult<String>;
         let _ = new_test_database_name as fn() -> String;
-        let _ = provision_template_database_attempt
-            as fn(&ClusterHandle, usize) -> Result<TemporaryDatabase, UserPersistenceError>;
         let _ =
-            ensure_template_database as fn(&ClusterHandle) -> Result<String, UserPersistenceError>;
-        let _ = provision_template_database
-            as fn(&ClusterHandle) -> Result<TemporaryDatabase, UserPersistenceError>;
+            provision_template_database as fn(&ClusterHandle) -> BootstrapResult<TemporaryDatabase>;
         let _ = migrate_schema as fn(&str) -> Result<(), UserPersistenceError>;
         let _ = drop_users_table as fn(&str) -> Result<(), UserPersistenceError>;
+        let _ = run_blocking_postgres::<(), fn() -> BootstrapResult<()>>;
     }
 
     #[test]

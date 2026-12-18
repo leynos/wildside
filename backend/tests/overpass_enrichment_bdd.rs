@@ -12,7 +12,7 @@ use backend::domain::ports::{
 };
 use backend::domain::{OverpassEnrichmentJobOutcome, OverpassEnrichmentWorker};
 use backend::test_support::overpass_enrichment::{ImmediateSleeper, MutableClock, NoJitter};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
 use rstest::fixture;
 use rstest_bdd::Slot;
 use rstest_bdd_macros::ScenarioState;
@@ -21,7 +21,7 @@ use tokio::sync::{Mutex as AsyncMutex, Notify, mpsc};
 #[path = "overpass_enrichment_bdd/world.rs"]
 mod overpass_enrichment_world;
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
+declare_test_support!(embedded_postgres);
 
 const LAUNCH_A_BOUNDS: [f64; 4] = [-3.30, 55.90, -3.10, 56.00];
 
@@ -178,7 +178,6 @@ struct OverpassEnrichmentWorld {
     clock: Slot<Arc<MutableClock>>,
     last_result: Slot<Result<OverpassEnrichmentJobOutcome, backend::domain::Error>>,
     _database: Slot<DatabaseHandle>,
-    setup_error: Slot<String>,
     entered_rx: Slot<Arc<AsyncMutex<mpsc::UnboundedReceiver<usize>>>>,
     release_notify: Slot<Arc<Notify>>,
     concurrent_results: Slot<Vec<Result<OverpassEnrichmentJobOutcome, backend::domain::Error>>>,

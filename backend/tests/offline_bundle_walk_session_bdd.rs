@@ -13,15 +13,7 @@ mod offline_bundle_walk_session_bdd {
     pub mod walk_session_steps;
 }
 include!("support/entrypoint.rs");
-declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
-    embedded_postgres,
-    seed_helpers,
-    table_helpers
-);
-
-use crate::support::cluster_skip::handle_cluster_setup_failure;
+declare_test_support!(embedded_postgres, seed_helpers, table_helpers);
 use offline_bundle_walk_session_bdd::steps_helpers::{SharedContext, setup_test_context};
 
 #[fixture]
@@ -29,8 +21,7 @@ fn world() -> SharedContext {
     match setup_test_context() {
         Ok(ctx) => Arc::new(Mutex::new(ctx)),
         Err(reason) => {
-            let _: Option<()> = handle_cluster_setup_failure(reason);
-            panic!("SKIP-TEST-CLUSTER");
+            panic!("Test cluster setup failed: {reason}");
         }
     }
 }
