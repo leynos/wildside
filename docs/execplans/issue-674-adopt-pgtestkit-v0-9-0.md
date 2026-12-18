@@ -312,6 +312,14 @@ separately.
   `SKIP_REDIS_TESTS` policy and were restored unchanged after a broad
   skip-policy sweep accidentally removed their guards; only the embedded
   PostgreSQL cluster-skip policy is removed.
+- (2026-12-18) `pg_embed_isolation` passed against a fresh
+  `PG_BINARY_CACHE_DIR` extraction (`4 passed`, including
+  `shared_cluster_accepts_the_utc_timezone` and
+  `temporary_databases_are_isolated_from_template`); no PostgreSQL process was
+  left behind. A missing `PG_EMBEDDED_WORKER` failed the same test with a panic
+  naming the worker path (no skip). With an isolated `HOME`, a drifted
+  `pgtestkit` (`0.8.0`) made `make prepare-pg-worker` exit non-zero without
+  copying a worker.
 - (2026-12-18) `make prepare-pg-worker` with the pinned release installed both
   `pgtestkit` and `pg_worker` via fail-closed `cargo binstall`; a second run
   reused the verified pair without downloading. The local `pg_worker` that was
