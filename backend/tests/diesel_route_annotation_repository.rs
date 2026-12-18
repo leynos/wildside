@@ -1,7 +1,7 @@
 //! Integration tests for `DieselRouteAnnotationRepository` against embedded PostgreSQL.
 //!
 //! These tests validate note and progress persistence with revision checking
-//! using `pg-embedded-setup-unpriv`.
+//! using `pgtestkit`.
 
 use std::future::Future;
 use std::marker::PhantomData;

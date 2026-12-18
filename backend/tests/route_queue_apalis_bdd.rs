@@ -2,7 +2,7 @@
 //!
 //! These tests verify that the Apalis-backed `RouteQueue` adapter correctly
 //! persists jobs to PostgreSQL storage and handles error conditions appropriately.
-//! Tests use `pg-embedded-setup-unpriv` for isolated database instances.
+//! Tests use the shared `pgtestkit` cluster fixture for isolated database instances.
 //!
 //! # Runtime Strategy
 //!

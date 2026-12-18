@@ -23,7 +23,7 @@ Method:
    `audit_user_state_schema_coverage` and
    `UserStateSchemaAuditReport::evaluate`.
 3. Validate outcomes with `rstest` unit tests and `rstest-bdd` behavioural
-   tests against `pg-embedded-setup-unpriv` databases.
+   tests against `pgtestkit` databases.
 
 Primary implementation references are documented in the domain module and
 behavioural suites[^1][^2][^3].

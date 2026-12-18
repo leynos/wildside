@@ -758,7 +758,7 @@ services.
 > and duplicate highlighted POI identifiers, and exposes
 > `WalkCompletionSummary` as a derived, completion-only projection. Behavioural
 > contract tests run these repository interfaces against embedded PostgreSQL
-> (`pg-embedded-setup-unpriv`) to prove query-error mapping and persistence
+> (`pgtestkit`) to prove query-error mapping and persistence
 > round-tripping while keeping all storage mechanics outside the domain module.
 >
 > **Design decision (2026-02-20):** Roadmap item 3.3.2 persists offline and
@@ -773,7 +773,7 @@ services.
 > `DieselOfflineBundleRepository` and `DieselWalkSessionRepository` implement
 > the corresponding driven ports so SQL remains confined to outbound adapters.
 > Adapter/unit tests (`rstest`) and behavioural contracts (`rstest-bdd`) run
-> against `pg-embedded-setup-unpriv` databases, including schema-loss unhappy
+> against `pgtestkit` databases, including schema-loss unhappy
 > paths and completion/ordering edge cases.
 >
 > **Design decision (2026-02-22):** Roadmap item 3.3.3 wires
@@ -2217,13 +2217,13 @@ PostgreSQL-backed `RouteQueue` adapter, not request-path dispatch into
 **Job queue and Apalis config:** Apalis supports multiple backends for queues;
 the current implementation uses **PostgreSQL** as the job broker (roadmap item
 5.2.1). The choice of PostgreSQL over Redis for queue storage was made to
-leverage existing PostgreSQL infrastructure and test harnesses
-(`pg-embedded-setup-unpriv`), eliminating the need for an additional Advanced
-Message Queuing Protocol (AMQP) broker service in production and testing. The
-hexagonal boundary – specifically the `QueueProvider` trait and the domain-owned
-`RouteQueue` port – ensures that migrating to an AMQP backend (e.g., RabbitMQ)
-is a contained adapter change if queue throughput or routing requirements
-outgrow PostgreSQL `NOTIFY`/`SKIP LOCKED` capabilities.
+leverage existing PostgreSQL infrastructure and test harnesses (`pgtestkit`),
+eliminating the need for an additional Advanced Message Queuing Protocol (AMQP)
+broker service in production and testing. The hexagonal boundary – specifically
+the `QueueProvider` trait and the domain-owned `RouteQueue` port – ensures that
+migrating to an AMQP backend (e.g., RabbitMQ) is a contained adapter change if
+queue throughput or routing requirements outgrow PostgreSQL
+`NOTIFY`/`SKIP LOCKED` capabilities.
 
 Each job family has a queue-specific retry policy. The implemented
 `RetryingJobService` classifies a failure and, while the worker owns the row,

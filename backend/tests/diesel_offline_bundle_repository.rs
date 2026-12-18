@@ -1,7 +1,7 @@
 //! Integration tests for `DieselOfflineBundleRepository`.
 //!
 //! This suite validates persistence behaviour against embedded PostgreSQL
-//! using the shared `pg-embedded-setup-unpriv` fixture pattern.
+//! using the shared `pgtestkit` fixture pattern.
 
 use backend::domain::ports::{OfflineBundleRepository, OfflineBundleRepositoryError};
 use backend::domain::{
