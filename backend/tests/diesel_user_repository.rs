@@ -2,7 +2,7 @@
 //!
 //! These tests verify that the Diesel-backed user repository correctly
 //! implements the `UserRepository` port contract against a real PostgreSQL
-//! database. Tests use `pg-embedded-setup-unpriv` for isolated database
+//! database. Tests use the shared `pgtestkit` cluster fixture for isolated database
 //! instances.
 //!
 //! # Runtime Strategy

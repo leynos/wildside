@@ -1,7 +1,7 @@
 //! Integration tests for `DieselUserPreferencesRepository` against embedded PostgreSQL.
 //!
 //! These tests validate the preferences repository contract using
-//! `pg-embedded-setup-unpriv` for isolated PostgreSQL instances.
+//! `pgtestkit` for isolated PostgreSQL instances.
 
 use backend::domain::ports::{UserPreferencesRepository, UserPreferencesRepositoryError};
 use backend::domain::{UnitSystem, UserId, UserPreferences};

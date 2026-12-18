@@ -2,7 +2,7 @@
 //!
 //! These tests verify that the Diesel-backed example data runs repository correctly
 //! implements the `ExampleDataRunsRepository` port contract against a real PostgreSQL
-//! database. Tests use `pg-embedded-setup-unpriv` for isolated database instances.
+//! database. Tests use the shared `pgtestkit` cluster fixture for isolated database instances.
 //!
 //! # Runtime Strategy
 //!
