@@ -1,9 +1,7 @@
 """Contract tests for how CI obtains its executables and places its jobs.
 
-CI must not compile a tool it could download. Every installer here is a
-version-pinned, checksum-verified distribution, every job that needs a tool
-installs it before its first use, and jobs that are not builds stay on
-GitHub-hosted runners.
+Every installer is version-pinned and checksum-verified, tools are installed
+before first use, and non-build jobs stay on GitHub-hosted runners.
 """
 
 from __future__ import annotations
@@ -42,19 +40,16 @@ BUILD_INSTALLER_ORDER = (
     ("Install Whitaker", "Whitaker lint"),
     ("Install nextest", "Rust tests"),
     # pgtestkit and its matching pg_worker arrive through `cargo binstall`,
-    # which setup-rust installs, so the toolchain step is a hard prerequisite
-    # rather than a convention. The old `cargo install` needed only cargo
-    # itself.
+    # which setup-rust installs, so the toolchain is a hard prerequisite; the
+    # old `cargo install` needed only cargo itself.
     ("Install Rust toolchain", "Install pgtestkit"),
     ("Install pgtestkit", "Rust tests"),
     ("Restore PostgreSQL embedded binaries", "Warm PostgreSQL embedded binary cache"),
 )
 
-# Since 2026-09-17 the five steps above from `Install nextest` onwards run only
-# on the Dependabot lane, guarded by `github.actor == 'dependabot[bot]'`. The
-# ordering they assert is unchanged: all five carry the same guard, so they are
-# present or absent together and an installer still precedes its consumer
-# whenever either runs. `duplicate_test_lane_test.py` owns the guard itself.
+# Since 2026-09-17 the five steps from `Install nextest` onwards run only on the
+# Dependabot lane, guarded by `github.actor == 'dependabot[bot]'`. The ordering
+# is unchanged; `duplicate_test_lane_test.py` owns the guard itself.
 
 _SHARED_ACTION_REFERENCE = re.compile(
     r"leynos/shared-actions/(?P<path>[^@\s]+)@(?P<ref>\S+)"
@@ -212,10 +207,8 @@ def test_no_source_build_remains_in_the_makefile() -> None:
 def test_the_pg_worker_install_cannot_fall_back_to_compiling() -> None:
     """`cargo binstall` compiles unless the strategy list forbids it.
 
-    The Makefile is outside the workflow-step scan that guards the same thing
-    in CI, so it needs its own assertion rather than inheriting one. Line
-    continuations are joined first: the strategy list sits on its own line, so
-    a per-line check would report the invocation as unguarded.
+    The Makefile is outside the workflow-step scan. Join line continuations
+    first, because the strategy list sits on its own line.
     """
     makefile = inv.MAKEFILE_PATH.read_text(encoding="utf-8")
     installs = [
@@ -247,10 +240,9 @@ def test_the_pgtestkit_pin_comes_from_the_lockfile() -> None:
 def test_the_pgtestkit_pair_is_verified_together() -> None:
     """`pg_worker` has no version flag, so it travels with verified `pgtestkit`.
 
-    A `command -v` check would silently keep a stale binary or a worker from a
-    different archive. The recipe must compare `pgtestkit --version` with the
-    locked version and require an executable `pg_worker` beside the setup
-    binary before copying it.
+    The recipe compares `pgtestkit --version` with the locked version and
+    requires an executable sibling `pg_worker` before copying it; a plain
+    `command -v` check would keep a stale binary or foreign worker.
     """
     makefile = inv.MAKEFILE_PATH.read_text(encoding="utf-8")
     assert "--version" in makefile, "the probe must invoke `pgtestkit --version`"

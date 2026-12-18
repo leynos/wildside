@@ -298,16 +298,26 @@ separately.
   provenance and live docs; recorded the `er-snapshots` normal-dependency
   decision; retired the mutex proposal. Added the adoption postmortem and
   postmortem measurement record.
-- [ ] Milestone 5 (`EP-M5`): verification — cold/warm cache, UTC via Diesel,
-  missing worker/version drift, concurrency, cleanup, privilege modes where
-  supported, full gates, and proof that PostgreSQL tests ran. Local correctness
-  evidence is recorded; full repository gates are the remaining step before the
-  milestone push.
+- [x] (2026-12-18) Milestone 5 (`EP-M5`): verification — cold/warm cache, UTC
+  via Diesel, missing worker/version drift, concurrency, cleanup, and full
+  repository gates. Evidence: `make check-fmt` (157 files unchanged, 124 Python
+  files formatted), `make markdownlint` (158 files, 0 errors), `make nixie`
+  (all diagrams validated), `make spelling` (typos gate clean), `make lint`
+  (doc, clippy, both Whitaker invocations with `smallvec 2.0.0-beta.4`,
+  architecture, frontend, specs, Python, Makefile, actions all green), and
+  `make test` exit 0: nextest `1732 passed, 4 skipped` in 323.471 s; all four
+  compile-fail binaries passed (`198.47 s`, `433.00 s`, `3932.40 s`,
+  `140.82 s`); frontend `7 files, 92 tests`; workflow contracts
+  `674 passed, 4 skipped` in 60.37 s; scripts `142 passed, 13 skipped` in 9.40
+  s; lint-actions `14 passed` in 5.95 s. A SIGKILL interruption probe confirmed
+  the orphan watcher stopped the postmaster and exited, no leftover process or
+  `postmaster.pid` remained, and restarting the same `PG_EMBED_ROOT` passed.
+  Privileged/root and non-Linux modes remain unverified as recorded in the
+  postmortem.
 - [ ] Milestone 6 (`EP-M6`): performance comparison, postmortem, upstream and
   related issue updates, draft PR, CodeRabbit remediation, CI equilibrium and
-  merge. Postmortem and local performance measurements are written
-  (`docs/postmortems/pgtestkit-v0-9-0-adoption.md`); hosted CI timing, issue
-  updates, PR, review and merge remain.
+  merge. Postmortem, local performance measurements and full local gates are
+  complete; hosted CI timing, issue updates, PR, review and merge remain.
 
 ## Surprises & discoveries
 
@@ -379,7 +389,12 @@ separately.
   postmortem records the environment caveat.
 - (2026-12-18) `smallvec` 2.0.0-rc.2 appears through `ortho_config` 0.12.0's
   `yaml` feature → `serde-saphyr` 0.0.6; upstream issue #523 records the MSRV
-  (Rust 1.100) effect for resolver-2 consumers. The pinned nightly compiles it.
+  (Rust 1.100) effect. The workspace nightly 1.101 compiled it, but `make lint`
+  failed in Whitaker: its Dylint toolchain `nightly-2026-05-28` (rustc 1.98)
+  reported `smallvec@2.0.0-rc.2 requires rustc 1.100`. Pinning `smallvec`
+  2.0.0-beta.4 (`rust-version = "1.86"`) with
+  `cargo update -p smallvec@2.0.0-rc.2 --precise 2.0.0-beta.4` resolved the
+  gate; no toolchain change was needed.
 - (2026-12-18) The fresh 16.10.0 extraction from `postgresql_archive` 0.22 has
   no `share/timezone/UTC` or `UCT` directory, yet both the raw `postgres` and
   Diesel `SET TIME ZONE 'UTC'` checks pass; a fresh-cache test is stronger
@@ -445,6 +460,15 @@ separately.
   guarantee is checked through both the raw client and the repository's
   persistence client. Added architecture-lint regression cases proving
   `pgtestkit` is rejected in domain and inbound modules.
+- D12 (2026-12-18): Pinned `smallvec` 2.0.0-beta.4 in `Cargo.lock` instead of
+  the resolver-selected 2.0.0-rc.2. Whitaker's `nightly-2026-05-28` (rustc
+  1.98) gate toolchain rejected rc.2's `rust-version = "1.100"`; beta.4
+  declares 1.86 and satisfies `serde-saphyr`'s requirement. Recorded upstream
+  #523 rather than changing repository or gate toolchain pins.
+- D13 (2026-12-18): Made the mutation-testing workflow call
+  `make prepare-pg-worker` and export `target/pg_worker`, instead of keeping a
+  second handwritten binstall command. This reuses the lockfile-derived version
+  check and sibling-pair verification in every lane.
 
 ## Harness assessment
 
@@ -565,7 +589,10 @@ Invariants, obligations, methods and discharge evidence:
   using equivalent commands and record methodology, repetitions, variability
   and raw numbers. Non-vacuity: compare against baseline revision/run and
   include at least one workload where the library/process count differs; report
-  any regression rather than hiding it.
+  any regression rather than hiding it. The local pre-adoption harness could
+  not bootstrap unprivileged on this Rocky Linux 10 host (issue #420), so the
+  local comparison uses `pgtestkit` concurrency configurations and the hosted
+  baseline is reported separately with its limitations recorded.
 
 Axioms and residual gaps: third-party `pgtestkit`/`postgresql_embedded`/
 `postgresql_archive` documented behaviour is treated as an axiom; its real
@@ -724,9 +751,66 @@ architecture lint tests, `make markdownlint`, `make nixie` where relevant,
 - CLI/tool surface: test/runtime cluster setup binary is `pgtestkit`; worker is
   `pg_worker`; cache/data layouts and `PG_*` environment names unchanged.
 
+## Outcomes & retrospective
+
+The implementation delivered the issue #674 scope on the adoption branch:
+
+- `pgtestkit` 0.9.0 is the direct harness dependency; the old
+  `pg-embed-setup-unpriv` package, direct `postgresql_embedded` dependency and
+  `libc` dev-dependency are gone, and `Cargo.lock` resolves one `ortho_config`
+  0.12.0. `smallvec` 2.0.0-rc.2 was replaced with 2.0.0-beta.4 in the lockfile
+  to keep the Whitaker Dylint gate's `nightly-2026-05-28` (rustc 1.98)
+  toolchain compatible; upstream #523 tracks the resolver/MSRV issue.
+- The upstream users' and v0.9.0 migration guides were vendored from tag
+  `v0.9.0` with recorded provenance, and the superseded guides and mutex
+  proposal were retired.
+- The local shutdown, lock, password-repair, timezone-repair, template-retry
+  and `SKIP_TEST_CLUSTER` mechanisms were deleted. Tests use the library's
+  shared handle, template API and temporary database guards, with one shared
+  async `spawn_blocking` wrapper for blocking helpers.
+- Every cluster lifecycle is provisioned with a lockfile-matched `pgtestkit`
+  and `pg_worker` pair through `make prepare-pg-worker` (including the mutation
+  workflow); the architecture lint forbids `pgtestkit` in domain and inbound
+  layers; `er-snapshots` keeps the normal-dependency decision recorded in
+  ADR-0008.
+- The postmortem records local verification, measured performance and its
+  limitations, documentation/API findings, and upstream recommendations.
+- Local final gates passed end to end: `make check-fmt`, `make markdownlint`,
+  `make nixie`, `make spelling`, `make lint`, and `make test` (exit 0, full
+  nextest 1732 passed/4 skipped in 323.471 s, four compile-fail binaries, and
+  frontend/workflow-contract/script/lint-actions suites). A real SIGKILL
+  interruption probe confirmed the orphan watcher stops the postmaster, leaves
+  no process or `postmaster.pid`, and that restarting the same `PG_EMBED_ROOT`
+  succeeds.
+
+Lessons learned:
+
+- The documented `pgtestkit` APIs covered the repository's cluster and template
+  lifecycle; the remaining local glue was principally the single async
+  `spawn_blocking` wrapper and converting template migration errors into
+  `BootstrapError`.
+- `shared_cluster_handle()` is process-local, so nextest concurrency must be
+  explicit. The measured `max-threads = 4` bound for the `pg-embed` group was
+  about four times faster than serializing the same tests and kept cleanup
+  observable.
+- Compatibility with the repository's primary nightly toolchain does not prove
+  compatibility with every gate toolchain: Cargo's resolver selected `smallvec`
+  2.0.0-rc.2 (Rust 1.100), which Whitaker's dated nightly (rustc 1.98)
+  rejected; pinning the compatible 2.0.0-beta.4 resolved the gate without
+  changing toolchain pins.
+- No equivalent local pre-adoption benchmark could be captured because the
+  retired harness failed unprivileged bootstrap on this Rocky Linux 10 host
+  (issue #420). The postmortem therefore reports local `pgtestkit`
+  configuration measurements separately from the hosted baseline and states
+  this limitation.
+
 ## Revision note
 
 - 2026-12-17: Initial plan written after prerequisites and Step 2 harness
   assessment; implementation not yet started. The execplans approval gate is
   satisfied by the user's explicit instruction to deliver the adoption,
   verification, postmortem, PR and merge end to end, and the issue #674 scope.
+- 2026-12-18: Recorded implementation milestones, gate findings, the `smallvec`
+  lockfile pin, the mutation-lane provisioning decision, full local gate
+  results, the SIGKILL interruption probe, and outcomes; draft PR, hosted CI,
+  review and merge remain in progress.

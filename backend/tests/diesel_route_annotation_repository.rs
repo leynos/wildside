@@ -150,13 +150,12 @@ fn run_revision_mismatch_test<T, InitFn, UpdateFn, SaveFn>(
     let initial = create_initial(&context);
     let updated = create_updated(&context);
 
-    context
-        .runtime
-        .block_on(async move {
-            assert_revision_mismatch_rejected(&repository, move || initial, move || updated, save)
-                .await
-        })
-        .unwrap_or_else(|error| panic!("{name}: revision mismatch test: {error}"));
+    let outcome = context.runtime.block_on(async move {
+        assert_revision_mismatch_rejected(&repository, move || initial, move || updated, save).await
+    });
+    if let Err(error) = outcome {
+        panic!("{name}: revision mismatch test: {error}");
+    }
 }
 
 #[rstest]
