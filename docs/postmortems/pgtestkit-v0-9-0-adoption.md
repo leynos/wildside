@@ -386,11 +386,12 @@ Friction observed:
 
 Excluding generated guides, Cargo.lock, the ExecPlan, and this postmortem, the
 change touched 8 code/configuration files (+134/-101 lines) and 71 test files
-(+652/-4,299 lines), for a net reduction of about 3,614 lines in tests plus a
-small configuration increase. The 13 authored documentation files changed
-+450/-1,649 lines (net -1,199), retiring two old guides, the mutex proposal,
-and stale harness instructions. The two generated upstream guides add 2,517
-lines and are recorded with their provenance; the ExecPlan is 698 lines.
+(+652/-4,299 lines), for a net reduction of 3,647 lines in tests plus a small
+configuration increase. The 13 authored documentation files changed +454/-1,649
+lines (net -1,195), retiring two old guides, the mutex proposal, and stale
+harness instructions. The two generated upstream guides add 2,517 lines and are
+recorded with their provenance; the ExecPlan is 698 lines and this postmortem
+is 548 lines.
 
 Mechanisms eliminated:
 
@@ -502,9 +503,12 @@ long serial benchmark, not by the library migration itself.
 
 6. **Resolver-selected `smallvec` release candidate (#523).** Problem:
    `Cargo.lock` now contains `smallvec` 2.0.0-rc.2 alongside 1.15.1 via
-   `pgtestkit`'s dependency graph. Impact: medium for consumers enforcing an
-   MSRV or forbidding release candidates. Proposed direction: constrain the
-   dependency requirement or document the resolver constraint. Existing issue:
+   `pgtestkit`'s dependency graph, and the same RC arrives through
+   `serde-saphyr` via `ortho_config`'s YAML feature. Impact: medium for
+   consumers enforcing an MSRV or forbidding release candidates; Wildside's
+   pinned nightly tolerates it because `rust-version` is not enforced there.
+   Proposed direction: constrain the dependency requirement or document the
+   resolver constraint. Existing issue:
    <https://github.com/leynos/pg-embed-setup-unpriv/issues/523>.
 
 7. **Retry and diagnostics follow-ups (#516, #518, #519).** The shared handle's

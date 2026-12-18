@@ -284,23 +284,30 @@ separately.
   (`cargo check --locked --workspace --all-targets --all-features` exit 0).
   `make prepare-pg-worker` installed and re-verified the matching 0.9.0 pair.
   Committed in `9572f83` (test suites still to run).
-- [ ] Milestone 3 (`EP-M3`): migrate runtime and test harness to the library's
-  shared cluster/template APIs; delete every mandatory-removal mechanism and all
-  `SKIP_TEST_CLUSTER` skip plumbing; add one shared async `spawn_blocking`
-  helper; make all affected tests fail closed. Implemented and compiling in
-  `9572f83`; runtime test verification is pending.
-- [ ] Milestone 4 (`EP-M4`): update architecture lint, workflow/environment
-  contract tests, nextest grouping (measured), ADR/design docs, developers'
-  guide, testing guide and remaining docs; record `er-snapshots` decision.
-  Architecture lint, workflow contracts and live docs are updated, ADR-0008 is
-  written, and the mutex proposal is retired; nextest concurrency measurement
-  is pending.
+- [x] (2026-12-18) Milestone 3 (`EP-M3`): migrated runtime and test harness to
+  the library's shared cluster/template APIs; deleted every mandatory-removal
+  mechanism and all `SKIP_TEST_CLUSTER` skip plumbing; added the shared async
+  `run_blocking_postgres` helper; made all affected tests fail closed. Verified
+  with `cargo check --locked --workspace --all-targets --all-features`, a
+  72-test focused nextest run, and the full 266-test `pg-embed` group (266
+  passed, including the real Diesel UTC test).
+- [x] (2026-12-18) Milestone 4 (`EP-M4`): updated architecture lint and its
+  regression cases, workflow/environment contract tests, nextest grouping
+  (measured: `max-threads = 4` kept, legacy `NEXTEST_TEST_THREADS=1` Makefile
+  default removed), ADR-0008/ADR-0002, developers' guide, testing guide,
+  provenance and live docs; recorded the `er-snapshots` normal-dependency
+  decision; retired the mutex proposal. Added the adoption postmortem and
+  postmortem measurement record.
 - [ ] Milestone 5 (`EP-M5`): verification — cold/warm cache, UTC via Diesel,
   missing worker/version drift, concurrency, cleanup, privilege modes where
-  supported, full gates, and proof that PostgreSQL tests ran.
+  supported, full gates, and proof that PostgreSQL tests ran. Local correctness
+  evidence is recorded; full repository gates are the remaining step before the
+  milestone push.
 - [ ] Milestone 6 (`EP-M6`): performance comparison, postmortem, upstream and
   related issue updates, draft PR, CodeRabbit remediation, CI equilibrium and
-  merge.
+  merge. Postmortem and local performance measurements are written
+  (`docs/postmortems/pgtestkit-v0-9-0-adoption.md`); hosted CI timing, issue
+  updates, PR, review and merge remain.
 
 ## Surprises & discoveries
 
@@ -359,6 +366,24 @@ separately.
   `POSTGRESQL_RELEASES_URL` is used by the cache-warming script; `pgtestkit`
   reads `PG_VERSION_REQ` from Cargo configuration. Keep the warm script
   unchanged for #675, and keep the pin through `.cargo/config.toml`.
+- (2026-12-18) The legacy Makefile default `NEXTEST_TEST_THREADS ?= 1`
+  overrode the nextest test group for every local `make test`: the full 265-test
+  `pg-embed` group took 1090.8 s serialized at `max-threads = 1` and 272.2 s at
+  `max-threads = 4` on the same warm cache. With pgtestkit's per-cluster data
+  directories, the whole-run cap was a stale workaround; it was removed so
+  callers can still override the cap while the group limit applies by default.
+- (2026-12-18) A direct compiled-test-binary run does not inherit
+  `.cargo/config.toml`'s `PG_VERSION_REQ`; omitting it resolved PostgreSQL
+  19.0.0 (15.8 s cold, 119 MiB cache) instead of the repository's 16.10.0 pin.
+  The 16.10.0 cold extraction measured 1.78–2.77 s and 35 MiB cache/root. The
+  postmortem records the environment caveat.
+- (2026-12-18) `smallvec` 2.0.0-rc.2 appears through `ortho_config` 0.12.0's
+  `yaml` feature → `serde-saphyr` 0.0.6; upstream issue #523 records the MSRV
+  (Rust 1.100) effect for resolver-2 consumers. The pinned nightly compiles it.
+- (2026-12-18) The fresh 16.10.0 extraction from `postgresql_archive` 0.22 has
+  no `share/timezone/UTC` or `UCT` directory, yet both the raw `postgres` and
+  Diesel `SET TIME ZONE 'UTC'` checks pass; a fresh-cache test is stronger
+  evidence than inspecting that directory.
 
 ## Decision log
 
@@ -404,11 +429,22 @@ separately.
   unreferenced outside historical ExecPlans, and `pgtestkit` 0.9.0's
   per-cluster directories and internal locking supersede the proposal.
   Historical ExecPlans were left untouched.
-- D9 (2026-12-17): Nextest `pg-embed` group starts from the 0.8.0 adoption
-  evidence (`max-threads = 4`, no `threads-required = 4` override) because
-  0.9.0 uses per-cluster directories and supports concurrent PostgreSQL tests;
-  confirm with local measurements and record the final value and evidence,
-  adjusting only if measurements contradict it.
+- D9 (2026-12-18): Nextest `pg-embed` group keeps `max-threads = 4` and no
+  `threads-required` override. Local measurements confirmed the choice: `265`
+  tests took `272.153 s` at `max-threads = 4` versus `1090.787 s` at
+  `max-threads = 1` (approximately 4.0×), with 266 tests passing in `290.544 s`
+  after the Diesel UTC test was added. Peak PostgreSQL RSS was 184.4 MiB at
+  four-way concurrency and no orphans or lock failures were observed.
+- D10 (2026-12-18): Removed the Makefile's legacy `NEXTEST_TEST_THREADS ?= 1`
+  default rather than carrying it forward. It serialized all suites locally and
+  made the `pg-embed` group limit ineffective; the Makefile now passes
+  `NEXTEST_TEST_THREADS` only when a caller supplies it, preserving an explicit
+  override. CI already invoked nextest without this variable.
+- D11 (2026-12-18): Kept the `pg_embed_isolation` UTC test alongside a new
+  real `Diesel` `PgConnection` `SET TIME ZONE 'UTC'` test, so the fresh-cache
+  guarantee is checked through both the raw client and the repository's
+  persistence client. Added architecture-lint regression cases proving
+  `pgtestkit` is rejected in domain and inbound modules.
 
 ## Harness assessment
 
@@ -664,10 +700,8 @@ architecture lint tests, `make markdownlint`, `make nixie` where relevant,
 
 - ExecPlan: `docs/execplans/issue-674-adopt-pgtestkit-v0-9-0.md`.
 - Postmortem: `docs/postmortems/pgtestkit-v0-9-0-adoption.md`.
-- Provenance: `docs/pgtestkit-v0-9-0-provenance.md` (to be created).
-- ADR: `docs/adrs/adr-0008-er-snapshots-pgtestkit-dependency.md` (to be
-  created, or equivalent recorded in architecture docs if scope review changes
-  it).
+- Provenance: `docs/pgtestkit-v0-9-0-provenance.md`.
+- ADR: `docs/adrs/adr-0008-embedded-postgres-harness-as-a-normal-dependency.md`.
 - Logs: `/tmp/<action>-<project>-<branch>.out` per user guidance.
 - Upstream verified checkout: `/tmp/pgtestkit-upstream-src` (commit
   `30f421f5ffa9647fd730bff33cf708223d4b7815`).
