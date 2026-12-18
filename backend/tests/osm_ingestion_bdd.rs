@@ -145,14 +145,16 @@ fn persisted_row_counts_stay_unchanged(world: &OsmIngestionWorld) {
     let (poi_count, provenance_count) = world.query_counts();
     assert_eq!(
         poi_count,
-        world.baseline_poi_count.get().expect("baseline POI count")
+        world.baseline_poi_count.get().expect("baseline POI count"),
+        "POI count must stay unchanged after a replayed ingest"
     );
     assert_eq!(
         provenance_count,
         world
             .baseline_provenance_count
             .get()
-            .expect("baseline provenance count")
+            .expect("baseline provenance count"),
+        "provenance count must stay unchanged after a replayed ingest"
     );
 }
 

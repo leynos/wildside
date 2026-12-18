@@ -532,10 +532,9 @@ jobs:
           POSTGRESQL_RELEASES_URL: https://github.com/theseus-rs/postgresql-binaries
           # Keep backend selection explicit for strict PG_TEST_BACKEND validation.
           PG_TEST_BACKEND: postgresql_embedded
-          # Stable superuser password for the shared embedded cluster. Test
-          # support no longer sets this in-process (issue #464), so the runner
-          # composes it; a random per-process password would make later test
-          # binaries fail with `28P01 password authentication failed`.
+          # Disposable superuser password for each per-process embedded test
+          # cluster. Test support never sets it in-process (issue #464), so the
+          # runner composes it deterministically.
           PG_PASSWORD: wildside_embedded_test
           # The pgtestkit lifecycle requires the matching worker binary for
           # every cluster start; `make prepare-pg-worker` verifies its version.
@@ -859,10 +858,9 @@ jobs:
           POSTGRESQL_RELEASES_URL: https://github.com/theseus-rs/postgresql-binaries
           # Keep backend selection explicit for strict PG_TEST_BACKEND validation.
           PG_TEST_BACKEND: postgresql_embedded
-          # Stable superuser password for the shared embedded cluster. Test
-          # support no longer sets this in-process (issue #464), so the runner
-          # composes it; a random per-process password would make later test
-          # binaries fail with `28P01 password authentication failed`.
+          # Disposable superuser password for each per-process embedded test
+          # cluster. Test support never sets it in-process (issue #464), so the
+          # runner composes it deterministically.
           PG_PASSWORD: wildside_embedded_test
           # The pgtestkit lifecycle requires the matching worker binary for
           # every cluster start; `make prepare-pg-worker` verifies its version.

@@ -60,6 +60,14 @@ fn enrichment_provenance_write_failures_surface_internal_errors(world: &Overpass
 fn enrichment_provenance_entries_are_written_even_when_zero_pois_are_returned(
     world: &OverpassEnrichmentWorld,
 ) {
-    assert_eq!(world.query_poi_count(), 0);
-    assert_eq!(world.query_provenance_count(), 1);
+    assert_eq!(
+        world.query_poi_count(),
+        0,
+        "zero-POI enrichment must not persist POI rows"
+    );
+    assert_eq!(
+        world.query_provenance_count(),
+        1,
+        "zero-POI enrichment must still persist provenance"
+    );
 }

@@ -188,10 +188,10 @@ def _step(job: dict[str, object], step_name: str) -> dict[str, object]:
 def test_the_rust_suite_receives_the_embedded_postgres_settings(lane: Lane) -> None:
     """Each step running the Rust suite is reachable and supplies the settings.
 
-    Test support resolves the password without setting it, so a step that omits
-    it would let ``postgresql_embedded`` generate a random one and fail later
-    test binaries with ``28P01 password authentication failed``. A step that is
-    skipped supplies nothing at all, so reachability is asserted first.
+    Test support never sets the embedded PostgreSQL password in-process, so
+    every lane must compose ``PG_PASSWORD`` for its disposable per-process
+    clusters (issue #464). A step that is skipped supplies nothing at all, so
+    reachability is asserted first.
     """
     document = _load(WORKFLOWS / lane.workflow_name)
 

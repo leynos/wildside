@@ -71,16 +71,14 @@ EXPECTED_WITH = {
         'echo "POSTGRESQL_VERSION==16.10.0" >> "$GITHUB_ENV"\n'
         'echo "POSTGRESQL_RELEASES_URL='
         'https://github.com/theseus-rs/postgresql-binaries" >> "$GITHUB_ENV"\n'
-        # Test support resolves PG_PASSWORD without setting it (issue 464), so
-        # this run must supply the stable value like every other test lane.
+        # Test support never sets PG_PASSWORD in-process (issue 464), so this
+        # run composes the disposable cluster password like every other lane.
         'echo "PG_PASSWORD=wildside_embedded_test" >> "$GITHUB_ENV"\n'
         # pgtestkit 0.9.0 requires a matching pg_worker for every lifecycle.
-        # Install the locked release archive (both binaries) fail-closed and
-        # export the worker path to the test processes.
-        'GITHUB_TOKEN="${{ github.token }}" cargo binstall --no-confirm \\\n'
-        "  --strategies crate-meta-data,quick-install \\\n"
-        '  "pgtestkit@$(make -s print-pgtestkit-version)"\n'
-        'echo "PG_EMBEDDED_WORKER=${CARGO_HOME:-$HOME/.cargo}/bin/pg_worker" '
+        # Reuse the lockfile-derived, fail-closed Makefile provisioning and
+        # export the copied worker path to the test processes.
+        'GITHUB_TOKEN="${{ github.token }}" make prepare-pg-worker\n'
+        'echo "PG_EMBEDDED_WORKER=${GITHUB_WORKSPACE}/target/pg_worker" '
         '>> "$GITHUB_ENV"\n'
     ),
 }

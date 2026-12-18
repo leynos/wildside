@@ -398,12 +398,10 @@ PGTESTKIT_VERSION := $(shell awk '$$0 == "name = \"pgtestkit\"" { found = 1; nex
 # release-mirror defaults from `.cargo/config.toml`. Caller-provided values
 # remain intact in both cases.
 #
-# PG_PASSWORD must be stable across test binaries. `pgtestkit` reuses the
-# cluster password for the process root, but binaries that opt into a fresh
-# password or a cold setup must still agree, and a mismatch makes later binaries
-# fail with `28P01 password authentication failed`. Cargo pins
-# POSTGRESQL_RELEASES_URL to the Theseus binaries mirror so the download source
-# cannot drift with crate defaults.
+# PG_PASSWORD supplies a deterministic disposable superuser password to every
+# per-process `pgtestkit` cluster; test support never sets it in-process (issue
+# #464). Cargo pins POSTGRESQL_RELEASES_URL to the Theseus binaries mirror so
+# the download source cannot drift with crate defaults.
 #
 # The test recipe exports both settings once in its `.ONESHELL` script, keeping
 # Make's target namespace unique and the default password out of unrelated

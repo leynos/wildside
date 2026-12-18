@@ -102,7 +102,10 @@ fn shared_cluster_accepts_the_utc_timezone() {
         .query_one("SHOW TimeZone", &[])
         .expect("read the session timezone");
     let timezone: String = row.get(0);
-    assert_eq!(timezone, "UTC");
+    assert_eq!(
+        timezone, "UTC",
+        "shared cluster must report UTC after SET TIME ZONE 'UTC'"
+    );
 }
 
 /// Row returned when reading the session time zone through Diesel.

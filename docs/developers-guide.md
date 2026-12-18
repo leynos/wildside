@@ -1353,12 +1353,16 @@ Keep PostgreSQL-backed nextest binaries in the `pg-embed` test group in
 `.config/nextest.toml`. The group bounds concurrency (`max-threads = 4`) rather
 than serializing; `pgtestkit` 0.9.0's per-cluster data directories and
 serialized shared setup let several test processes run in parallel without
-sharing a mutable cluster directory. On the adoption host, the full 265-test
-group took 272.2 s with `max-threads = 4` versus 1090.8 s serialized; four
-concurrent clusters peaked at 199.1 MiB PostgreSQL RSS and 300.2 MiB
-process-tree RSS. The adoption postmortem records the methodology and
-environment (added alongside the adoption change). `make test-rust` does not
-default `NEXTEST_TEST_THREADS`; callers can still set it to cap the whole run.
+sharing a mutable cluster directory. On the adoption host, the full `pg-embed`
+group took 290.5 s for 266 tests with `max-threads = 4` (272.2 s for the
+preceding 265-test run) versus 1090.8 s serialized for 265 tests; four
+concurrent clusters peaked at 184.4 MiB PostgreSQL RSS and 303.2 MiB
+process-tree RSS in the 266-test run. No local pre-adoption baseline was
+available because the retired harness failed on Rocky Linux 10 (issue #420);
+hosted baseline timings are not directly comparable. The adoption postmortem
+records the methodology, environment and limitations (added alongside the
+adoption change). `make test-rust` does not default `NEXTEST_TEST_THREADS`;
+callers can still set it to cap the whole run.
 
 If CI reports `error decoding response body`, treat it as a likely download
 stall or timeout from `reqwest` rather than as JSON/body corruption. Check the
@@ -1497,20 +1501,21 @@ Three pieces cooperate here:
   and `POSTGRESQL_RELEASES_URL` on direct Cargo runs from the workspace root or
   a member directory. It deliberately does not set `PG_PASSWORD`: Cargo applies
   this file to every command, including the non-test cluster initializer, which
-  must receive an explicit operator-supplied secret. Make and CI set the stable
-  test password for test runs. The `PG_VERSION_REQ` default pins the test
-  server to `=16.10.0`, matching the warmed archive version. This matters
-  because SQLx requests the `UTC` timezone during connection setup, and newer
-  embedded archives may not include PostgreSQL's `UTC` alias. Explicit parent
-  environment values take precedence. Make exports the password and release URL
-  defaults only within the `test-rust` target scope. In CI, each step that runs
-  the suite sets them in its `env:` block. These are the coverage steps in
-  `ci.yml` and `coverage-main.yml`, plus `ci.yml`'s guarded `Rust tests` step,
-  which is the Dependabot lane's only backend run and so the only producer of
-  those values on a Dependabot pull request.
-  `backend/tests/environment_policy_contract.rs` fails if the Make recipe stops
-  doing so, and `tests/workflow_contracts/embedded_postgres_env_test.py` fails
-  if any of those steps does.
+  must receive an explicit operator-supplied secret. Make and CI set the
+  disposable test-cluster password for test runs. The `PG_VERSION_REQ` default
+  pins the test server to `=16.10.0`, matching the warmed archive version and
+  the repository's PostgreSQL baseline; a fresh 16.10.0 extraction passed both
+  raw and Diesel `SET TIME ZONE 'UTC'` checks even though the archive has no
+  `share/timezone/UTC` or `UCT` directory. Explicit parent environment values
+  take precedence. Make exports the password and release URL defaults only
+  within the `test-rust` target scope. In CI, each step that runs the suite
+  sets them in its `env:` block. These are the coverage steps in `ci.yml` and
+  `coverage-main.yml`, plus `ci.yml`'s guarded `Rust tests` step, which is the
+  Dependabot lane's only backend run and so the only producer of those values
+  on a Dependabot pull request. `backend/tests/environment_policy_contract.rs`
+  fails if the Make recipe stops doing so, and
+  `tests/workflow_contracts/embedded_postgres_env_test.py` fails if any of
+  those steps does.
 - **Direct Cargo integration-test runs need an explicit test password.** Cargo
   supplies the pinned test-server version and release mirror before launching
   test processes, including scratch integration targets and Nextest. Run
