@@ -277,16 +277,18 @@ separately.
 - [x] (2026-12-17) Milestone 1 (`EP-M1`): vendored upstream guides and
   provenance, retired the two superseded guides and the mutex proposal, and
   updated `docs/contents.md` (committed in `5980fdb`).
-- [ ] Milestone 2 (`EP-M2`): replace dependency with `pgtestkit = "0.9.0"`,
-  regenerate lockfile, rename crate/binary in code, lint and docs; update
-  Makefile and CI for worker provisioning and version alignment. Dependency,
-  lockfile, crate path, Makefile and workflow changes are in the working tree;
-  compile/lint verification is still queued on compile admission.
+- [x] (2026-12-18) Milestone 2 (`EP-M2`): replaced dependency with
+  `pgtestkit = "0.9.0"`, regenerated `Cargo.lock`, renamed crate/binary paths,
+  updated Makefile and CI for pgtestkit/pg_worker provisioning and version
+  alignment, and verified the workspace compiles with `-D warnings`
+  (`cargo check --locked --workspace --all-targets --all-features` exit 0).
+  `make prepare-pg-worker` installed and re-verified the matching 0.9.0 pair.
+  Committed in `9572f83` (test suites still to run).
 - [ ] Milestone 3 (`EP-M3`): migrate runtime and test harness to the library's
   shared cluster/template APIs; delete every mandatory-removal mechanism and all
   `SKIP_TEST_CLUSTER` skip plumbing; add one shared async `spawn_blocking`
-  helper; make all affected tests fail closed. Implemented in the working tree;
-  awaiting compile and test verification.
+  helper; make all affected tests fail closed. Implemented and compiling in
+  `9572f83`; runtime test verification is pending.
 - [ ] Milestone 4 (`EP-M4`): update architecture lint, workflow/environment
   contract tests, nextest grouping (measured), ADR/design docs, developers'
   guide, testing guide and remaining docs; record `er-snapshots` decision.
@@ -306,6 +308,14 @@ separately.
   `postgresql_archive` 0.22 and lacks `share/timezone/UTC`/`UCT`. The new
   library relies on archive extraction and tests the time zone; a fresh cache
   check is required before trusting warm-cache results.
+- (2026-12-18) The Redis integration tests keep their own independent
+  `SKIP_REDIS_TESTS` policy and were restored unchanged after a broad
+  skip-policy sweep accidentally removed their guards; only the embedded
+  PostgreSQL cluster-skip policy is removed.
+- (2026-12-18) `make prepare-pg-worker` with the pinned release installed both
+  `pgtestkit` and `pg_worker` via fail-closed `cargo binstall`; a second run
+  reused the verified pair without downloading. The local `pg_worker` that was
+  on `PATH` before adoption was replaced by the matching archive binary.
 - (2026-12-17) `pgtestkit::fixtures::shared_cluster_handle()` registers its own
   process-exit shutdown hook before leaking the guard, and retries transient
   failures with its own bounded policy; the local wrapper's lock, retry,
