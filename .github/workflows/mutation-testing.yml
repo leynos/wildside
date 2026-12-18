@@ -43,13 +43,15 @@ jobs:
       # its unauthenticated release-listing query, which is rate-limited
       # from shared runner IPs (mirrors the ci job's Rust tests env;
       # keep the version aligned with ci.yml's PG_VERSION). The "="
-      # prefix requests an exact semver match. PG_EMBEDDED_WORKER and
-      # PG_TEST_BACKEND are not needed here: the worker only matters for
-      # root-path bootstrap and GitHub-hosted runners are non-root.
-      # PG_PASSWORD must be stable across test binaries: test support resolves
-      # it without setting it (issue #464), so a run that omits it lets
-      # postgresql_embedded generate a different password per process and the
-      # shared cluster is torn down and re-authenticated repeatedly.
+      # prefix requests an exact semver match.
+      # pgtestkit requires a matching pg_worker in every cluster lifecycle,
+      # so the setup commands install the locked release archive (which
+      # carries both binaries) with cargo-binstall and export the worker
+      # path; `setup-rust` installs cargo-binstall and the GitHub token
+      # authenticates the release lookup.
+      # PG_PASSWORD must be stable across test binaries (issue #464), so a
+      # run that omits it would re-authenticate the shared cluster on every
+      # process.
       # `.cargo/config.toml` links with `mold` on Linux (the build standard).
       # `setup-rust` exports `RUSTFLAGS=-D warnings`, which displaces the
       # configuration's `rustflags`, so the first command restores the complete
@@ -60,3 +62,7 @@ jobs:
         echo "POSTGRESQL_VERSION==16.10.0" >> "$GITHUB_ENV"
         echo "POSTGRESQL_RELEASES_URL=https://github.com/theseus-rs/postgresql-binaries" >> "$GITHUB_ENV"
         echo "PG_PASSWORD=wildside_embedded_test" >> "$GITHUB_ENV"
+        GITHUB_TOKEN="${{ github.token }}" cargo binstall --no-confirm \
+          --strategies crate-meta-data,quick-install \
+          "pgtestkit@$(make -s print-pgtestkit-version)"
+        echo "PG_EMBEDDED_WORKER=${CARGO_HOME:-$HOME/.cargo}/bin/pg_worker" >> "$GITHUB_ENV"

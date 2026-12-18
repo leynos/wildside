@@ -8,17 +8,15 @@ use std::sync::Arc;
 
 use backend::domain::ports::{ExampleDataRunsError, ExampleDataRunsRepository, SeedingResult};
 use backend::outbound::persistence::{DbPool, DieselExampleDataRunsRepository, PoolConfig};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::fixture;
 use rstest_bdd::Slot;
 use rstest_bdd_macros::{ScenarioState, given, scenario, then, when};
 use tokio::runtime::Runtime;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use support::cluster_skip::handle_cluster_setup_failure;
+declare_test_support!(embedded_postgres);
 use support::embedded_postgres::provision_template_database;
 
 // -----------------------------------------------------------------------------
@@ -50,38 +48,13 @@ struct ExampleDataRunsWorld {
     last_record_result: Slot<Result<SeedingResult, ExampleDataRunsError>>,
     last_is_seeded_result: Slot<Result<bool, ExampleDataRunsError>>,
     _database: Slot<DatabaseHandle>,
-    setup_error: Slot<String>,
 }
 
 impl ExampleDataRunsWorld {
     fn setup_fresh_database(&self) {
-        // Repair stale shared-cluster password state before acquiring the cluster.
-        if let Err(error) = ensure_stable_cluster_environment() {
-            let message = error.to_string();
-            let _: Option<()> = handle_cluster_setup_failure(&message);
-            self.setup_error.set(message);
-            return;
-        }
         let runtime = Runtime::new().expect("create runtime");
-
-        let cluster = match bootstrap_shared_cluster() {
-            Ok(c) => c,
-            Err(reason) => {
-                let message = reason.to_string();
-                let _: Option<()> = handle_cluster_setup_failure(&message);
-                self.setup_error.set(message);
-                return;
-            }
-        };
-
-        let temp_db = match provision_template_database(cluster) {
-            Ok(db) => db,
-            Err(err) => {
-                let _: Option<()> = handle_cluster_setup_failure(err.to_string());
-                self.setup_error.set(err.to_string());
-                return;
-            }
-        };
+        let cluster = shared_cluster_handle().expect("shared test cluster");
+        let temp_db = provision_template_database(cluster).expect("template database");
 
         let database_url = temp_db.url().to_string();
         let config = PoolConfig::new(&database_url)
@@ -99,46 +72,31 @@ impl ExampleDataRunsWorld {
         self._database.set(DatabaseHandle(Arc::new(temp_db)));
     }
 
-    fn is_skipped(&self) -> bool {
-        self.setup_error.get().is_some()
-    }
-
     fn execute_async<T>(
         &self,
         operation: impl FnOnce(&Runtime, &DieselExampleDataRunsRepository) -> T,
-    ) -> Option<T> {
-        if self.is_skipped() {
-            return None;
-        }
-
+    ) -> T {
         let runtime_handle = self.runtime.get().expect("runtime");
         let repo = self.repository.get().expect("repository");
 
-        Some(operation(&runtime_handle.0, &repo))
+        operation(&runtime_handle.0, &repo)
     }
 
     fn record_seed(&self, seed_key: &str) {
-        if let Some(result) = self.execute_async(|runtime, repo| {
+        let result = self.execute_async(|runtime, repo| {
             runtime.block_on(async { repo.try_record_seed(seed_key, 12, 2026).await })
-        }) {
-            self.last_record_result.set(result);
-        }
+        });
+        self.last_record_result.set(result);
     }
 
     fn check_seed_exists(&self, seed_key: &str) {
-        if let Some(result) = self.execute_async(|runtime, repo| {
+        let result = self.execute_async(|runtime, repo| {
             runtime.block_on(async { repo.is_seeded(seed_key).await })
-        }) {
-            self.last_is_seeded_result.set(result);
-        }
+        });
+        self.last_is_seeded_result.set(result);
     }
 
     fn assert_is_seeded_result(&self, expected: bool) {
-        if self.is_skipped() {
-            eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-            return;
-        }
-
         let result = self
             .last_is_seeded_result
             .get()
@@ -173,9 +131,7 @@ fn a_fresh_database(world: &ExampleDataRunsWorld) {
 #[given("a database with seed {seed_key} already recorded")]
 fn a_database_with_seed_already_recorded(world: &ExampleDataRunsWorld, seed_key: String) {
     world.setup_fresh_database();
-    if !world.is_skipped() {
-        world.record_seed(&seed_key);
-    }
+    world.record_seed(&seed_key);
 }
 
 // -----------------------------------------------------------------------------
@@ -198,11 +154,6 @@ fn checking_if_seed_exists(world: &ExampleDataRunsWorld, seed_key: String) {
 
 #[then("the result is {expected}")]
 fn the_result_is(world: &ExampleDataRunsWorld, expected: String) {
-    if world.is_skipped() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    }
-
     let result = world
         .last_record_result
         .get()

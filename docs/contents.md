@@ -59,6 +59,11 @@
   delivery](adrs/adr-0007-protected-route-tile-delivery.md) – proposed backend
   authorization boundary for private Martin sources. _Audience: backend
   developers and platform engineers._
+- [Architecture Decision Record (ADR) 008: Embedded PostgreSQL harness as a
+  normal
+  dependency](adrs/adr-0008-embedded-postgres-harness-as-a-normal-dependency.md)
+  – why `pgtestkit` is a normal `backend` dependency and where it stays
+  forbidden. _Audience: backend developers._
 
 ## Frontend development
 

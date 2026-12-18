@@ -6,6 +6,10 @@ Accepted — 2026-09-06: prohibit ambient process-environment access with Clippy
 and inject every environment-dependent boundary through one of four seam
 shapes, with a direct read allowed only at a documented composition root.
 
+Amended by ADR-0008 (2026-12-17): the embedded PostgreSQL harness moved to
+`pgtestkit` 0.9.0, which provides explicit cluster configuration; the retired
+example sites named below are preserved as history.
+
 ## Date
 
 2026-09-06
@@ -53,9 +57,11 @@ Choose the smallest seam that fits the boundary:
 - **A narrow reader closure**, for a small boundary that reads more than one
   name or is exercised across several cases. The function takes
   `impl Fn(&str) -> Option<String>` rather than reading the process.
-  `bind_addr` in `backend/src/main.rs` (`HOST` and `PORT`),
-  `should_skip_test_cluster_with` in `backend/tests/support/cluster_skip.rs`,
-  and `PasswordStatePaths::resolve` all use this shape.
+  `bind_addr` in `backend/src/main.rs` (`HOST` and `PORT`) uses this shape. The
+  `should_skip_test_cluster_with` example in
+  `backend/tests/support/cluster_skip.rs` and `PasswordStatePaths::resolve`
+  were retired with their modules when the harness adopted `pgtestkit` 0.9.0
+  (2026-12-17); the skip policy is gone and cluster setup failures fail tests.
 - **An environment trait**, for a boundary mocked across many tests or expected
   to grow further inputs. `SessionEnv` in
   `backend/src/inbound/http/session_config.rs` and `IdempotencyEnv` in
@@ -120,11 +126,21 @@ per-step defaults so an existing value still wins.
   the serialization this policy exists to remove, and `set_var` remains unsound
   once any other thread exists.
 - **Passing explicit settings into the embedded PostgreSQL cluster
-  constructor.** Preferred, but not available: `pg-embed-setup-unpriv` 0.5.x
-  resolves its settings from the process environment through
-  `bootstrap_for_tests`, with no explicit-settings variant. Runner-level
-  composition is the closest available equivalent; an upstream
-  explicit-settings API would let the wrapper drop even that.
+  constructor.** Preferred, but not available when this ADR was accepted:
+  `pg-embed-setup-unpriv` 0.5.x resolved its settings from the process
+  environment through `bootstrap_for_tests`, with no explicit-settings variant.
+  Runner-level composition was the closest available equivalent. `pgtestkit`
+  0.9.0 now exposes `TestCluster::new_with` and `TestBootstrapConfig`, so
+  migrating test support to explicit settings is possible and remains tracked
+  by issue #434 (see ADR-0008).
+
+## Amendments
+
+- ADR-0008 (2026-12-17): adopted `pgtestkit` 0.9.0, retired
+  `backend/tests/support/stable_cluster_env.rs`,
+  `backend/tests/support/password_state.rs` and
+  `backend/tests/support/cluster_skip.rs`, and noted that explicit cluster
+  settings are now available for issue #434.
 
 ## References
 

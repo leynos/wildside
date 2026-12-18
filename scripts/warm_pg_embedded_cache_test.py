@@ -5,11 +5,11 @@
 # ///
 """Tests for the embedded PostgreSQL cache warm-up shell script."""
 
-# NOTE: backend/tests/support/atexit_cleanup.rs::shared_cluster_handle() is not
-# unit-tested here because it requires a live embedded PostgreSQL cluster.
-# Coverage is provided end-to-end by every integration-test binary in the
-# pg-embed nextest group (e.g., catalogue_descriptor_ingestion_bdd). A unit test
-# that mocks the cluster handle would not exercise any meaningful behaviour.
+# NOTE: the pgtestkit shared cluster is not unit-tested here because it
+# requires a live embedded PostgreSQL cluster. Coverage is provided end-to-end
+# by every integration-test binary in the pg-embed nextest group (e.g.,
+# catalogue_descriptor_ingestion_bdd). A unit test that mocks the cluster
+# handle would not exercise any meaningful behaviour.
 
 from __future__ import annotations
 

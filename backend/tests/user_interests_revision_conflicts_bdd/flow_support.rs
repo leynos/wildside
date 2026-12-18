@@ -20,7 +20,7 @@ use super::{ServerConfig, build_http_state as build_server_http_state};
 mod db_support;
 
 pub(crate) use self::db_support::{
-    SeedPreferences, World, is_skipped, seed_preferences, seed_user, setup_db_context,
+    SeedPreferences, World, seed_preferences, seed_user, setup_db_context,
 };
 pub(crate) const FIRST_THEME_ID: &str = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
 pub(crate) const SECOND_THEME_ID: &str = "3fa85f64-5717-4562-b3fc-2c963f66afa7";
@@ -165,10 +165,6 @@ where
 }
 
 fn run_single_update(world: &mut World, payload: InterestsRequest) {
-    if is_skipped(world) {
-        return;
-    }
-
     let db = world.db.as_ref().expect("db context");
     let state = build_http_state(db.pool.clone());
     world.first_update = Some(run_async(async {
@@ -182,17 +178,13 @@ fn run_single_interests_update(world: &mut World, payload: InterestsRequest) {
     run_single_update(world, payload);
 }
 
-fn with_app_session<F, Fut, T>(world: &mut World, f: F) -> Option<T>
+fn with_app_session<F, Fut, T>(world: &mut World, f: F) -> T
 where
     F: FnOnce(DbPool) -> Fut,
     Fut: Future<Output = T>,
 {
-    if is_skipped(world) {
-        return None;
-    }
-
     let db = world.db.as_ref().expect("db context");
-    Some(run_async(f(db.pool.clone())))
+    run_async(f(db.pool.clone()))
 }
 
 pub(crate) fn run_first_write(world: &mut World) {
@@ -206,7 +198,7 @@ pub(crate) fn run_first_write(world: &mut World) {
 }
 
 pub(crate) fn run_matching_revision_write(world: &mut World) {
-    if let Some((first_update, second_update)) = with_app_session(world, |pool| async move {
+    let (first_update, second_update) = with_app_session(world, |pool| async move {
         let state = build_http_state(pool);
         let app = build_app(state).await;
         let cookie = login_cookie(&app).await;
@@ -229,10 +221,9 @@ pub(crate) fn run_matching_revision_write(world: &mut World) {
         )
         .await;
         (first, second)
-    }) {
-        world.first_update = Some(first_update);
-        world.second_update = Some(second_update);
-    }
+    });
+    world.first_update = Some(first_update);
+    world.second_update = Some(second_update);
 }
 
 pub(crate) fn run_stale_revision_conflict(world: &mut World) {
@@ -256,7 +247,7 @@ pub(crate) fn run_missing_revision_conflict(world: &mut World) {
 }
 
 pub(crate) fn run_preserve_non_interest_flow(world: &mut World) {
-    if let Some((update, preferences)) = with_app_session(world, |pool| async move {
+    let (update, preferences) = with_app_session(world, |pool| async move {
         let state = build_http_state(pool);
         let app = build_app(state).await;
         let cookie = login_cookie(&app).await;
@@ -271,10 +262,9 @@ pub(crate) fn run_preserve_non_interest_flow(world: &mut World) {
         .await;
         let preferences = preferences_snapshot(&app, cookie).await;
         (update, preferences)
-    }) {
-        world.first_update = Some(update);
-        world.preferences = Some(preferences);
-    }
+    });
+    world.first_update = Some(update);
+    world.preferences = Some(preferences);
 }
 
 pub(crate) fn assert_interests_snapshot(

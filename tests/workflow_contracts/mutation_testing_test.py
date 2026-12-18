@@ -74,6 +74,14 @@ EXPECTED_WITH = {
         # Test support resolves PG_PASSWORD without setting it (issue 464), so
         # this run must supply the stable value like every other test lane.
         'echo "PG_PASSWORD=wildside_embedded_test" >> "$GITHUB_ENV"\n'
+        # pgtestkit 0.9.0 requires a matching pg_worker for every lifecycle.
+        # Install the locked release archive (both binaries) fail-closed and
+        # export the worker path to the test processes.
+        'GITHUB_TOKEN="${{ github.token }}" cargo binstall --no-confirm \\\n'
+        "  --strategies crate-meta-data,quick-install \\\n"
+        '  "pgtestkit@$(make -s print-pgtestkit-version)"\n'
+        'echo "PG_EMBEDDED_WORKER=${CARGO_HOME:-$HOME/.cargo}/bin/pg_worker" '
+        '>> "$GITHUB_ENV"\n'
     ),
 }
 

@@ -9,7 +9,7 @@ use crate::outbound::persistence::PostgresSchemaSnapshotRepository;
 use diesel::Connection;
 use diesel::pg::PgConnection;
 use diesel_migrations::{FileBasedMigrations, MigrationHarness};
-use pg_embedded_setup_unpriv::TestCluster;
+use pgtestkit::TestCluster;
 use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
