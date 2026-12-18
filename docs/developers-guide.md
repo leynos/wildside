@@ -1346,9 +1346,13 @@ The warm-up step pins:
 Keep PostgreSQL-backed nextest binaries in the `pg-embed` test group in
 `.config/nextest.toml`. The group bounds concurrency (`max-threads = 4`) rather
 than serializing; `pgtestkit` 0.9.0's per-cluster data directories and
-serialized shared setup let several binaries run in parallel without sharing a
-mutable cluster directory. The final value is re-evaluated against local
-measurements and recorded in the v0.9.0 adoption postmortem.
+serialized shared setup let several test processes run in parallel without
+sharing a mutable cluster directory. On the adoption host, the full 265-test
+group took 272.2 s with `max-threads = 4` versus 1090.8 s serialized; four
+concurrent clusters peaked at 199.1 MiB PostgreSQL RSS and 300.2 MiB
+process-tree RSS. The adoption postmortem records the methodology and
+environment (added alongside the adoption change). `make test-rust` does not
+default `NEXTEST_TEST_THREADS`; callers can still set it to cap the whole run.
 
 If CI reports `error decoding response body`, treat it as a likely download
 stall or timeout from `reqwest` rather than as JSON/body corruption. Check the

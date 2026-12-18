@@ -551,8 +551,6 @@ jobs:
             binary(compile_fail_tests) | binary(sha2_digest_formatting_compile_fail) |
             binary(retry_const_api_ui) | binary(pagination_labels_compile_fail))
         run: |
-          # Clean stale pg-embed directories that may conflict with new runs.
-          find target/ -maxdepth 1 -type d -name 'pg-embed-*' -exec rm -rf {} + 2>/dev/null || true
           RUSTFLAGS="-D warnings -Zthreads=8 -Clink-arg=-fuse-ld=mold" cargo nextest run --locked \
             --manifest-path backend/Cargo.toml \
             --all-targets --all-features \
@@ -864,10 +862,9 @@ jobs:
           language: rust
           output-path: lcov.info
           format: lcov
-          # nextest is required: .config/nextest.toml serializes the
-          # embedded-Postgres test binaries via the pg-embed test-group;
-          # plain `cargo test` would run them in parallel and race on the
-          # shared cluster directory.
+          # nextest is required: .config/nextest.toml bounds the embedded-Postgres
+          # test group so concurrent test processes do not exhaust host resources;
+          # pgtestkit gives each test process its own cluster data directory.
           use-cargo-nextest: 'true'
           # Mirror ci.yml's --all-features except pagination's
           # trybuild-tests: trybuild scratch compiles under coverage

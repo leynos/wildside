@@ -62,9 +62,13 @@ creates a new template name.
 
 `pgtestkit` gives each bootstrap its own per-cluster data directory and
 serializes shared setup, so concurrent test processes do not share a mutable
-cluster directory. Test clusters use `initdb --no-sync` by default; set
-`PG_EMBED_DURABLE=1` only when a durable test cluster is required. Cluster
-setup failures fail the test directly; no skip opt-out exists.
+cluster directory. Nextest bounds the `pg-embed` group to four concurrent test
+processes in `.config/nextest.toml`; `make test-rust` leaves global
+`NEXTEST_TEST_THREADS` unset so that bound applies, and callers can still set
+`NEXTEST_TEST_THREADS` to cap the whole run. Test clusters use
+`initdb --no-sync` by default; set `PG_EMBED_DURABLE=1` only when a durable
+test cluster is required. Cluster setup failures fail the test directly; no
+skip opt-out exists.
 
 The test harness consults `PG_TEST_BACKEND` according to `pgtestkit`'s backend
 selection; `postgresql_embedded` is the supported value. The runner supplies
