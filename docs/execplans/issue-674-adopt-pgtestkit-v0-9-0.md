@@ -320,6 +320,14 @@ separately.
   naming the worker path (no skip). With an isolated `HOME`, a drifted
   `pgtestkit` (`0.8.0`) made `make prepare-pg-worker` exit non-zero without
   copying a worker.
+- (2026-12-18) Focused PostgreSQL suites passed against the fresh cache and a
+  fresh `PG_EMBED_ROOT` (`72 passed, 0 failed` in 14.150 s across 11 binaries:
+  `er_snapshots_cli`, Diesel repositories, `ports_behaviour`,
+  `route_queue_apalis_bdd`, `users_list_pagination_bdd`, `pg_embed_isolation`
+  and support linkage tests). The `er-snapshots` CLI generated a Mermaid
+  snapshot from a live embedded database, and `pg_embed_isolation` included a
+  real Diesel `SET TIME ZONE 'UTC'` check. Compiling the test targets took
+  4m05s under shared compile admission; the test wall time excludes that.
 - (2026-12-18) `make prepare-pg-worker` with the pinned release installed both
   `pgtestkit` and `pg_worker` via fail-closed `cargo binstall`; a second run
   reused the verified pair without downloading. The local `pg_worker` that was
