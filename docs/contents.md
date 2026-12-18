@@ -141,6 +141,10 @@
 - [pgtestkit v0.9.0 documentation provenance](pgtestkit-v0-9-0-provenance.md) –
   upstream revision, digests, and vendoring record for the imported guides.
   _Audience: maintainers._
+- [pgtestkit v0.9.0 adoption postmortem](postmortems/pgtestkit-v0-9-0-adoption.md)
+  – verification evidence, performance measurements, API findings, and upstream
+  recommendations from the embedded PostgreSQL harness adoption. _Audience:
+  backend developers and maintainers._
 
 ## Configuration reference
 

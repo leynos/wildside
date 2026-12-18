@@ -1,0 +1,548 @@
+# Postmortem: pgtestkit v0.9.0 adoption
+
+This postmortem records the adoption of `pgtestkit` 0.9.0 as Wildside's
+embedded-PostgreSQL test harness, replacing `pg-embed-setup-unpriv` 0.5.1 and
+`postgresql_embedded` 0.20.2 (issue #674). It covers the implementation
+outcome, documentation and API findings, measured performance, and the upstream
+follow-up work. Baseline revision: `7671ae9`; adoption branch:
+`issue-674-adopt-pgtestkit-v0-9-0`.
+
+## Executive summary
+
+- The adoption removed the local shutdown, lock, password-repair, timezone,
+  template-retry, and skip-policy harness (twelve support modules and their
+  tests) and now uses `pgtestkit`'s shared handle, template API, temporary
+  database guards, per-cluster data directories, and worker lifecycle.
+- The crate rename and API migration were straightforward; the harder work was
+  keeping the repository's fail-closed, no-environment-mutation policies while
+  provisioning a version-matched `pg_worker` in every lane.
+- The measured PostgreSQL suite is four times faster at
+  `max-threads = 4` (272.2 s for 265 tests) than serialized (`1090.8 s` for the
+  same 265 tests). A legacy Makefile default that serialized every test process
+  (`NEXTEST_TEST_THREADS=1`) was removed so the `pg-embed` group bound can take
+  effect locally.
+- The library's public API expresses the repository's requirements well, with
+  three notable gaps: async database/template helpers are still blocking
+  (upstream #515), `hash_directory` lives in a hidden module (upstream #525),
+  and `pg_worker` has no version query (upstream #522).
+- Hosted coverage-lane timing, interrupted-run recovery, root/privileged mode,
+  and non-Linux platforms were not measured or exercised in this change; the
+  residual gap list records them explicitly.
+
+## What changed
+
+### Dependency and lockfile
+
+`backend/Cargo.toml` now depends on `pgtestkit = "0.9.0"` directly. The normal
+dependency remains because the production `er-snapshots` binary calls
+`TestCluster::new()` in `backend/src/er_snapshots.rs`; ADR-0008 records that
+decision. The direct `postgresql_embedded = "0.20.2"` and development `libc`
+dependencies were removed.
+
+`Cargo.lock` resolves a single `ortho_config` 0.12.0 (the old 0.5.0 copy
+disappeared with `pg-embed-setup-unpriv`), `postgresql_embedded` and
+`postgresql_archive` 0.22.0, and `smallvec` 2.0.0-rc.2 alongside 1.15.1. The old
+`pg-embed-setup-unpriv`, `serde_yaml`, `unsafe-libyaml`, `openssl-src`, `nix`,
+and `dirs` packages were removed; `fs4`, `arraydeque`, `nohash-hasher`,
+`saphyr-parser`, `serde-saphyr`, and `target-tuple` arrived transitively. The
+`smallvec` release-candidate resolution is tracked by upstream #523.
+
+### Harness migration and removals
+
+`backend/tests/support/embedded_postgres.rs` now calls
+`pgtestkit::fixtures::shared_cluster_handle()`, hashes the migrations directory
+with `pgtestkit::test_support::hash_directory`, creates the migration template
+with `ClusterHandle::ensure_template_exists`, clones it with
+`temporary_database_from_template`, and returns a `TemporaryDatabase` guard.
+The local template mutex, existence/create/migrate sequence, and five-attempt
+retry loop are gone.
+
+Deleted from `backend/tests/support/`: `atexit_cleanup.rs`, `cluster_skip.rs`,
+`er_snapshots_skip.rs`, `password_state.rs`, `password_state_fixture.rs`,
+`password_state_paths_tests.rs`, `password_state_tests.rs`,
+`postgres_timezone.rs`, and `stable_cluster_env.rs`, plus their standalone
+tests. The `SKIP_TEST_CLUSTER` policy and its plumbing were removed from every
+test binary, workflow, Makefile, and living document. A cluster setup failure
+now panics the affected test. Only historical ExecPlans/investigations and the
+vendored upstream guide retain the old term or prefix; no live policy or test
+branch reads `SKIP_TEST_CLUSTER`.
+
+The single shared async wrapper is `run_blocking_postgres()` in
+`backend/tests/support/embedded_postgres.rs`. It wraps the blocking `pgtestkit`
+helpers in `tokio::task::spawn_blocking` and converts a failed task into a
+`BootstrapError`; its documentation links it to upstream #515.
+
+### Worker provisioning and lanes
+
+`Makefile` derives `PGTESTKIT_VERSION` from `Cargo.lock`, checks
+`pgtestkit --version` against `pgtestkit <locked version>`, requires an
+executable sibling `pg_worker`, and invokes fail-closed
+`cargo binstall --strategies crate-meta-data,quick-install pgtestkit@<version>`
+when the pair is missing or stale. It copies the verified pair's worker to
+`target/pg_worker` and exports it as `PG_EMBEDDED_WORKER` for `test-rust`. The
+old manifest probe and unchecked `PATH` fallback were removed. The
+mutation-testing workflow now runs the same `cargo binstall` step and exports
+`PG_EMBEDDED_WORKER` in its setup commands; the workflow contract tests pin
+that shape and the lockfile-derived pin.
+
+### Nextest grouping and local defaults
+
+`.config/nextest.toml` keeps the `pg-embed` group at `max-threads = 4` with no
+`threads-required` override and a 300 s slow timeout. The stale
+`NEXTEST_TEST_THREADS ?= 1` Makefile default was removed: it serialized the
+whole run and prevented the group bound from taking effect locally. The dead
+`target/pg-embed-*` cleanup line and stale "serializes the cluster" comments in
+the CI workflows were also corrected.
+
+### Architecture and documentation
+
+`tools/architecture-lint` now forbids `pgtestkit` in the domain and inbound
+layers, with regression cases in `tools/architecture-lint/src/tests.rs`.
+ADR-0008 was added and ADR-0002 amended; the old users' guide, v0.5.0 migration
+guide, and mutex proposal were retired. The generated upstream guides and the
+provenance record live under `docs/pgtestkit-*.md`; `AGENTS.md`, the testing
+guide, developers' guide, backend architecture, and sample-data design were
+updated to the new dependency and fail-closed policy.
+
+## Before-and-after examples
+
+Before the adoption, a test binary bootstrapped the cluster through the local
+wrapper, which combined a file lock, `libc::atexit`, password repair, and retry
+logic:
+
+```rust
+// Baseline shape in backend/tests/support/atexit_cleanup.rs
+let cluster = bootstrap_shared_cluster()?;
+let database = provision_template_database(cluster)?;
+```
+
+After the adoption, the library owns the lifecycle and the test support only
+provisions a template and clones it:
+
+```rust
+// backend/tests/support/embedded_postgres.rs
+let cluster = pgtestkit::fixtures::shared_cluster_handle()?;
+let template = template_database_name()?;
+cluster.ensure_template_exists(template.as_str(), |db_name| {
+    let url = cluster.connection().database_url(db_name);
+    migrate_schema(&url).map_err(|error| {
+        pgtestkit::BootstrapError::from(eyre!(
+            "apply Diesel migrations to template database '{db_name}': {error}"
+        ))
+    })
+})?;
+let database = cluster.temporary_database_from_template(
+    new_test_database_name().as_str(),
+    template.as_str(),
+)?;
+```
+
+In the async pagination test, blocking helpers now go through one
+`spawn_blocking` wrapper:
+
+```rust
+let (database_url, database) = run_blocking_postgres(|| {
+    let cluster = shared_cluster_handle()?;
+    let database = provision_template_database(cluster)?;
+    let database_url = database.url().to_owned();
+    Ok::<_, pgtestkit::BootstrapError>((database_url, database))
+})
+.await
+.expect("embedded PostgreSQL setup");
+```
+
+The worker recipe changed from a version-0.5.2 manifest probe with a `PATH`
+fallback to a lockfile-derived pair check:
+
+```make
+expected="$(PGTESTKIT_VERSION)"
+# check_pair verifies `pgtestkit --version` equals `pgtestkit $expected`
+# and that its sibling `pg_worker` is executable.
+cargo binstall --no-confirm --force \
+  --strategies crate-meta-data,quick-install "pgtestkit@$expected"
+```
+
+## Verification evidence
+
+Local verification on the adoption branch recorded:
+
+- `cargo check --locked --workspace --all-targets --all-features` exited 0 with
+  `-D warnings` after the migration.
+- A focused nextest run over eleven PostgreSQL-backed binaries and their
+  linkage tests passed `72 passed, 0 failed` in 14.150 s, using a fresh
+  `PG_EMBED_ROOT` and a fresh extraction cache. The `er_snapshots_cli` binary
+  test generated the Mermaid snapshot from a live embedded database.
+- `backend/tests/pg_embed_isolation.rs` passed `5 passed, 0 failed` after the
+  Diesel UTC test was added. It covers template isolation, the raw `postgres`
+  client `UTC` check, a real Diesel `PgConnection` with `SET TIME ZONE 'UTC'`
+  and `SHOW TimeZone`, and helper linkage.
+- The full `pg-embed` nextest group passed `266 passed, 0 failed` in 290.544 s
+  at `max-threads = 4` with a fresh root and warm extraction cache; an earlier
+  265-test run passed in 272.153 s. The same 265-test set took 1090.787 s at
+  `max-threads = 1`.
+- A missing `PG_EMBEDDED_WORKER` failed a test with a panic naming the worker
+  path instead of skipping. With an isolated `HOME`, a drifted `pgtestkit`
+  (`0.8.0`) made `make prepare-pg-worker` exit non-zero without copying a
+  worker. A cold `make prepare-pg-worker` in an isolated `CARGO_HOME` installed
+  both binaries via `cargo binstall` in 2.245 s; a warm re-check took 0.056 s.
+- `scripts/warm-pg-embedded-cache.sh` (left unchanged for #675) completed in
+  1.018 s cold and 0.016 s warm against a temporary cache root, producing a 35
+  MiB cache.
+- Repeated runs left no orphaned `postgres` processes, no `postmaster.pid`, and
+  only an empty `data/` directory under each fresh test root.
+
+Full repository gates and the hosted CI lane are recorded in the pull request
+and ExecPlan; the hosted CI run was not used to derive the local benchmark
+numbers above.
+
+## Performance
+
+### Methodology and environment
+
+Benchmarks ran on the adoption host: Rocky Linux 10, 24 logical CPUs, 125 GiB
+RAM, `rustc 1.101.0-nightly` (nightly-2026-10-31), `cargo-nextest` 0.9.133,
+`cargo-binstall` 1.19.1, PostgreSQL 16.10.0, `pgtestkit` 0.9.0. Compile
+admission and other agent workloads were active; the recorded load average was
+approximately 15 during the repeated runs. Each benchmark used a warm
+`PG_BINARY_CACHE_DIR` unless labelled cold, a fresh `PG_EMBED_ROOT` (or a warm
+root where stated), an explicit `PG_VERSION_REQ='=16.10.0'`, and the compiled
+`target/pg_worker`. Times are wall-clock durations from a process-tree sampler
+with 0.1 s polling, except where nextest's own summary is named; the sampler
+adds a small overhead and reports peak RSS over the sampled descendant tree.
+
+### Bootstrap and database provisioning
+
+| Workload                                              | Runs (s)                  | Peak tree RSS | Peak PostgreSQL RSS |
+| ----------------------------------------------------- | ------------------------- | ------------- | ------------------- |
+| Cold extraction cache, fresh root, one UTC test       | 2.77, 2.637, 2.138, 1.784 | 69.7–73.6 MiB | 50.4–52.7 MiB       |
+| Warm cache, fresh root, one UTC test                  | 1.356, 0.853, 0.865       | 64.3–66.6 MiB | 44.1–49.5 MiB       |
+| Warm populated root, one UTC test                     | 0.716 (libtest 0.59)      | 63.9 MiB      | 44.3 MiB            |
+| Warm root, one Diesel UTC test                        | 0.856 (libtest 0.71)      | 65.5 MiB      | 46.4 MiB            |
+| One process, 7 tests (5 Diesel repository, 2 linkage) | 1.769 (libtest 1.60)      | 68.1 MiB      | 50.5 MiB            |
+
+*Table: single-process bootstrap and per-test provisioning measurements. The
+7-test binary run includes one cluster bootstrap, one template migration and
+five temporary database clones.*
+
+The cold extraction cache was 35 MiB and the fresh root was 35 MiB for
+PostgreSQL 16.10.0. An unpinned direct-binary probe omitted `PG_VERSION_REQ`
+and resolved PostgreSQL 19.0.0 instead; its cold run took 15.817 s and produced
+a 119 MiB cache and 118 MiB root. That is an environment caveat, not a
+comparison point: Cargo injects the repository pin from `.cargo/config.toml`,
+but a direct test binary must be given the same environment explicitly.
+
+### Whole PostgreSQL suite and nextest concurrency
+
+| Configuration                | Tests | nextest wall time | Peak tree RSS | Peak PostgreSQL RSS | Peak PG processes |
+| ---------------------------- | ----- | ----------------- | ------------- | ------------------- | ----------------- |
+| `max-threads = 1`            | 265   | 1090.787 s        | 168.7 MiB     | 50.8 MiB            | 6                 |
+| `max-threads = 4`            | 265   | 272.153 s         | 289.2 MiB     | 179.7 MiB           | 18                |
+| `max-threads = 4`, final set | 266   | 290.544 s         | 303.2 MiB     | 184.4 MiB           | 19                |
+
+*Table: full `pg-embed` group runs with a warm extraction cache and fresh root.
+The 265-test rows compare the same test set; the 266-test row includes the
+added Diesel UTC test.*
+
+Four-way concurrency gave approximately a 4.0× speedup on the 265-test set
+(272.153 s versus 1090.787 s), close to linear scaling, with no failed tests
+and no observed lock contention. Peak PostgreSQL RSS rose from 50.8 MiB to
+179.7 MiB because four independent clusters ran at once; the total root disk
+footprint was 35 MiB for the installed 16.10.0 tree and `data/` was empty after
+cleanup. A first `max-threads = 4` run took 272.153 s; the next run with the
+added test took 290.544 s (about 6% variability on the shared host). No process
+or directory leftovers were present after either configuration.
+
+The serialized result is a real regression relative to the retired shared
+directory model: each nextest test process bootstraps its own cluster because
+the shared handle is process-local. The measured four-way bound restores and
+improves overall throughput for the suite, and the `pg-embed` group now reduces
+the risk of exhausting descriptors and memory while keeping clusters isolated.
+Upstream #517 tracks sharing one cluster across nextest processes.
+
+### CI and worker-install context
+
+The baseline recorded in the ExecPlan was coverage run `49652428142`:
+`Generate Rust coverage` took 21m39s (21:32:12–21:53:51), `coverage-upload`
+took 22m25s, and PR #659 reported about 671 s of nextest wall time with about
+600 s in the serial `pg-embed` group. Those are hosted-runner measurements from
+the old harness; they include compile, coverage instrumentation, and
+worker/cache steps, so they are not directly comparable to the local test-only
+table above. The new hosted lane has not yet run on this branch at the time of
+writing; its duration is the remaining performance measurement.
+
+`make prepare-pg-worker` took 0.056 s when reusing the installed pair and 2.245
+s cold in an isolated `CARGO_HOME` (including `cargo binstall` download and
+installation of both `pgtestkit` and `pg_worker`). The warm-cache shell script
+took 1.018 s cold and 0.016 s warm, downloading a 10.5 MiB archive into a 35
+MiB cache. The `cargo binstall` output includes a harmless warning that the
+optional `pg_worker_hang` development binary is absent; both production
+binaries were installed and copied.
+
+## Documentation assessment
+
+The vendored users' guide and v0.9.0 migration guide were sufficient to
+complete the migration once read alongside the source and the upstream issue
+tracker. The migration guide clearly documented the `pg-embed-setup-unpriv` to
+`pgtestkit` package/CLI rename, the `pgtestkit::fixtures` and
+`test_support::shared_cluster_handle` surface, template helpers,
+`TemporaryDatabase`, `PG_EMBED_ORPHAN_WATCHER`, `PG_EMBED_DURABLE`, the
+per-cluster data directory layout, and the `pg_worker` requirement. The users'
+guide examples for `shared_cluster_handle`, `ensure_template_exists` with
+`temporary_database_from_template`, `TestCluster::new_with`, and `MapEnv` were
+the most useful concrete references.
+
+Gaps and ambiguities found during implementation:
+
+- The guides for releases between 0.5 and 0.9 are not collected into a
+  composite upgrade path; adopting from 0.5.1 required reading several
+  intermediate guides and source files (upstream #524).
+- The recommended content digest helper, `hash_directory`, is reachable only
+  under the hidden `test_support` module and is not presented as a stable
+  public API (upstream #525). The repository kept it because the guide's
+  template example uses it and duplicating the digester would be worse.
+- The guide says `pg_worker` must match the library but does not provide a
+  version query; the Makefile can only verify that `pgtestkit --version`
+  matches the lockfile and that a sibling `pg_worker` exists (upstream #522).
+  The setup-only CLI also requires a worker, which is easy to miss when
+  provisioning a CLI-only lane (upstream #526).
+- The shared cluster handle's retry policy, process-local cache, and
+  per-cluster directory naming had to be read from the source
+  (`shared_singleton.rs`, `bootstrap`, `cluster`) to reason about nextest
+  concurrency and failure cleanup. The documentation could state explicitly that
+  `shared_cluster_handle()` is a per-process singleton and that blocking
+  helpers are not safe to call directly on an async runtime (upstream #515,
+  #517).
+- `PG_VERSION_REQ` and the other Cargo-injected defaults are not loaded when a
+  compiled test binary runs outside Cargo; direct binary runs need the
+  environment passed explicitly. This repository-specific behaviour is now
+  documented in the developers' guide, and the unpinned probe demonstrated it
+  with PostgreSQL 19.0.0.
+- The upstream `rstest` fixtures (`test_cluster`, `shared_test_cluster`) panic
+  with a `SKIP-TEST-CLUSTER` prefix when bootstrap fails. Wildside
+  intentionally calls `shared_cluster_handle()` directly and uses its own
+  fail-closed panic messages, so the upstream prefix is not part of Wildside's
+  skip policy.
+
+Documentation changes that would reduce friction for the next adopter are a
+single upgrade index across 0.5–0.9, an explicit process-concurrency section,
+public documentation for `hash_directory`, and a worker version/provenance
+command.
+
+## API flexibility
+
+`pgtestkit` expressed the repository's requirements without a compatibility
+layer. `ClusterHandle::ensure_template_exists` supplied the per-template lock
+and drop-on-failure semantics that previously required a local `Mutex` and
+retry loop; `temporary_database_from_template` and `TemporaryDatabase` replaced
+the local clone/drop guard; `shared_cluster_handle` supplied bounded retries,
+process-exit shutdown registration, per-cluster directories, password reuse,
+and orphan watching. The injected-environment constructors and
+`TestBootstrapConfig` are available and compose naturally with the repository's
+ADR-0002 seam taxonomy, but the migration deliberately kept runner-composed
+`PG_*` settings and left explicit settings to issue #434.
+
+The only interim shim is `run_blocking_postgres` (linked to upstream #515).
+Other limitations are explicit rather than hidden: the Makefile's worker check
+cannot inspect `pg_worker`'s version (upstream #522); `hash_directory` is
+imported from a hidden module (upstream #525); the cache-warming script is
+retained untouched because the upstream helper does not yet exist (#675,
+blocked by #519); and per-process cluster independence leaves cross-process
+sharing to upstream #517. No site was blocked from migrating or left on the old
+harness, and the `er-snapshots` binary continues to own a normal `TestCluster`
+dependency under ADR-0008.
+
+## API ergonomics
+
+The names and types are clear: `shared_cluster_handle`, `ClusterHandle`,
+`TestClusterConnection`, `TemporaryDatabase`, `ensure_template_exists`, and
+`TemporaryDatabase::drop_database` describe their roles directly.
+`ClusterHandle` is `Send + Sync`, `TestCluster::new_split` separates the handle
+from the non-`Send` guard, and the drop guard makes cleanup hard to forget. The
+explicit `TestBootstrapConfig` and `MapEnv` surface is a good fit for the
+repository's environment-seam policy.
+
+Friction observed:
+
+- Every database and template helper is blocking, so async integration tests
+  need a `spawn_blocking` wrapper and error conversion; `run_blocking_postgres`
+  is the one repository shim until upstream #515 lands.
+- `ensure_template_exists` takes a closure returning `BootstrapError`; mapping
+  the repository's typed `UserPersistenceError` requires an `eyre!` conversion
+  in the closure. The error chain remains readable through `BootstrapError`,
+  but callers lose typed inspection unless they preserve the source themselves.
+- Provisioning and cloning return bootstrap errors rather than a small
+  alias/error type tailored to database setup, so BDD fixtures commonly map
+  errors to `String` for `rstest-bdd` step results.
+- The shared handle's `'static` reference and singleton semantics are easy to
+  use inside one process but require a nextest concurrency policy to avoid
+  surprising resource use; the per-process cache is not obvious from the
+  function signature alone.
+- The setup binary's `--version` is useful, but the lack of a worker version
+  flag leaves the Makefile's check dependent on sibling packaging (upstream
+  #522). A provisioned worker that is older than the library is not caught by a
+  pure sibling-existence check.
+
+## Engineering outcomes
+
+Excluding generated guides, Cargo.lock, the ExecPlan, and this postmortem, the
+change touched 8 code/configuration files (+134/-101 lines) and 71 test files
+(+652/-4,299 lines), for a net reduction of about 3,614 lines in tests plus a
+small configuration increase. The 13 authored documentation files changed
++450/-1,649 lines (net -1,199), retiring two old guides, the mutex proposal,
+and stale harness instructions. The two generated upstream guides add 2,517
+lines and are recorded with their provenance; the ExecPlan is 698 lines.
+
+Mechanisms eliminated:
+
+- local `libc::atexit` postmaster shutdown, cross-process file lock and
+  `postmaster.pid` parsing;
+- stable-password resolution, `.pgpass` repair and data-directory repair;
+- UTC readiness probe and timezone alias repair;
+- manual template creation/drop, local template mutex and five-attempt retry
+  loop;
+- `SKIP_TEST_CLUSTER` skip branches across test binaries and workflow/docs
+  plumbing;
+- direct `postgresql_embedded`/`libc` manifest dependencies and the old
+  `pg-embed-setup-unpriv` package/CLI name;
+- the Makefile's manifest-probe worker resolver, unchecked `PATH` fallback,
+  whole-run `NEXTEST_TEST_THREADS=1` default, and the dead CI
+  `target/pg-embed-*` cleanup line.
+
+Mechanisms introduced:
+
+- the lockfile-derived `PGTESTKIT_VERSION` check and fail-closed
+  `cargo binstall` pair provisioning, including mutation-lane setup;
+- one shared async `spawn_blocking` wrapper for blocking database/template
+  helpers;
+- template naming through `hash_directory` plus `ensure_template_exists` and
+  `temporary_database_from_template`;
+- architecture-lint regression cases for `pgtestkit`, ADR-0008, vendored
+  `pgtestkit` guides with provenance, and the Diesel UTC test.
+
+Significant difficulties were environmental and policy-related rather than API
+related: shared compile-admission queues made full builds slow; the compile
+check needed corrections in several migrated fixtures; `er_snapshots_cli`
+child-process environment forwarding needed `PG_VERSION_REQ`; Makefile
+`HOME/.cargo/bin` precedence initially masked the intended PATH-drift test
+until the test isolated `HOME`; and the first Diesel UTC test needed a Diesel
+column-name override for `SHOW TimeZone`. The migration spanned two calendar
+days with several commits; wall time was dominated by compile admission and the
+long serial benchmark, not by the library migration itself.
+
+## Related work and retained debt
+
+- #434: `pgtestkit` 0.9.0 exposes `TestCluster::new_with` and
+  `TestBootstrapConfig`; explicit-settings migration remains available but was
+  deliberately left out of this adoption.
+- #482: the Makefile and workflow contract tests now derive the pinned
+  `pgtestkit`/`pg_worker` version from `Cargo.lock` and verify the pair, so the
+  old 0.5.1/0.5.2 drift is resolved.
+- #598: per-cluster data directories (and library-managed cleanup) replace the
+  local repair of the per-uid shared default; `PG_EMBED_ROOT` remains
+  configurable for users sharing a host.
+- #502: the dead `target/pg-embed-*` cleanup line was removed; the cache
+  archive never carries `target/` and the new data root is outside `target/`.
+- #420: this Rocky Linux 10 host completed the full `pg-embed` group
+  unprivileged with a fresh cache; root/privileged and hosted mutation runs
+  remain unverified.
+- #417 (Dependabot): superseded; the direct `postgresql_embedded` 0.20.2
+  requirement is gone and `pgtestkit` carries 0.22.0 transitively.
+- #675: blocked by upstream #519; `scripts/warm-pg-embedded-cache.sh` is
+  intentionally unchanged and remains interim debt.
+- #479: closed historical worker-asset issue; this adoption renames the
+  provisioned pair.
+- Upstream #515–#526: links below record the specific gaps; no new duplicate
+  issue was opened.
+
+## Upstream recommendations
+
+1. **Async database and template helpers (#515).** Problem: every
+   `ClusterHandle` database/template helper blocks, forcing async tests to wrap
+   calls in `spawn_blocking` and manually convert `JoinError` into a bootstrap
+   error. Impact: every async integration test needs repository-local glue.
+   Minimal reproduction: call `ensure_template_exists` or
+   `temporary_database_from_template` from an async test executor and observe
+   blocking. Proposed direction: provide async variants or a documented
+   blocking-helper pattern that returns the same error type. Existing issue:
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/515>.
+
+2. **Share one cluster across nextest processes (#517).** Problem: the shared
+   handle is a process singleton and per-cluster directories prevent
+   cross-process reuse, so serialized nextest test processes each bootstrap a
+   cluster and take 1090.8 s for 265 tests. Impact: high for teams that cannot
+   run PostgreSQL suites concurrently or use a runner with many filesystem
+   resources. Proposed direction: an opt-in cross-process cluster ownership
+   protocol (with the existing orphan watcher and locks) rather than changing
+   the safe per-process default. Existing issue:
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/517>.
+
+3. **Worker version query (#522).** Problem: `pg_worker` has no `--version`
+   flag, so a downstream Makefile can verify `pgtestkit --version` and sibling
+   presence but cannot detect a stale or unrelated worker. Impact: medium for
+   fail-closed supply-chain checks. Minimal reproduction: place an older
+   `pg_worker` beside a matching `pgtestkit`; the current sibling check accepts
+   it. Proposed direction: a `pg_worker --version` command (or a manifest
+   checksum query) and document sibling checking as the fallback. Existing
+   issue: <https://github.com/leynos/pg-embed-setup-unpriv/issues/522>.
+
+4. **Expose `hash_directory` as documented API (#525).** Problem: the guide's
+   template-isolation pattern uses `pgtestkit::test_support::hash_directory`,
+   but `test_support` is a hidden module, so downstream code depends on an
+   undocumented path. Impact: low-to-medium adoption friction. Proposed
+   direction: re-export the helper from a documented module or add a public
+   file/directory digest helper. Existing issue:
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/525>.
+
+5. **Composite upgrade path (#524).** Problem: moving from 0.5.1 to 0.9.0
+   crosses four migration guides and several renamed/removed APIs; adopters
+   must reconstruct the path from old snapshots. Impact: medium for downstream
+   maintainers. Proposed direction: a maintained compatibility matrix or
+   sequential upgrade checklist linking each release's guide. Existing issue:
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/524>.
+
+6. **Resolver-selected `smallvec` release candidate (#523).** Problem:
+   `Cargo.lock` now contains `smallvec` 2.0.0-rc.2 alongside 1.15.1 via
+   `pgtestkit`'s dependency graph. Impact: medium for consumers enforcing an
+   MSRV or forbidding release candidates. Proposed direction: constrain the
+   dependency requirement or document the resolver constraint. Existing issue:
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/523>.
+
+7. **Retry and diagnostics follow-ups (#516, #518, #519).** The shared handle's
+   bounded retry removed the local bootstrap retry loop, but direct and async
+   constructors still need wider retry coverage (#516); explicit `PG_DATA_DIR`
+   incompatibility diagnostics remain an upstream gap (#518); and a reusable
+   cache-warming helper is not yet available, leaving script duplication (#519;
+   Wildside follow-up #675). Existing issues:
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/516>,
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/518>,
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/519>.
+
+8. **Worker provisioning documentation (#520, #521, #526).** The migration
+   guide could state more prominently that non-inherited `PATH` environments
+   must supply `PG_EMBEDDED_WORKER`, that `ensure_worker_env` was removed, and
+   that setup-only CLI use still requires `pg_worker`. Wildside's Makefile and
+   mutation workflow now provision the pair explicitly, but the documentation
+   gap caused repeated source inspection. Existing issues:
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/520>,
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/521>,
+   <https://github.com/leynos/pg-embed-setup-unpriv/issues/526>.
+
+## Remaining limitations
+
+- Hosted CI lane duration and mutation-testing runtime with `pgtestkit` 0.9.0
+  were not measured before this postmortem; local measurements exclude coverage
+  instrumentation and hosted-runner hardware.
+- Interrupted-run recovery under SIGKILL and the orphan watcher's cleanup
+  window were not exercised; normal repeated runs and missing-worker failures
+  were verified.
+- Privileged/root execution and non-Linux platforms were not exercised; all
+  local results are unprivileged Linux. Root mode remains documented by the
+  upstream guide.
+- Explicit settings (`TestCluster::new_with`/`TestBootstrapConfig`) were not
+  adopted for the whole test support tree; that migration remains issue #434.
+- `scripts/warm-pg-embedded-cache.sh` retains repository-owned cache logic
+  until upstream #519 enables #675, and `pg_worker` version validation remains
+  sibling-based until #522.
+- The production `er-snapshots` binary continues to compile `pgtestkit` as a
+  normal dependency by design (ADR-0008); changing that would require a
+  separate production/binary boundary decision.
