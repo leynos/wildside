@@ -384,7 +384,13 @@ PG_WORKER_PATH ?= $(CURDIR)/target/pg_worker
 # Derive the helper version from the lockfile so pgtestkit and pg_worker cannot
 # drift from the library the tests link against.
 PGTESTKIT_VERSION := $(shell awk '$$0 == "name = \"pgtestkit\"" { found = 1; next } found && /^version = / { gsub(/"/, "", $$3); print $$3; exit }' Cargo.lock)
-NEXTEST_TEST_THREADS ?= 1
+# `NEXTEST_TEST_THREADS` is intentionally not given a Makefile default.
+# pgtestkit 0.9.0 gives every test process its own cluster data directory, so
+# parallel processes no longer race on the retired shared-cluster directory.
+# The `pg-embed` nextest group bounds PostgreSQL concurrency at four test
+# processes; a whole-run Makefile default would serialize every suite and
+# defeat that grouping. Callers can still set `NEXTEST_TEST_THREADS` to cap the
+# whole run.
 
 # Embedded PostgreSQL configuration is composed by the runner, not mutated
 # in-process by test support (issue #464). Make supplies the stable test
@@ -423,7 +429,7 @@ test: test-rust test-frontend test-workflow-contracts test-scripts test-lint-act
 test-rust: workspace-sync prepare-pg-worker
 	export PG_PASSWORD=$(call shell_quote,PG_PASSWORD) POSTGRESQL_RELEASES_URL=$(call shell_quote,POSTGRESQL_RELEASES_URL)
 	cargo fetch --locked
-	PG_EMBEDDED_WORKER=$(PG_WORKER_PATH) NEXTEST_TEST_THREADS=$(NEXTEST_TEST_THREADS) $(GATE_RUST_FLAGS_ENV) cargo nextest run --workspace --all-targets --all-features --no-fail-fast \
+	PG_EMBEDDED_WORKER=$(PG_WORKER_PATH) $(if $(strip $(NEXTEST_TEST_THREADS)),NEXTEST_TEST_THREADS=$(NEXTEST_TEST_THREADS),) $(GATE_RUST_FLAGS_ENV) cargo nextest run --workspace --all-targets --all-features --no-fail-fast \
 		-E 'not (binary(declare_test_support_compile_fail) | binary(compile_fail_tests) | binary(sha2_digest_formatting_compile_fail) | binary(retry_const_api_ui) | binary(pagination_labels_compile_fail))'
 	$(GATE_RUST_FLAGS_ENV) cargo test -p backend --all-features --test declare_test_support_compile_fail --test sha2_digest_formatting_compile_fail --test retry_const_api_ui --test pagination_labels_compile_fail
 
