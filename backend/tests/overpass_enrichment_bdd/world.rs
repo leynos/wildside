@@ -156,11 +156,10 @@ impl OverpassEnrichmentWorld {
                 "SELECT COUNT(*) FROM overpass_enrichment_provenance"
             }
         };
-        let count = client
+        client
             .query_one(query, &[])
             .expect(description)
-            .get::<_, i64>(0);
-        count
+            .get::<_, i64>(0)
     }
 
     /// Query the persisted POI count from the scenario database.
