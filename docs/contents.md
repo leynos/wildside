@@ -139,8 +139,8 @@
   changes from v0.8.0 and the package rename from `pg-embed-setup-unpriv` to
   `pgtestkit`. _Audience: backend developers._
 - [pgtestkit v0.9.0 documentation provenance](pgtestkit-v0-9-0-provenance.md) –
-  upstream revision, digests, and vendoring record for the imported guides.
-  _Audience: maintainers._
+  upstream revision, digests, vendoring record, and errata for the imported
+  guides. _Audience: maintainers._
 - [pgtestkit v0.9.0 adoption postmortem](postmortems/pgtestkit-v0-9-0-adoption.md)
   – verification evidence, performance measurements, API findings, and upstream
   recommendations from the embedded PostgreSQL harness adoption. _Audience:

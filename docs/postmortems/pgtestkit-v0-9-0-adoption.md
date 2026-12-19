@@ -15,7 +15,10 @@ follow-up work. Baseline revision: `7671ae9`; adoption branch:
   guards, per-cluster data directories, and worker lifecycle.
 - The crate rename and API migration were straightforward; the harder work was
   keeping the repository's fail-closed, no-environment-mutation policies while
-  provisioning a version-matched `pg_worker` in every lane.
+  provisioning `pgtestkit` and its sibling `pg_worker` in every lane. The setup
+  binary's version is checked against `Cargo.lock`; `pg_worker` has no version
+  query, so that check is sibling-based and worker-version drift remains
+  possible (upstream #522).
 - The measured `pgtestkit` suite is four times faster at `max-threads = 4`
   (272.2 s for 265 tests) than serialized (`1090.8 s` for the same 265 tests).
   No equivalent local pre-adoption baseline was available because the retired
@@ -87,13 +90,16 @@ helpers in `tokio::task::spawn_blocking` and converts a failed task into a
 `pgtestkit --version` against `pgtestkit <locked version>`, requires an
 executable sibling `pg_worker`, and invokes fail-closed
 `cargo binstall --strategies crate-meta-data,quick-install pgtestkit@<version>`
-when the pair is missing or stale. It copies the verified pair's worker to
-`target/pg_worker` and exports it as `PG_EMBEDDED_WORKER` for `test-rust`. The
-old manifest probe and unchecked `PATH` fallback were removed. The
-mutation-testing workflow now invokes `make prepare-pg-worker` in its setup
-commands and exports the copied `PG_EMBEDDED_WORKER`, so the same lockfile
-version check and fail-closed installation apply there too; the workflow
-contract tests pin that shape and the lockfile-derived pin.
+when the setup binary or sibling is missing or the setup version differs. It
+copies that sibling worker to `target/pg_worker` and exports it as
+`PG_EMBEDDED_WORKER` for `test-rust`. The check cannot verify the worker's
+version, so an older or foreign `pg_worker` placed beside a matching setup
+binary passes (upstream #522). The old manifest probe and unchecked `PATH`
+fallback were removed. The mutation-testing workflow now invokes
+`make prepare-pg-worker` in its setup commands and exports the copied
+`PG_EMBEDDED_WORKER`, so the same lockfile version check and fail-closed
+installation apply there too; the workflow contract tests pin that shape and
+the lockfile-derived pin.
 
 ### Nextest grouping and local defaults
 
@@ -162,12 +168,12 @@ let (database_url, database) = run_blocking_postgres(|| {
 ```
 
 The worker recipe changed from a version-0.5.2 manifest probe with a `PATH`
-fallback to a lockfile-derived pair check:
+fallback to a lockfile-derived setup-and-sibling check:
 
 ```make
 expected="$(PGTESTKIT_VERSION)"
 # check_pair verifies `pgtestkit --version` equals `pgtestkit $expected`
-# and that its sibling `pg_worker` is executable.
+# and that its sibling `pg_worker` is executable (not its version).
 cargo binstall --no-confirm --force \
   --strategies crate-meta-data,quick-install "pgtestkit@$expected"
 ```
@@ -189,7 +195,10 @@ Local verification on the adoption branch recorded:
 - The full `pg-embed` nextest group passed `266 passed, 0 failed` in 290.544 s
   at `max-threads = 4` with a fresh root and warm extraction cache; an earlier
   265-test run passed in 272.153 s. The same 265-test set took 1090.787 s at
-  `max-threads = 1`.
+  `max-threads = 1`. After the review round added `er_snapshots_cli` to the
+  group, the final 31-binary group passed `268 passed, 0 failed` in 278.285 s
+  (sampler 280.729 s; peak tree RSS 291.5 MiB, peak PostgreSQL RSS 184.3 MiB,
+  16 PostgreSQL processes).
 - A missing `PG_EMBEDDED_WORKER` failed a test with a panic naming the worker
   path instead of skipping. With an isolated `HOME`, a drifted `pgtestkit`
   (`0.8.0`) made `make prepare-pg-worker` exit non-zero without copying a
@@ -216,6 +225,15 @@ Local verification on the adoption branch recorded:
   s. The preceding `make lint` also passed doc, clippy, both Whitaker
   invocations (with `smallvec 2.0.0-beta.4`), architecture, frontend, specs,
   Python, Makefile and action lint.
+- After the review-round repair, the deterministic gates were rerun and passed:
+  `make check-fmt`, `make markdownlint` (158 files, 0 errors), `make nixie`,
+  `make test-workflow-contracts` (`674 passed, 4 skipped`), `make lint` (doc,
+  clippy, Whitaker, architecture, frontend, specs, Python, Makefile, actions),
+  and `make test` exit 0 (`1732 passed, 4 skipped` in 282.117 s; compile-fail
+  binaries `2763.26 s`, `38.96 s`, `1893.78 s`, `47.66 s`; frontend
+  `7 files, 92 tests`; `bun test` `170 tests`; workflow contracts
+  `674 passed, 4 skipped` in 65.15 s; scripts `142 passed, 13 skipped` in 9.35
+  s; lint-actions `14 passed` in 6.18 s).
 
 Full repository gate results are recorded in the ExecPlan and pull request; the
 hosted CI run was not used to derive the local benchmark numbers above.
@@ -266,15 +284,17 @@ but a direct test binary must be given the same environment explicitly.
 
 ### Whole PostgreSQL suite and nextest concurrency
 
-| Configuration                | Tests | nextest wall time | Peak tree RSS | Peak PostgreSQL RSS | Peak PG processes |
-| ---------------------------- | ----- | ----------------- | ------------- | ------------------- | ----------------- |
-| `max-threads = 1`            | 265   | 1090.787 s        | 168.7 MiB     | 50.8 MiB            | 6                 |
-| `max-threads = 4`            | 265   | 272.153 s         | 289.2 MiB     | 179.7 MiB           | 18                |
-| `max-threads = 4`, final set | 266   | 290.544 s         | 303.2 MiB     | 184.4 MiB           | 19                |
+| Configuration                 | Tests | nextest wall time | Peak tree RSS | Peak PostgreSQL RSS | Peak PG processes |
+| ----------------------------- | ----- | ----------------- | ------------- | ------------------- | ----------------- |
+| `max-threads = 1`             | 265   | 1090.787 s        | 168.7 MiB     | 50.8 MiB            | 6                 |
+| `max-threads = 4`             | 265   | 272.153 s         | 289.2 MiB     | 179.7 MiB           | 18                |
+| `max-threads = 4`, final set  | 266   | 290.544 s         | 303.2 MiB     | 184.4 MiB           | 19                |
+| `max-threads = 4`, review set | 268   | 278.285 s         | 291.5 MiB     | 184.3 MiB           | 16                |
 
 *Table: full `pg-embed` group runs with a warm extraction cache and fresh root.
 The 265-test rows compare the same test set; the 266-test row includes the
-added Diesel UTC test.*
+added Diesel UTC test; the 268-test row is the final 31-binary group after the
+review round added `er_snapshots_cli` (sampler elapsed 280.729 s).*
 
 Four-way concurrency gave approximately a 4.0× speedup on the 265-test set
 (272.153 s versus 1090.787 s), close to linear scaling, with no failed tests
@@ -282,8 +302,9 @@ and no observed lock contention. Peak PostgreSQL RSS rose from 50.8 MiB to
 179.7 MiB because four independent clusters ran at once; the total root disk
 footprint was 35 MiB for the installed 16.10.0 tree and `data/` was empty after
 cleanup. A first `max-threads = 4` run took 272.153 s; the next run with the
-added test took 290.544 s (about 6% variability on the shared host). No process
-or directory leftovers were present after either configuration.
+added test took 290.544 s (about 6% variability on the shared host), and the
+final 268-test rerun took 278.285 s. No process or directory leftovers were
+present after any configuration.
 
 The serialized `max-threads = 1` result reflects the expected cost of
 per-process clusters: each nextest test process bootstraps its own cluster
@@ -305,13 +326,13 @@ worker/cache steps, so they are not directly comparable to the local test-only
 table above. The new hosted lane has not yet run on this branch at the time of
 writing; its duration is the remaining performance measurement.
 
-`make prepare-pg-worker` took 0.056 s when reusing the installed pair and 2.245
-s cold in an isolated `CARGO_HOME` (including `cargo binstall` download and
-installation of both `pgtestkit` and `pg_worker`). The warm-cache shell script
-took 1.018 s cold and 0.016 s warm, downloading a 10.5 MiB archive into a 35
-MiB cache. The `cargo binstall` output includes a harmless warning that the
-optional `pg_worker_hang` development binary is absent; both production
-binaries were installed and copied.
+`make prepare-pg-worker` took 0.056 s when reusing the installed setup binary
+and sibling worker and 2.245 s cold in an isolated `CARGO_HOME` (including
+`cargo binstall` download and installation of both `pgtestkit` and
+`pg_worker`). The warm-cache shell script took 1.018 s cold and 0.016 s warm,
+downloading a 10.5 MiB archive into a 35 MiB cache. The `cargo binstall` output
+includes a harmless warning that the optional `pg_worker_hang` development
+binary is absent; both production binaries were installed and copied.
 
 ## Documentation assessment
 
@@ -357,6 +378,14 @@ Gaps and ambiguities found during implementation:
   intentionally calls `shared_cluster_handle()` directly and uses its own
   fail-closed panic messages, so the upstream prefix is not part of Wildside's
   skip policy.
+- The imported users' guide overstates the nextest failure scope: it says
+  each test binary runs in its own process, but nextest isolates each test in
+  its own process, so a failed shared-cluster bootstrap is remembered only by
+  that test's process. The imported migration guide also uses second-person
+  "your recorder" in one checklist item. Both are preserved verbatim because
+  the import is pinned to immutable tag `v0.9.0`; the corrections are recorded
+  in the
+  [provenance errata](pgtestkit-v0-9-0-provenance.md#errata-for-upstream-documentation).
 
 Documentation changes that would reduce friction for the next adopter are a
 single upgrade index across 0.5–0.9, an explicit process-concurrency section,
@@ -420,13 +449,13 @@ Friction observed:
 ## Engineering outcomes
 
 Excluding generated guides, Cargo.lock, the ExecPlan, and this postmortem, the
-change touched 9 code/configuration files (+145/-117 lines) and 72 test files
-(+681/-4,327 lines), for a net reduction of 3,646 lines in tests plus a small
-configuration increase. The 12 authored documentation files changed +468/-1,659
-lines (net -1,191), retiring two old guides, the mutex proposal, and stale
+change touched 9 code/configuration files (+150/-118 lines) and 71 test files
+(+677/-4,322 lines), for a net reduction of 3,645 lines in tests plus a small
+configuration increase. The 13 authored documentation files changed +564/-1,664
+lines (net -1,100), retiring two old guides, the mutex proposal, and stale
 harness instructions. The two generated upstream guides add 2,517 lines and are
 recorded with their provenance; the lockfile changed +443/-270 lines. The
-ExecPlan (816 lines) and this postmortem (636 lines) are excluded from those
+ExecPlan (848 lines) and this postmortem (668 lines) are excluded from those
 totals.
 
 Mechanisms eliminated:
@@ -448,7 +477,8 @@ Mechanisms eliminated:
 Mechanisms introduced:
 
 - the lockfile-derived `PGTESTKIT_VERSION` check and fail-closed
-  `cargo binstall` pair provisioning, including mutation-lane setup;
+  `cargo binstall` provisioning of `pgtestkit` and its sibling `pg_worker`,
+  including mutation-lane setup;
 - one shared async `spawn_blocking` wrapper for blocking database/template
   helpers;
 - template naming through `hash_directory` plus `ensure_template_exists` and
@@ -473,8 +503,10 @@ itself.
   `TestBootstrapConfig`; explicit-settings migration remains available but was
   deliberately left out of this adoption.
 - #482: the Makefile and workflow contract tests now derive the pinned
-  `pgtestkit`/`pg_worker` version from `Cargo.lock` and verify the pair, so the
-  old 0.5.1/0.5.2 drift is resolved.
+  `pgtestkit` version from `Cargo.lock` and require its executable sibling
+  `pg_worker`; setup-binary drift such as the old 0.5.1/0.5.2 mismatch is
+  caught, while worker-version drift remains possible because `pg_worker` has
+  no version query (upstream #522).
 - #598: per-cluster data directories (and library-managed cleanup) replace the
   local repair of the per-uid shared default; `PG_EMBED_ROOT` remains
   configurable for users sharing a host.
@@ -494,7 +526,7 @@ itself.
   and environment-policy contracts still consume remains alongside `pgtestkit`'s
   `PG_VERSION_REQ` default; revisit it when #675 replaces the warm-up helper.
 - #479: closed historical worker-asset issue; this adoption renames the
-  provisioned pair.
+  provisioned setup binary and sibling worker.
 - Upstream #515–#526: links below record the specific gaps; no new duplicate
   issue was opened.
 

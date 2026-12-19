@@ -44,12 +44,14 @@ jobs:
       # from shared runner IPs (mirrors the ci job's Rust tests env;
       # keep the version aligned with ci.yml's PG_VERSION). The "="
       # prefix requests an exact semver match.
-      # pgtestkit requires a matching pg_worker in every cluster lifecycle.
-      # `make prepare-pg-worker` derives the version from Cargo.lock, verifies
-      # the installed `pgtestkit`/`pg_worker` pair (installing the release
-      # archive with cargo-binstall when needed), and copies the verified worker
-      # to target/pg_worker; `setup-rust` installs cargo-binstall and the GitHub
-      # token authenticates the release lookup.
+      # pgtestkit requires its sibling pg_worker in every cluster lifecycle.
+      # `make prepare-pg-worker` derives the pgtestkit version from Cargo.lock,
+      # checks `pgtestkit --version` and an executable sibling pg_worker
+      # (installing the release archive with cargo-binstall when needed), and
+      # copies that worker to target/pg_worker; `setup-rust` installs
+      # cargo-binstall and the GitHub token authenticates the release lookup.
+      # The sibling check cannot detect a worker from another release beside a
+      # matching setup binary because pg_worker has no version query (#522).
       # PG_PASSWORD sets the disposable superuser password for each
       # per-process cluster; the runner composes it because test support no
       # longer mutates the process environment (issue #464).

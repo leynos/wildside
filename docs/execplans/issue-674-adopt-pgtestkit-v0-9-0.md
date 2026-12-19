@@ -136,10 +136,14 @@ deletions, the workflow/contract updates and the living documentation.
   live code, configuration and documentation. No environment variable or helper
   converts a set-up failure into a pass or skip.
 - Hard invariant `INV-3` (worker alignment): every cluster lifecycle has a
-  `pg_worker` whose version is checked against the locked library version. The
-  Makefile derives the version from `Cargo.lock` (no second hand-maintained
-  version constant), verifies the installed `pgtestkit` binary version and the
-  sibling `pg_worker`, and fails rather than using an unchecked worker.
+  `pg_worker` sibling from the same `pgtestkit` installation. The Makefile
+  derives the `pgtestkit` version from `Cargo.lock` (no second hand-maintained
+  version constant), verifies `pgtestkit --version` against it, and requires an
+  executable sibling `pg_worker`; it fails rather than using an unchecked
+  worker found only on `PATH`. `pg_worker` 0.9.0 has no version query, so the
+  recipe cannot detect a worker from another release placed beside a matching
+  setup binary (upstream issue #522); this limitation is documented in the
+  testing guide, developers' guide and postmortem.
 - Hard invariant `INV-4` (PostgreSQL pin): `PG_VERSION_REQ` stays `=16.10.0`
   through `.cargo/config.toml`; CI and mutation testing keep the 16.10.0 pin.
 - Hard invariant `INV-5` (no environment mutation): no process-environment
@@ -282,8 +286,9 @@ separately.
   updated Makefile and CI for pgtestkit/pg_worker provisioning and version
   alignment, and verified the workspace compiles with `-D warnings`
   (`cargo check --locked --workspace --all-targets --all-features` exit 0).
-  `make prepare-pg-worker` installed and re-verified the matching 0.9.0 pair.
-  Committed in `9572f83` (test suites still to run).
+  `make prepare-pg-worker` installed and re-verified the version-matched 0.9.0
+  `pgtestkit` setup binary and its sibling `pg_worker`. Committed in `9572f83`
+  (test suites still to run).
 - [x] (2026-12-18) Milestone 3 (`EP-M3`): migrated runtime and test harness to
   the library's shared cluster/template APIs; deleted every mandatory-removal
   mechanism and all `SKIP_TEST_CLUSTER` skip plumbing; added the shared async
@@ -299,15 +304,15 @@ separately.
   decision; retired the mutex proposal. Added the adoption postmortem and
   postmortem measurement record.
 - [x] (2026-12-18) Milestone 5 (`EP-M5`): verification — cold/warm cache, UTC
-  via Diesel, missing worker/version drift, concurrency, cleanup, and full
-  repository gates. Evidence: `make check-fmt` (157 files unchanged, 124 Python
-  files formatted), `make markdownlint` (158 files, 0 errors), `make nixie`
-  (all diagrams validated), `make spelling` (typos gate clean), `make lint`
-  (doc, clippy, both Whitaker invocations with `smallvec 2.0.0-beta.4`,
-  architecture, frontend, specs, Python, Makefile, actions all green), and
-  `make test` exit 0: nextest `1732 passed, 4 skipped` in 323.471 s; all four
-  compile-fail binaries passed (`198.47 s`, `433.00 s`, `3932.40 s`,
-  `140.82 s`); frontend `7 files, 92 tests`; workflow contracts
+  via Diesel, missing worker and setup-binary version drift, concurrency,
+  cleanup, and full repository gates. Evidence: `make check-fmt` (157 files
+  unchanged, 124 Python files formatted), `make markdownlint` (158 files, 0
+  errors), `make nixie` (all diagrams validated), `make spelling` (typos gate
+  clean), `make lint` (doc, clippy, both Whitaker invocations with
+  `smallvec 2.0.0-beta.4`, architecture, frontend, specs, Python, Makefile,
+  actions all green), and `make test` exit 0: nextest `1732 passed, 4 skipped`
+  in 323.471 s; all four compile-fail binaries passed (`198.47 s`, `433.00 s`,
+  `3932.40 s`, `140.82 s`); frontend `7 files, 92 tests`; workflow contracts
   `674 passed, 4 skipped` in 60.37 s; scripts `142 passed, 13 skipped` in 9.40
   s; lint-actions `14 passed` in 5.95 s. A SIGKILL interruption probe confirmed
   the orphan watcher stopped the postmaster and exited, no leftover process or
@@ -347,8 +352,9 @@ separately.
   4m05s under shared compile admission; the test wall time excludes that.
 - (2026-12-18) `make prepare-pg-worker` with the pinned release installed both
   `pgtestkit` and `pg_worker` via fail-closed `cargo binstall`; a second run
-  reused the verified pair without downloading. The local `pg_worker` that was
-  on `PATH` before adoption was replaced by the matching archive binary.
+  reused the version-matched `pgtestkit` and its executable sibling `pg_worker`
+  without downloading. The local `pg_worker` that was on `PATH` before adoption
+  was replaced by the matching archive binary.
 - (2026-12-17) `pgtestkit::fixtures::shared_cluster_handle()` registers its own
   process-exit shutdown hook before leaking the guard, and retries transient
   failures with its own bounded policy; the local wrapper's lock, retry,
@@ -449,7 +455,10 @@ separately.
   tests took `272.153 s` at `max-threads = 4` versus `1090.787 s` at
   `max-threads = 1` (approximately 4.0×), with 266 tests passing in `290.544 s`
   after the Diesel UTC test was added. Peak PostgreSQL RSS was 184.4 MiB at
-  four-way concurrency and no orphans or lock failures were observed.
+  four-way concurrency and no orphans or lock failures were observed. After the
+  review round added `er_snapshots_cli`, the final 31-binary, 268-test group
+  passed in `278.285 s` (sampler `280.729 s`; peak tree RSS 291.5 MiB, peak
+  PostgreSQL RSS 184.3 MiB, 16 PostgreSQL processes).
 - D10 (2026-12-18): Removed the Makefile's legacy `NEXTEST_TEST_THREADS ?= 1`
   default rather than carrying it forward. It serialized all suites locally and
   made the `pg-embed` group limit ineffective; the Makefile now passes
@@ -467,8 +476,8 @@ separately.
   #523 rather than changing repository or gate toolchain pins.
 - D13 (2026-12-18): Made the mutation-testing workflow call
   `make prepare-pg-worker` and export `target/pg_worker`, instead of keeping a
-  second handwritten binstall command. This reuses the lockfile-derived version
-  check and sibling-pair verification in every lane.
+  second handwritten binstall command. This reuses the lockfile-derived
+  `pgtestkit --version` check and executable-sibling worker check in every lane.
 
 ## Harness assessment
 
@@ -544,10 +553,11 @@ Invariants, obligations, methods and discharge evidence:
   output proving tests executed.
 - `INV-3` worker alignment: workflow contract tests assert Makefile probes
   `pgtestkit --version` against the lock-derived version and a sibling
-  `pg_worker`; run `make prepare-pg-worker` with a valid installed pair and
-  inspect target copy; simulate version mismatch/missing worker in a temporary
-  install path or by an injected fake tool and verify failure (without using an
-  isolated Cargo cache). `pgtestkit --version` output is the version witness.
+  `pg_worker`; run `make prepare-pg-worker` with a valid installed `pgtestkit`
+  and sibling `pg_worker` and inspect target copy; simulate version
+  mismatch/missing worker in a temporary install path or by an injected fake
+  tool and verify failure (without using an isolated Cargo cache).
+  `pgtestkit --version` output is the version witness.
 - `INV-4` PostgreSQL pin: environment policy contract tests assert
   `.cargo/config.toml` `PG_VERSION_REQ = "=16.10.0"`; cold-cache test log shows
   16.10.0 download/extraction; CI workflow contract tests assert mutations and
@@ -580,10 +590,11 @@ Invariants, obligations, methods and discharge evidence:
   digests with committed generated files; run `make check-fmt-markdown`,
   `make markdownlint`, `make nixie` (if any Mermaid changed) and link checks.
   Do not hand-edit generated files.
-- Behavioural failure paths: missing worker, version drift, cold cache, fresh
-  extraction with UTC + Diesel `SET TIME ZONE 'UTC'`, concurrent tests,
-  interrupted cleanup. Privilege mode: exercise unprivileged mode on this host;
-  record whether root mode is feasible/supported and what remains unverified.
+- Behavioural failure paths: missing worker, setup-binary version drift, cold
+  cache, fresh extraction with UTC + Diesel `SET TIME ZONE 'UTC'`, concurrent
+  tests, interrupted cleanup. Privilege mode: exercise unprivileged mode on
+  this host; record whether root mode is feasible/supported and what remains
+  unverified.
 - Performance obligations: measure cold/warm bootstrap, focused/vs full PG
   suite wall time and concurrency, peak RSS/disk/leftovers, and CI lane time
   using equivalent commands and record methodology, repetitions, variability
@@ -689,8 +700,10 @@ Acceptance is the issue #674 checklist: `pgtestkit` 0.9.0 pinned/verified with
 no old dependency; both upstream guides vendored from the exact commit with
 provenance and valid links and old guides retired; repository-specific scope
 and harness assessment documented; agreed sites use documented APIs; every
-cluster lifecycle has a version-checked `pg_worker`; all mandatory removals and
-`SKIP_TEST_CLUSTER` deleted from the repository's live content (historical
+cluster lifecycle is provisioned with `pg_worker`, with `pgtestkit --version`
+checked against the lockfile and the worker checked as an executable sibling
+(worker-version drift remains limited by upstream #522); all mandatory removals
+and `SKIP_TEST_CLUSTER` deleted from the repository's live content (historical
 ExecPlans stay as records); behavioural/resource invariants preserved;
 `er-snapshots` decision recorded and binary works; nextest grouping
 re-evaluated against measurements; all applicable gates pass with PostgreSQL
@@ -711,9 +724,9 @@ architecture lint tests, `make markdownlint`, `make nixie` where relevant,
 
 - Vendoring is re-runnable to a temporary directory for verification; do not
   rerun over already-vendored files after hand edits (never hand edit them).
-- `make prepare-pg-worker` is idempotent: it verifies the installed pair and
-  reinstalls only when missing or mismatched, copying the worker into
-  `target/pg_worker`.
+- `make prepare-pg-worker` is idempotent: it verifies the installed `pgtestkit`
+  version and executable sibling `pg_worker`, and reinstalls only when missing
+  or mismatched, copying the worker into `target/pg_worker`.
 - Deleting test harness files is safe once all call sites are migrated and
   `cargo check --all-targets --all-features` succeeds; use git commits as
   rollback points.
@@ -768,11 +781,13 @@ The implementation delivered the issue #674 scope on the adoption branch:
   and `SKIP_TEST_CLUSTER` mechanisms were deleted. Tests use the library's
   shared handle, template API and temporary database guards, with one shared
   async `spawn_blocking` wrapper for blocking helpers.
-- Every cluster lifecycle is provisioned with a lockfile-matched `pgtestkit`
-  and `pg_worker` pair through `make prepare-pg-worker` (including the mutation
-  workflow); the architecture lint forbids `pgtestkit` in domain and inbound
-  layers; `er-snapshots` keeps the normal-dependency decision recorded in
-  ADR-0008.
+- Every cluster lifecycle is provisioned through `make prepare-pg-worker`
+  (including the mutation workflow) with a lockfile-matched `pgtestkit` setup
+  binary and its executable sibling `pg_worker`; the worker itself has no
+  version query in 0.9.0, so worker-version drift remains an upstream
+  limitation (issue #522). The architecture lint forbids `pgtestkit` in domain
+  and inbound layers; `er-snapshots` keeps the normal-dependency decision
+  recorded in ADR-0008.
 - The postmortem records local verification, measured performance and its
   limitations, documentation/API findings, and upstream recommendations.
 - Local final gates passed end to end: `make check-fmt`, `make markdownlint`,
@@ -814,3 +829,20 @@ Lessons learned:
   lockfile pin, the mutation-lane provisioning decision, full local gate
   results, the SIGKILL interruption probe, and outcomes; draft PR, hosted CI,
   review and merge remain in progress.
+- 2026-12-18: Resolved the first CodeRabbit review round: added
+  `er_snapshots_cli` to the `pg-embed` group; corrected worker wording to
+  describe the sibling-only check and upstream #522 drift limitation; recorded
+  provenance errata for the immutable generated guides; made provenance
+  verification commands portable with retrieval steps; and rewrote the testing
+  guide's cleanup guidance to preserve setup-only clusters under
+  `PG_EMBED_ROOT`. Deterministic gates were rerun after the repair and passed:
+  `make check-fmt`, `make markdownlint` (158 files, 0 errors), `make nixie`,
+  `make test-workflow-contracts` (`674 passed, 4 skipped`), `make lint`
+  (GATE_EXIT=0, 6444 s cold), and `make test` exit 0 (nextest
+  `1732 passed, 4 skipped` in `282.117 s`; compile-fail `2763.26 s`, `38.96 s`,
+  `1893.78 s`, `47.66 s`; frontend `7 files, 92 tests`; `bun test` `170 tests`;
+  workflow contracts `674 passed, 4 skipped` in `65.15 s`; scripts
+  `142 passed, 13 skipped` in `9.35 s`; lint-actions `14 passed` in `6.18 s`).
+  The final 31-binary `pg-embed` group benchmark passed 268 tests in
+  `278.285 s` (sampler `280.729 s`; peak tree RSS 291.5 MiB, peak PostgreSQL
+  RSS 184.3 MiB).

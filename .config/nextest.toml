@@ -33,6 +33,7 @@ filter = """
   | binary(diesel_route_annotation_repository)
   | binary(diesel_example_data_runs_repository)
   | binary(er_snapshots_bdd)
+  | binary(er_snapshots_cli)
   | binary(example_data_seeding_bdd)
   | binary(example_data_runs_bdd)
   | binary(diesel_offline_bundle_repository)
