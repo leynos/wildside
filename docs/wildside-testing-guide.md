@@ -24,19 +24,26 @@ with local step definitions at build time.
 ## Embedded Postgres helper tools
 
 `make test` runs `make prepare-pg-worker`, which provisions the `pgtestkit`
-setup binary and its sibling `pg_worker` helper. `pgtestkit` requires a matching
-`pg_worker` for every cluster lifecycle operation, and the Makefile derives
-the expected version from `Cargo.lock` so the tools cannot drift from the
+setup binary and its sibling `pg_worker` helper. `pgtestkit` requires a
+`pg_worker` helper for every cluster lifecycle operation. The Makefile derives
+the expected `pgtestkit` version from `Cargo.lock` and checks
+`pgtestkit --version` against it, so the setup binary cannot drift from the
 library the tests link against.
 
 - If `pgtestkit` is already on `PATH` and `pgtestkit --version` reports
   `pgtestkit <locked version>`, and an executable `pg_worker` sits beside it,
-  the Makefile copies that worker to `PG_WORKER_PATH`.
+  the Makefile copies that sibling worker to `PG_WORKER_PATH`.
 - Otherwise, when `cargo-binstall` is available, the Makefile runs a
   fail-closed `cargo binstall` of `pgtestkit@<locked version>`. The release
   archive installs both binaries and nothing is compiled from source.
-- If no matching pair can be found or installed, the target fails. It does not
-  fall back to an unchecked `pg_worker` on `PATH`.
+- If no matching `pgtestkit` and executable sibling `pg_worker` can be found or
+  installed, the target fails. It does not fall back to an unchecked
+  `pg_worker` on `PATH`.
+- `pg_worker` has no `--version` flag in 0.9.0 (upstream issue #522), so the
+  check verifies only the executable-sibling relationship, not the worker's
+  version. An older or foreign `pg_worker` placed beside a matching `pgtestkit`
+  passes the check, so worker-version drift remains possible; reinstall from
+  the release archive when in doubt.
 - By default, `PG_WORKER_PATH` is `target/pg_worker`. Override it when you need
   a different writable destination, for example:
 
@@ -81,13 +88,24 @@ settings), use the per-test `pgtestkit::TestCluster` helper
 (`TestCluster::new()` or `TestCluster::new_split()`) instead of the shared
 cluster path.
 
-A migration change selects a new template name automatically. To drop old
-template databases from the local shared cluster root, stop the test processes
-that own them and remove the `pgtestkit` data root (by default
-`/var/tmp/pg-embed-<uid>` on Linux, or the configured `PG_EMBED_ROOT`); the
-next run recreates it. `TemporaryDatabase` guards drop their databases when
-tests finish, and the shared cluster shutdown hook stops the server on process
-exit.
+A migration change selects a new template name automatically. Old template
+databases stay in the test clusters that created them. `pgtestkit` gives each
+test bootstrap a per-cluster slot under the shared root's `data` directory:
+`<root>/data/<pid>-<nanos>-<counter>/` with sibling `<name>.pgpass` and
+`<name>.lock` files. The next bootstrap sweeps dead slots whose owning process
+has exited, removing their data directory, password file and lock file;
+`TemporaryDatabase` guards drop their databases when tests finish, and the
+shared cluster shutdown hook stops the server on process exit.
+
+To clear dead test slots manually, stop the test processes that own them and
+remove only those slot entries under `<root>/data`: each
+`<pid>-<nanos>-<counter>/` directory and its sibling `.pgpass` and `.lock`
+files. The shared root defaults to `/var/tmp/pg-embed-<uid>` on Linux or the
+configured `PG_EMBED_ROOT`. Do not remove the whole root or `<root>/data`
+itself: a setup-only cluster created by the `pgtestkit` CLI or `pgtestkit::run`
+lives directly in `<root>/data` with its password in the install tree, and
+removing the root would destroy it. Leaving dead slots in place is also safe
+because the next test bootstrap sweeps them.
 
 ## Troubleshooting
 

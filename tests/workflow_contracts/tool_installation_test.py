@@ -39,9 +39,9 @@ BUILD_INSTALLER_ORDER = (
     ("Install workflow linters", "Workflow lint"),
     ("Install Whitaker", "Whitaker lint"),
     ("Install nextest", "Rust tests"),
-    # pgtestkit and its matching pg_worker arrive through `cargo binstall`,
-    # which setup-rust installs, so the toolchain is a hard prerequisite; the
-    # old `cargo install` needed only cargo itself.
+    # pgtestkit and sibling pg_worker arrive through `cargo binstall`, which
+    # setup-rust installs, so the toolchain is a hard prerequisite; the old
+    # `cargo install` needed only cargo itself.
     ("Install Rust toolchain", "Install pgtestkit"),
     ("Install pgtestkit", "Rust tests"),
     ("Restore PostgreSQL embedded binaries", "Warm PostgreSQL embedded binary cache"),
@@ -237,12 +237,13 @@ def test_the_pgtestkit_pin_comes_from_the_lockfile() -> None:
     )
 
 
-def test_the_pgtestkit_pair_is_verified_together() -> None:
-    """`pg_worker` has no version flag, so it travels with verified `pgtestkit`.
+def test_the_pgtestkit_setup_and_sibling_worker_are_checked() -> None:
+    """The recipe checks the setup version and an executable sibling worker.
 
-    The recipe compares `pgtestkit --version` with the locked version and
-    requires an executable sibling `pg_worker` before copying it; a plain
-    `command -v` check would keep a stale binary or foreign worker.
+    `pg_worker` has no version flag in 0.9.0, so the recipe compares
+    `pgtestkit --version` with the locked version and requires an executable
+    sibling `pg_worker` before copying it. A worker from an older release beside
+    a matching setup binary passes that sibling check (upstream issue #522).
     """
     makefile = inv.MAKEFILE_PATH.read_text(encoding="utf-8")
     assert "--version" in makefile, "the probe must invoke `pgtestkit --version`"

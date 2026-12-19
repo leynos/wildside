@@ -8,7 +8,8 @@ in Wildside's own documents; the imported text is never edited by hand.
 
 The generated import notice at the top of each file names the upstream
 repository and tag. This record adds the resolved commit, tool revision,
-invocation and verified digests required for reproducibility.
+invocation and verified digests required for reproducibility, and records
+Wildside errata for known defects in the immutable upstream text.
 
 ## Source revision
 
@@ -27,28 +28,63 @@ latest-documentation URL.
 ## Vendoring tool
 
 - Tool repository: <https://github.com/leynos/agent-helper-scripts>
-- Tool revision: `170c087825e98aae753c671ecee79a262264aa64` (2026-12-16)
+- Tool revision: `170c087825e98aae753c671ecee79a262264aa64` (2026-12-16), on
+  the repository's `origin/main` at the time of import.
 - Script: `scripts/vendor_tagged_guides_cli.py` (reported application version
   `0.0.0`)
-- Source checkout at verification: `/tmp/pgtestkit-upstream-src`, `HEAD`
-  `30f421f5ffa9647fd730bff33cf708223d4b7815`, clean working tree.
-- Invocation, run from the Wildside repository root:
+- Original verification used clean local checkouts of both repositories at the
+  recorded revisions; any checkouts at those commits are equivalent. The
+  commands below read their locations from `PGTESTKIT_UPSTREAM_SRC` and
+  `AGENT_HELPER_SCRIPTS`.
+
+Obtain the recorded revisions, or point the environment variables at existing
+checkouts at those commits:
+
+```shell
+scratch="$(mktemp -d)"
+git clone https://github.com/leynos/pg-embed-setup-unpriv.git \
+    "$scratch/pg-embed-setup-unpriv"
+git -C "$scratch/pg-embed-setup-unpriv" fetch --tags origin
+git -C "$scratch/pg-embed-setup-unpriv" checkout \
+    30f421f5ffa9647fd730bff33cf708223d4b7815
+git clone https://github.com/leynos/agent-helper-scripts.git \
+    "$scratch/agent-helper-scripts"
+git -C "$scratch/agent-helper-scripts" checkout \
+    170c087825e98aae753c671ecee79a262264aa64
+
+export PGTESTKIT_UPSTREAM_SRC="${PGTESTKIT_UPSTREAM_SRC:-$scratch/pg-embed-setup-unpriv}"
+export AGENT_HELPER_SCRIPTS="${AGENT_HELPER_SCRIPTS:-$scratch/agent-helper-scripts}"
+```
+
+Invocation, run from the Wildside repository root:
 
 ```shell
 uv run --script \
-    /home/leynos/git/agent-helper-scripts/scripts/vendor_tagged_guides_cli.py \
+    "$AGENT_HELPER_SCRIPTS/scripts/vendor_tagged_guides_cli.py" \
     --tag v0.9.0 \
     --repository leynos/pg-embed-setup-unpriv \
-    --source /tmp/pgtestkit-upstream-src/docs \
+    --source "$PGTESTKIT_UPSTREAM_SRC/docs" \
     --output docs \
     --map users-guide.md=pgtestkit-users-guide.md \
     --map v0-9-0-migration-guide.md=pgtestkit-v0-9-0-migration-guide.md
 ```
 
-Source verification used `git rev-parse v0.9.0` (annotated tag object),
-`git cat-file -t v0.9.0` (`tag`), `git rev-parse v0.9.0^{commit}` and a direct
-comparison of the published crate source with the tagged checkout, independent
-of the vendoring tool.
+The annotated tag object, peeled commit and tool revision are checked directly
+from those checkouts:
+
+```shell
+git -C "$PGTESTKIT_UPSTREAM_SRC" cat-file -t v0.9.0
+# tag
+git -C "$PGTESTKIT_UPSTREAM_SRC" rev-parse v0.9.0
+# 4092e89d3529cdf75c8140f19a6d421fbd01eab0
+git -C "$PGTESTKIT_UPSTREAM_SRC" rev-parse 'v0.9.0^{commit}'
+# 30f421f5ffa9647fd730bff33cf708223d4b7815
+git -C "$AGENT_HELPER_SCRIPTS" rev-parse HEAD
+# 170c087825e98aae753c671ecee79a262264aa64
+```
+
+The published crate source was also compared with the tagged checkout
+independently of the vendoring tool.
 
 ## Imported files
 
@@ -70,21 +106,46 @@ The two superseded `pg-embed-setup-unpriv` guides were retired from `docs/` by
 the adoption change. Historical ExecPlans that linked to them remain records of
 the state at the time they were written.
 
+## Errata for upstream documentation
+
+The imported files are immutable copies of tag `v0.9.0`, and the digests above
+record that content. Known defects in the upstream text are recorded here
+rather than edited in place; a future upstream tag can correct them and be
+re-imported with the same tool.
+
+- **Nextest failure scope.** The "Transient bootstrap failures in CI" section
+  of `docs/pgtestkit-users-guide.md` says a shared cluster remembers a failed
+  bootstrap for the rest of the test process, so every later test in that
+  binary reports the same failure, and that under `cargo nextest` each test
+  binary runs in its own process. In fact nextest runs each test in its own
+  process, not each test binary, so a cached bootstrap failure affects only the
+  test process that observed it and does not poison later tests from the same
+  binary. The warning applies to shared-process runners such as `libtest`.
+- **Second-person wording.** The migration checklist in
+  `docs/pgtestkit-v0-9-0-migration-guide.md` says "Review whether your recorder
+  maps the five new extension metrics by name". Wildside's documentation style
+  avoids second-person pronouns; read this as "Review whether the project's
+  recorder maps the five new extension metrics by name". The upstream wording
+  is preserved to keep the import verbatim.
+
 ## Verification
 
-Re-import into a temporary directory from the verified checkout and compare the
-imported digests:
+Set `PGTESTKIT_UPSTREAM_SRC` and `AGENT_HELPER_SCRIPTS` to checkouts at the
+recorded revisions, as described under [Vendoring tool](#vendoring-tool), then
+re-import into a temporary directory and compare the imported digests:
 
 ```shell
-git -C /tmp/pgtestkit-upstream-src rev-parse HEAD
+git -C "$PGTESTKIT_UPSTREAM_SRC" rev-parse HEAD
 # 30f421f5ffa9647fd730bff33cf708223d4b7815
+git -C "$AGENT_HELPER_SCRIPTS" rev-parse HEAD
+# 170c087825e98aae753c671ecee79a262264aa64
 
-tmp=$(mktemp -d /tmp/pgtestkit-vendor-check.XXXXXX)
+tmp="$(mktemp -d)"
 uv run --script \
-    /home/leynos/git/agent-helper-scripts/scripts/vendor_tagged_guides_cli.py \
+    "$AGENT_HELPER_SCRIPTS/scripts/vendor_tagged_guides_cli.py" \
     --tag v0.9.0 \
     --repository leynos/pg-embed-setup-unpriv \
-    --source /tmp/pgtestkit-upstream-src/docs \
+    --source "$PGTESTKIT_UPSTREAM_SRC/docs" \
     --output "$tmp" \
     --map users-guide.md=pgtestkit-users-guide.md \
     --map v0-9-0-migration-guide.md=pgtestkit-v0-9-0-migration-guide.md

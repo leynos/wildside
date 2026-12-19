@@ -413,21 +413,25 @@ compiles from source is a policy failure, not a fallback.
 
 There are no exceptions. `pgtestkit` publishes checksum-verified release
 archives that carry both the `pgtestkit` setup binary and `pg_worker`, so
-`make prepare-pg-worker` installs that pair with `cargo binstall` and the same
-fail-closed strategy list as every other tool. Both binaries land in the cargo
-bin directory, which the tool archives already own, so they need no cache of
-their own and `target/pg-worker-root` is gone.
+`make prepare-pg-worker` installs that archive with `cargo binstall` and the
+same fail-closed strategy list as every other tool. Both binaries land in the
+cargo bin directory, which the tool archives already own, so they need no cache
+of their own and `target/pg-worker-root` is gone.
 
 The Makefile derives the expected `pgtestkit` version from `Cargo.lock` (the
 `PGTESTKIT_VERSION` variable; `make -s print-pgtestkit-version` prints it).
 `pgtestkit --version` reports `pgtestkit <version>`, which the recipe compares
-with that locked version. `pg_worker` has no `--version` flag in 0.9.0, so its
-guarantee is being the executable sibling in the same release archive as the
-verified setup binary; the recipe checks that sibling before copying it to
-`target/pg_worker`. A mismatch or missing worker triggers a forced, fail-closed
-`cargo binstall` of `pgtestkit@<locked version>` and the pair is verified
-again. If neither a matching installed pair nor `cargo-binstall` is available,
-the target fails; it never falls back to an unchecked binary on `PATH`.
+with that locked version. `pg_worker` has no `--version` flag in 0.9.0, so the
+recipe cannot verify its version: it checks only that an executable sibling
+`pg_worker` exists beside the version-matched setup binary before copying it to
+`target/pg_worker`. An older or foreign `pg_worker` placed beside a matching
+`pgtestkit` therefore passes the check, and worker-version drift remains
+possible until upstream issue #522 adds a version query. A `pgtestkit` version
+mismatch or missing sibling triggers a forced, fail-closed `cargo binstall` of
+`pgtestkit@<locked version>`, after which the setup binary and sibling are
+checked again. If neither a matching setup binary with an executable sibling nor
+`cargo-binstall` is available, the target fails; it never falls back to an
+unchecked binary on `PATH`.
 
 ### The compiler cache
 
@@ -1264,6 +1268,11 @@ Backend integration and behavioural suites that require PostgreSQL use
 - `pgtestkit::fixtures::shared_cluster_handle()` provisions one shared
   embedded PostgreSQL cluster handle per test process. The library registers
   the process-exit shutdown hook and bounds its own retry and setup locking.
+  Under `cargo nextest`, each test runs in its own process, so a failed shared
+  cluster bootstrap is cached only in that test's process; the vendored users'
+  guide's statement about a whole test binary applies to shared-process runners
+  such as `libtest` (see the
+  [provenance errata](pgtestkit-v0-9-0-provenance.md#errata-for-upstream-documentation)).
 - `embedded_postgres::provision_template_database()` creates a per-test
   temporary database cloned from a migration-backed template through
   `ClusterHandle::ensure_template_exists` and
@@ -1351,12 +1360,14 @@ sharing a mutable cluster directory. On the adoption host, the full `pg-embed`
 group took 290.5 s for 266 tests with `max-threads = 4` (272.2 s for the
 preceding 265-test run) versus 1090.8 s serialized for 265 tests; four
 concurrent clusters peaked at 184.4 MiB PostgreSQL RSS and 303.2 MiB
-process-tree RSS in the 266-test run. No local pre-adoption baseline was
-available because the retired harness failed on Rocky Linux 10 (issue #420);
-hosted baseline timings are not directly comparable. The adoption postmortem
-records the methodology, environment and limitations (added alongside the
-adoption change). `make test-rust` does not default `NEXTEST_TEST_THREADS`;
-callers can still set it to cap the whole run.
+process-tree RSS in the 266-test run. After the review round added
+`er_snapshots_cli`, the final 31-binary group passed 268 tests in 278.3 s with
+peak 184.3 MiB PostgreSQL RSS and 291.5 MiB process-tree RSS. No local
+pre-adoption baseline was available because the retired harness failed on Rocky
+Linux 10 (issue #420); hosted baseline timings are not directly comparable. The
+adoption postmortem records the methodology, environment and limitations (added
+alongside the adoption change). `make test-rust` does not default
+`NEXTEST_TEST_THREADS`; callers can still set it to cap the whole run.
 
 If CI reports `error decoding response body`, treat it as a likely download
 stall or timeout from `reqwest` rather than as JSON/body corruption. Check the
@@ -1934,9 +1945,9 @@ Related domain helpers:
 - No feature flags required; BDD tests are in the `tests/` integration
   harness and run unconditionally with `cargo test`
 
-To run the PostgreSQL-backed BDD tests locally, prepare the pgtestkit pair with
-`make prepare-pg-worker`, then run the target with the disposable test password
-(see
+To run the PostgreSQL-backed BDD tests locally, prepare `pgtestkit` and its
+sibling `pg_worker` with `make prepare-pg-worker`, then run the target with the
+disposable test password (see
 [embedded PostgreSQL integration tests](#embedded-postgresql-integration-tests)):
 
 ```bash
@@ -1984,9 +1995,9 @@ The cache adapter requires:
 - No feature flags required; BDD tests are in the `tests/` integration
   harness and run unconditionally with `cargo test`
 
-To run the PostgreSQL-backed integration BDD tests locally, prepare the
-pgtestkit pair with `make prepare-pg-worker`, then run the target with the
-disposable test password:
+To run the PostgreSQL-backed integration BDD tests locally, prepare `pgtestkit`
+and its sibling `pg_worker` with `make prepare-pg-worker`, then run the target
+with the disposable test password:
 
 ```bash
 make prepare-pg-worker

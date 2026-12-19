@@ -381,8 +381,9 @@ lint-actions:
 	$(LINT_ACTIONS_CMD)
 
 PG_WORKER_PATH ?= $(CURDIR)/target/pg_worker
-# Derive the helper version from the lockfile so pgtestkit and pg_worker cannot
-# drift from the library the tests link against.
+# Derive the pgtestkit setup-binary version from the lockfile so it cannot
+# drift from the library the tests link against. `pg_worker` has no version
+# query in 0.9.0, so the recipe checks only that an executable sibling exists.
 PGTESTKIT_VERSION := $(shell awk '$$0 == "name = \"pgtestkit\"" { found = 1; next } found && /^version = / { gsub(/"/, "", $$3); print $$3; exit }' Cargo.lock)
 # `NEXTEST_TEST_THREADS` is intentionally not given a Makefile default.
 # pgtestkit 0.9.0 gives every test process its own cluster data directory, so
@@ -491,14 +492,15 @@ test-lint-actions:
 # what keeps that from swallowing failures.
 .ONESHELL: prepare-pg-worker
 # The pgtestkit release archive carries both the `pgtestkit` setup binary and
-# the matching `pg_worker` helper every cluster lifecycle launches. The setup
-# binary lands in the cargo bin directory, which the CI tool archives already
-# own, so no cache of its own is needed.
+# the `pg_worker` helper every cluster lifecycle launches. The setup binary
+# lands in the cargo bin directory, which the CI tool archives already own, so
+# no cache of its own is needed.
 #
-# `pgtestkit --version` reports the crate version to compare with Cargo.lock.
-# `pg_worker` has no version flag, so its only guarantee is being the sibling
-# in the same release archive; the pair is verified together before the worker
-# is copied to `target/pg_worker`, which `test-rust` exports as
+# `pgtestkit --version` reports the setup binary's crate version to compare
+# with Cargo.lock. `pg_worker` has no version flag, so the recipe can check
+# only that an executable sibling exists; an older or foreign worker beside a
+# matching setup binary still passes the check (upstream issue #522). The
+# sibling is copied to `target/pg_worker`, which `test-rust` exports as
 # `PG_EMBEDDED_WORKER`.
 #
 # A binary restored under an older pin, or a missing sibling worker, triggers a
@@ -543,11 +545,11 @@ elif command -v cargo-binstall >/dev/null 2>&1; then
     install -m 0755 "$$worker" "$(PG_WORKER_PATH)"
   else
     actual="$$("$$setup" --version 2>/dev/null || true)"
-    echo "pgtestkit install did not produce a matching pair (found '$${actual:-pgtestkit missing}'); expected pgtestkit $$expected with sibling pg_worker" >&2
+    echo "pgtestkit install did not produce the expected binaries (found '$${actual:-pgtestkit missing}'); expected pgtestkit $$expected with an executable sibling pg_worker" >&2
     exit 1
   fi
 else
-  echo "pgtestkit $$expected with a matching pg_worker not found. Install cargo-binstall so the pinned release can be fetched, or install the pgtestkit archive for $$expected on PATH." >&2
+  echo "pgtestkit $$expected with an executable sibling pg_worker not found. Install cargo-binstall so the pinned release can be fetched, or install the pgtestkit archive for $$expected on PATH." >&2
   exit 1
 fi
 endef
