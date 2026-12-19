@@ -15,7 +15,7 @@
     "color": "^5.0.0",
     "markdownlint-cli": "^0.48.0",
     "style-dictionary": "^5.4.4",
-    "vite": "^7.3.5"
+    "vite": "^7.3.8"
   },
   "contrastThreshold": 4.5,
   "engines": {
