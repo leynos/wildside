@@ -1,8 +1,15 @@
 //! Scenario-world methods for OSM ingestion BDD tests.
 
+use pgtestkit::fixtures::shared_cluster_handle;
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::support::embedded_postgres::provision_template_database;
+use crate::support::table_helpers::drop_table;
+use crate::{
+    DatabaseHandle, FixtureOsmSource, GEOFENCE_BOUNDS, INPUT_DIGEST, OsmIngestionWorld,
+    RuntimeHandle, SOURCE_URL,
+};
 use backend::domain::OsmIngestionCommandService;
 use backend::domain::ports::{OsmIngestionCommand, OsmIngestionRequest};
 use backend::outbound::persistence::{DbPool, DieselOsmIngestionProvenanceRepository, PoolConfig};
@@ -10,40 +17,12 @@ use mockable::DefaultClock;
 use postgres::NoTls;
 use tokio::runtime::Runtime;
 
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use crate::support::cluster_skip::handle_cluster_setup_failure;
-use crate::support::embedded_postgres::provision_template_database;
-use crate::support::table_helpers::drop_table;
-use crate::{
-    DatabaseHandle, FixtureOsmSource, GEOFENCE_BOUNDS, INPUT_DIGEST, OsmIngestionWorld,
-    RuntimeHandle, SOURCE_URL,
-};
-
 impl OsmIngestionWorld {
     pub fn setup_command(&self) {
-        // Repair stale shared-cluster password state before acquiring the cluster.
-        ensure_stable_cluster_environment()
-            .expect("reconcile stable cluster environment before cluster access");
         let runtime = Runtime::new().expect("create runtime");
 
-        let cluster = match bootstrap_shared_cluster() {
-            Ok(cluster) => cluster,
-            Err(reason) => {
-                let message = reason.to_string();
-                let _: Option<()> = handle_cluster_setup_failure(&message);
-                self.setup_error.set(message);
-                return;
-            }
-        };
-
-        let temp_db = match provision_template_database(cluster) {
-            Ok(db) => db,
-            Err(error) => {
-                let _: Option<()> = handle_cluster_setup_failure(error.to_string());
-                self.setup_error.set(error.to_string());
-                return;
-            }
-        };
+        let cluster = shared_cluster_handle().expect("shared test cluster");
+        let temp_db = provision_template_database(cluster).expect("template database");
 
         let database_url = temp_db.url().to_string();
         let pool = runtime
@@ -62,10 +41,6 @@ impl OsmIngestionWorld {
         self._database.set(DatabaseHandle(Arc::new(temp_db)));
     }
 
-    pub fn is_skipped(&self) -> bool {
-        self.setup_error.get().is_some()
-    }
-
     pub fn execute_async<T>(
         &self,
         operation: impl FnOnce(
@@ -73,20 +48,16 @@ impl OsmIngestionWorld {
             &OsmIngestionCommandService<FixtureOsmSource, DieselOsmIngestionProvenanceRepository>,
             &str,
         ) -> T,
-    ) -> Option<T> {
-        if self.is_skipped() {
-            return None;
-        }
-
+    ) -> T {
         let runtime = self.runtime.get().expect("runtime");
         let command = self.command.get().expect("command");
         let database_url = self.database_url.get().expect("database url");
-        Some(operation(&runtime.0, &command, database_url.as_str()))
+        operation(&runtime.0, &command, database_url.as_str())
     }
 
     pub fn run_ingest(&self, geofence_id: &str) {
         let geofence_id = geofence_id.to_owned();
-        if let Some(result) = self.execute_async(|runtime, command, _database_url| {
+        let result = self.execute_async(|runtime, command, _database_url| {
             runtime.block_on(async {
                 let request = OsmIngestionRequest {
                     osm_pbf_path: Path::new("fixtures/launch.osm.pbf").to_path_buf(),
@@ -97,16 +68,11 @@ impl OsmIngestionWorld {
                 };
                 command.ingest(request).await
             })
-        }) {
-            self.last_result.set(result);
-        }
+        });
+        self.last_result.set(result);
     }
 
-    pub fn query_counts(&self) -> Option<(i64, i64)> {
-        if self.is_skipped() {
-            return None;
-        }
-
+    pub fn query_counts(&self) -> (i64, i64) {
         let database_url = self.database_url.get().expect("database url");
         let mut client =
             postgres::Client::connect(database_url.as_str(), NoTls).expect("connect postgres");
@@ -129,22 +95,14 @@ impl OsmIngestionWorld {
         } else {
             0
         };
-        Some((poi_count, provenance_count))
+        (poi_count, provenance_count)
     }
 
-    pub fn query_poi_count(&self) -> Option<i64> {
-        if self.is_skipped() {
-            return None;
-        }
-
-        self.query_counts().map(|(poi_count, _)| poi_count)
+    pub fn query_poi_count(&self) -> i64 {
+        self.query_counts().0
     }
 
     pub fn assert_provenance_row(&self) {
-        if self.is_skipped() {
-            return;
-        }
-
         let database_url = self.database_url.get().expect("database url");
         let mut client =
             postgres::Client::connect(database_url.as_str(), NoTls).expect("connect postgres");
@@ -169,10 +127,6 @@ impl OsmIngestionWorld {
     }
 
     pub fn assert_poi_rows(&self) {
-        if self.is_skipped() {
-            return;
-        }
-
         let database_url = self.database_url.get().expect("database url");
         let mut client =
             postgres::Client::connect(database_url.as_str(), NoTls).expect("connect postgres");
@@ -198,9 +152,6 @@ impl OsmIngestionWorld {
     }
 
     pub fn drop_provenance_table(&self) {
-        if self.is_skipped() {
-            return;
-        }
         let database_url = self.database_url.get().expect("database url");
         drop_table(database_url.as_str(), "osm_ingestion_provenance")
             .expect("drop table should succeed");

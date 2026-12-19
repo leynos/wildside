@@ -1,22 +1,20 @@
 //! Integration tests for `DieselUserPreferencesRepository` against embedded PostgreSQL.
 //!
 //! These tests validate the preferences repository contract using
-//! `pg-embedded-setup-unpriv` for isolated PostgreSQL instances.
+//! `pgtestkit` for isolated PostgreSQL instances.
 
 use backend::domain::ports::{UserPreferencesRepository, UserPreferencesRepositoryError};
 use backend::domain::{UnitSystem, UserId, UserPreferences};
 use backend::outbound::persistence::{DbPool, DieselUserPreferencesRepository, PoolConfig};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use rstest::{fixture, rstest};
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use support::cluster_skip::handle_cluster_setup_failure;
+declare_test_support!(embedded_postgres);
 use support::embedded_postgres::provision_template_database;
 use support::format_postgres_error;
 
@@ -41,10 +39,8 @@ fn seed_user(url: &str, user_id: &UserId) -> Result<(), String> {
 }
 
 fn setup_context() -> Result<TestContext, String> {
-    // Repair stale shared-cluster password state before acquiring the cluster.
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let runtime = Runtime::new().map_err(|err| err.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|e| e.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|e| e.to_string())?;
     let temp_db = provision_template_database(cluster).map_err(|err| err.to_string())?;
     let database_url = temp_db.url().to_string();
 
@@ -69,20 +65,16 @@ fn setup_context() -> Result<TestContext, String> {
 }
 
 #[fixture]
-fn repo_context() -> Option<TestContext> {
+fn repo_context() -> TestContext {
     match setup_context() {
-        Ok(ctx) => Some(ctx),
-        Err(reason) => handle_cluster_setup_failure(reason),
+        Ok(ctx) => ctx,
+        Err(reason) => panic!("Test cluster setup failed: {reason}"),
     }
 }
 
 #[rstest]
-fn preferences_repository_round_trip(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!("SKIP-TEST-CLUSTER: preferences_repository_round_trip skipped");
-        return;
-    };
-
+fn preferences_repository_round_trip(repo_context: TestContext) {
+    let context = repo_context;
     let repository = context.repository.clone();
     let user_id = context.user_id.clone();
     let interest_id = Uuid::new_v4();
@@ -113,14 +105,8 @@ fn preferences_repository_round_trip(repo_context: Option<TestContext>) {
 }
 
 #[rstest]
-fn preferences_repository_updates_with_expected_revision(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!(
-            "SKIP-TEST-CLUSTER: preferences_repository_updates_with_expected_revision skipped"
-        );
-        return;
-    };
-
+fn preferences_repository_updates_with_expected_revision(repo_context: TestContext) {
+    let context = repo_context;
     let repository = context.repository.clone();
     let user_id = context.user_id.clone();
     let initial = UserPreferences::builder(user_id.clone())
@@ -154,12 +140,8 @@ fn preferences_repository_updates_with_expected_revision(repo_context: Option<Te
 }
 
 #[rstest]
-fn preferences_repository_rejects_revision_mismatch(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!("SKIP-TEST-CLUSTER: preferences_repository_rejects_revision_mismatch skipped");
-        return;
-    };
-
+fn preferences_repository_rejects_revision_mismatch(repo_context: TestContext) {
+    let context = repo_context;
     let repository = context.repository.clone();
     let user_id = context.user_id.clone();
     let initial = UserPreferences::builder(user_id.clone())
@@ -189,14 +171,8 @@ fn preferences_repository_rejects_revision_mismatch(repo_context: Option<TestCon
 }
 
 #[rstest]
-fn preferences_repository_schema_rejects_negative_revisions(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!(
-            "SKIP-TEST-CLUSTER: preferences_repository_schema_rejects_negative_revisions skipped"
-        );
-        return;
-    };
-
+fn preferences_repository_schema_rejects_negative_revisions(repo_context: TestContext) {
+    let context = repo_context;
     let database_url = context._database.url().to_owned();
     let mut client =
         Client::connect(database_url.as_str(), NoTls).expect("connect to temporary database");

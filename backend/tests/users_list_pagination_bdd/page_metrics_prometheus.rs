@@ -11,19 +11,14 @@ use backend::outbound::metrics::PrometheusPaginationPageMetrics;
 use prometheus::Registry;
 
 use crate::flow_support::{self, seed_users, setup_db_context};
-use crate::support::cluster_skip::handle_cluster_setup_failure;
 
 /// Gather the real Prometheus adapter's counters after a forward traversal to
 /// the final page and one backward step.
 #[test]
 fn gathered_counters_match_forward_and_backward_traversals() {
-    let db = match setup_db_context().and_then(seed_users) {
-        Ok(db) => db,
-        Err(error) => {
-            let _: Option<()> = handle_cluster_setup_failure(error);
-            return;
-        }
-    };
+    let db = setup_db_context()
+        .and_then(seed_users)
+        .expect("test cluster setup");
 
     let registry = Registry::new();
     let metrics = Arc::new(

@@ -29,7 +29,7 @@ use backend::test_support::server::build_route_submission_service;
 #[cfg(feature = "metrics")]
 use uuid::Uuid;
 
-use super::flow_support::{Snapshot, World, is_skipped};
+use super::flow_support::{Snapshot, World};
 use super::support::flow_helpers::parse_json_body;
 use super::support::session_middleware::build_session_middleware;
 use super::{ServerConfig, build_http_state};
@@ -206,10 +206,6 @@ pub(crate) fn run_comprehensive_flow(world: &mut World) {
 }
 
 async fn run_comprehensive_flow_async(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     #[cfg(feature = "metrics")]
     let prometheus = PrometheusMetricsBuilder::new("test")
         .endpoint("/metrics")
@@ -325,10 +321,6 @@ pub(crate) fn run_validation_error_flow(world: &mut World) {
 }
 
 async fn run_validation_error_flow_async(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     let config = build_server_config(world);
     let route_submission =
         build_route_submission_service(&config).expect("build route submission service");

@@ -18,12 +18,7 @@
 //! [`fixtures`], so each module below reads as assertions about the contract.
 
 include!("support/entrypoint.rs");
-declare_test_support!(
-    apalis_job_id,
-    atexit_cleanup,
-    embedded_postgres,
-    queue_retry_worker
-);
+declare_test_support!(apalis_job_id, embedded_postgres, queue_retry_worker);
 
 #[path = "apalis_retry_canaries/ack.rs"]
 mod ack;

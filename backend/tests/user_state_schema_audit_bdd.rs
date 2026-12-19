@@ -5,20 +5,13 @@ use backend::domain::{
     UserStateSchemaAuditReport, audit_user_state_schema_coverage,
 };
 use backend::outbound::persistence::PostgresSchemaSnapshotRepository;
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 
 include!("support/entrypoint.rs");
-declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
-    embedded_postgres,
-    table_helpers,
-);
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use support::cluster_skip::handle_cluster_setup_failure;
+declare_test_support!(embedded_postgres, table_helpers);
 use support::embedded_postgres::drop_users_table;
 use support::embedded_postgres::provision_template_database;
 use support::table_helpers::drop_table;
@@ -27,7 +20,6 @@ use support::table_helpers::drop_table;
 struct UserStateSchemaAuditWorld {
     database: Option<TemporaryDatabase>,
     report: Option<UserStateSchemaAuditReport>,
-    setup_error: Option<String>,
 }
 
 impl UserStateSchemaAuditWorld {
@@ -35,20 +27,7 @@ impl UserStateSchemaAuditWorld {
         Self {
             database: Some(database),
             report: None,
-            setup_error: None,
         }
-    }
-
-    fn skipped(reason: String) -> Self {
-        Self {
-            database: None,
-            report: None,
-            setup_error: Some(reason),
-        }
-    }
-
-    fn is_skipped(&self) -> bool {
-        self.setup_error.is_some()
     }
 
     fn database_url(&self) -> &str {
@@ -59,21 +38,8 @@ impl UserStateSchemaAuditWorld {
     }
 }
 
-fn should_skip_scenario(world: &UserStateSchemaAuditWorld) -> bool {
-    if world.is_skipped() {
-        let reason = world.setup_error.as_deref().unwrap_or("unknown reason");
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped ({reason})");
-        true
-    } else {
-        false
-    }
-}
-
-fn get_report_or_skip(world: &UserStateSchemaAuditWorld) -> Option<&UserStateSchemaAuditReport> {
-    if should_skip_scenario(world) {
-        return None;
-    }
-    Some(world.report.as_ref().expect("report should be captured"))
+fn get_report(world: &UserStateSchemaAuditWorld) -> &UserStateSchemaAuditReport {
+    world.report.as_ref().expect("report should be captured")
 }
 
 /// Expected migration decisions for interests-related migrations.
@@ -118,28 +84,8 @@ fn assert_users_and_profile_state(
 
 #[fixture]
 fn world() -> UserStateSchemaAuditWorld {
-    if let Err(error) = ensure_stable_cluster_environment() {
-        let message = error.to_string();
-        let _: Option<()> = handle_cluster_setup_failure(&message);
-        return UserStateSchemaAuditWorld::skipped(message);
-    }
-    let cluster = match bootstrap_shared_cluster() {
-        Ok(cluster) => cluster,
-        Err(reason) => {
-            let message = reason.to_string();
-            let _: Option<()> = handle_cluster_setup_failure(&message);
-            return UserStateSchemaAuditWorld::skipped(message);
-        }
-    };
-
-    let database = match provision_template_database(cluster).map_err(|error| error.to_string()) {
-        Ok(database) => database,
-        Err(reason) => {
-            let _: Option<()> = handle_cluster_setup_failure(&reason);
-            return UserStateSchemaAuditWorld::skipped(reason);
-        }
-    };
-
+    let cluster = shared_cluster_handle().expect("shared test cluster");
+    let database = provision_template_database(cluster).expect("template database");
     UserStateSchemaAuditWorld::ready(database)
 }
 
@@ -148,29 +94,17 @@ fn a_migrated_schema_baseline(#[from(world)] _world: &mut UserStateSchemaAuditWo
 
 #[given("the users table is missing")]
 fn the_users_table_is_missing(world: &mut UserStateSchemaAuditWorld) {
-    if should_skip_scenario(world) {
-        return;
-    }
-
     drop_users_table(world.database_url()).expect("users table should drop");
 }
 
 #[given("interests use a canonical revisioned model")]
 fn interests_use_a_canonical_revisioned_model(world: &mut UserStateSchemaAuditWorld) {
-    if should_skip_scenario(world) {
-        return;
-    }
-
     drop_table(world.database_url(), "user_interest_themes")
         .expect("join-table interests model should be removable");
 }
 
 #[when("executing the user state schema audit")]
 fn executing_the_user_state_schema_audit(world: &mut UserStateSchemaAuditWorld) {
-    if should_skip_scenario(world) {
-        return;
-    }
-
     let repository = PostgresSchemaSnapshotRepository::new(world.database_url());
     world.report =
         Some(audit_user_state_schema_coverage(&repository).expect("schema audit should succeed"));
@@ -178,9 +112,7 @@ fn executing_the_user_state_schema_audit(world: &mut UserStateSchemaAuditWorld) 
 
 #[then("login credentials storage is reported as missing")]
 fn login_credentials_storage_is_reported_as_missing(world: &mut UserStateSchemaAuditWorld) {
-    let Some(report) = get_report_or_skip(world) else {
-        return;
-    };
+    let report = get_report(world);
     assert_eq!(
         report.login_coverage,
         LoginSchemaCoverage::MissingCredentialStorage
@@ -189,9 +121,7 @@ fn login_credentials_storage_is_reported_as_missing(world: &mut UserStateSchemaA
 
 #[then("users and profile storage are reported as covered")]
 fn users_and_profile_storage_are_reported_as_covered(world: &mut UserStateSchemaAuditWorld) {
-    let Some(report) = get_report_or_skip(world) else {
-        return;
-    };
+    let report = get_report(world);
     assert_users_and_profile_state(
         report,
         EntitySchemaCoverage::Covered,
@@ -202,9 +132,7 @@ fn users_and_profile_storage_are_reported_as_covered(world: &mut UserStateSchema
 
 #[then("interests migration decisions are required")]
 fn interests_migration_decisions_are_required(world: &mut UserStateSchemaAuditWorld) {
-    let Some(report) = get_report_or_skip(world) else {
-        return;
-    };
+    let report = get_report(world);
     assert_interests_migration_state(
         report,
         InterestsStorageCoverage::DualModel,
@@ -218,9 +146,7 @@ fn interests_migration_decisions_are_required(world: &mut UserStateSchemaAuditWo
 
 #[then("users and profile migrations are required")]
 fn users_and_profile_migrations_are_required(world: &mut UserStateSchemaAuditWorld) {
-    let Some(report) = get_report_or_skip(world) else {
-        return;
-    };
+    let report = get_report(world);
     assert_users_and_profile_state(
         report,
         EntitySchemaCoverage::Missing,
@@ -231,9 +157,7 @@ fn users_and_profile_migrations_are_required(world: &mut UserStateSchemaAuditWor
 
 #[then("interests migration decisions are not required")]
 fn interests_migration_decisions_are_not_required(world: &mut UserStateSchemaAuditWorld) {
-    let Some(report) = get_report_or_skip(world) else {
-        return;
-    };
+    let report = get_report(world);
     assert_interests_migration_state(
         report,
         InterestsStorageCoverage::CanonicalPreferences,

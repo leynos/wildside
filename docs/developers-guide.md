@@ -411,19 +411,27 @@ compiles from source is a policy failure, not a fallback.
 - Every installer is guarded by a version probe, so a warm tool cache skips
   the download instead of repeating it.
 
-There are no exceptions. The last one was the `pg_worker` privilege-demotion
-binary, which was compiled because `pg-embed-setup-unpriv` published no release
-assets. It publishes checksum-verified archives from `v0.5.2`, so
-`make prepare-pg-worker` now installs it with `cargo binstall` and the same
-fail-closed strategy list as every other tool. The binary lands in the cargo
-bin directory, which the tool archives already own, so it needs no cache of its
-own and `target/pg-worker-root` is gone.
+There are no exceptions. `pgtestkit` publishes checksum-verified release
+archives that carry both the `pgtestkit` setup binary and `pg_worker`, so
+`make prepare-pg-worker` installs that archive with `cargo binstall` and the
+same fail-closed strategy list as every other tool. Both binaries land in the
+cargo bin directory, which the tool archives already own, so they need no cache
+of their own and `target/pg-worker-root` is gone.
 
-`pg_worker` has no `--version` flag, so its probe reads cargo's install
-manifest instead: `cargo install --list` must report the pinned version or the
-install runs again. A `command -v` check would have kept whatever the tool
-archive restored, which is exactly the stale-binary case the probe exists to
-catch.
+The Makefile derives the expected `pgtestkit` version from `Cargo.lock` (the
+`PGTESTKIT_VERSION` variable; `make -s print-pgtestkit-version` prints it).
+`pgtestkit --version` reports `pgtestkit <version>`, which the recipe compares
+with that locked version. `pg_worker` has no `--version` flag in 0.9.0, so the
+recipe cannot verify its version: it checks only that an executable sibling
+`pg_worker` exists beside the version-matched setup binary before copying it to
+`target/pg_worker`. An older or foreign `pg_worker` placed beside a matching
+`pgtestkit` therefore passes the check, and worker-version drift remains
+possible until upstream issue #522 adds a version query. A `pgtestkit` version
+mismatch or missing sibling triggers a forced, fail-closed `cargo binstall` of
+`pgtestkit@<locked version>`, after which the setup binary and sibling are
+checked again. If neither a matching setup binary with an executable sibling nor
+`cargo-binstall` is available, the target fails; it never falls back to an
+unchecked binary on `PATH`.
 
 ### The compiler cache
 
@@ -629,11 +637,10 @@ parser and implements the `ExampleDataSettings` layered loader by hand. Keep
 the direct requirement and any `ortho_config_macros` requirement on the same
 release.
 
-`Cargo.lock` also resolves `ortho_config` 0.5.0 through `pg-embed-setup-unpriv`
-0.5.1. That copy belongs to the embedded PostgreSQL test fixture, is outside
-this repository's control, and must not be aligned with the application release
-or upgraded as part of a configuration change. Record the dependency chain
-rather than forcing a single resolved version.
+`pgtestkit` 0.9.0 is the embedded PostgreSQL harness and uses the same
+`ortho_config` 0.12.0 as the application, so `Cargo.lock` contains a single
+`ortho_config` release. Keep the harness aligned with the application's
+configuration library when either requirement moves.
 
 Tests that exercise discovery or the environment layer inject a `MapEnv` through
 `ConfigDiscoveryBuilder::env_source` or `CsvEnv::with_source`. They never
@@ -675,11 +682,10 @@ subscriber.
 `backend/tests/er_snapshots_cli.rs` runs the compiled binary as a child
 process. It clears the child environment, points `HOME` and the XDG variables
 into a temporary directory, forwards only the runner variables the embedded
-cluster needs, and runs the two generations sequentially so one cluster starts
-at a time. Cluster setup failures are classified by
-`classify_generation_failure` and routed through
-`cluster_skip::handle_cluster_setup_failure`, and the SVG case requires the
-repository's `merman-cli` renderer.
+cluster needs (`PG_PASSWORD`, `PG_EMBEDDED_WORKER`, `PG_VERSION_REQ` and
+`POSTGRESQL_RELEASES_URL`), and runs the two generations sequentially so one
+cluster starts at a time. Cluster setup failures fail the test; there is no
+skip policy. The SVG case requires the repository's `merman-cli` renderer.
 
 The upstream user's guide, the four intervening migration guides, and their
 provenance record are indexed from `docs/contents.md`. Read
@@ -1256,56 +1262,68 @@ behaviour.
 
 ## Embedded PostgreSQL integration tests
 
-Backend integration and behavioural suites that require PostgreSQL use the
-shared helpers under `backend/tests/support/`:
+Backend integration and behavioural suites that require PostgreSQL use
+`pgtestkit` 0.9.0 and the shared helpers under `backend/tests/support/`:
 
-- `pg_embed::shared_cluster()` provisions one embedded PostgreSQL cluster per
-  test process.
+- `pgtestkit::fixtures::shared_cluster_handle()` provisions one shared
+  embedded PostgreSQL cluster handle per test process. The library registers
+  the process-exit shutdown hook and bounds its own retry and setup locking.
+  Under `cargo nextest`, each test runs in its own process, so a failed shared
+  cluster bootstrap is cached only in that test's process; the vendored users'
+  guide's statement about a whole test binary applies to shared-process runners
+  such as `libtest` (see the
+  [provenance errata](pgtestkit-v0-9-0-provenance.md#errata-for-upstream-documentation)).
 - `embedded_postgres::provision_template_database()` creates a per-test
-  temporary database cloned from a migration-backed template.
-- `cluster_skip::handle_cluster_setup_failure()` is the single policy point for
-  converting setup failures into explicit `SKIP-TEST-CLUSTER` outcomes.
+  temporary database cloned from a migration-backed template through
+  `ClusterHandle::ensure_template_exists` and
+  `temporary_database_from_template`. The template name embeds the first eight
+  characters of `pgtestkit::test_support::hash_directory`'s digest of
+  `backend/migrations`, so a migration change selects a new template.
+- `embedded_postgres::run_blocking_postgres()` is the one shared wrapper that
+  runs blocking database and template helpers through
+  `tokio::task::spawn_blocking`. Async tests call blocking `pgtestkit` helpers
+  only through it until upstream async equivalents land (upstream issue #515).
 
-The coverage lane sets `SKIP_TEST_CLUSTER=0` explicitly. The variable is the
-suite-wide opt-out; a falsy value makes a cluster setup failure fail the run
-instead of converting it into a skip, so the acceptance record cannot hide an
-unavailable cluster. `backend/tests/er_snapshots_cli.rs` runs the compiled
-`er-snapshots` executable against its own embedded cluster and uses the same
-policy point: the success case must generate, and only an explicit truthy
-`SKIP_TEST_CLUSTER` may skip it.
+There is no cluster-skip policy. A cluster setup failure fails the test; every
+test helper returns `Result` or panics with the bootstrap error rather than
+converting the failure into a skip. `backend/tests/er_snapshots_cli.rs` runs
+the compiled `er-snapshots` executable against its own embedded cluster with
+the same fail-closed expectation.
 
 This strategy is the default because it keeps test runtime low while preserving
 database-level isolation. Only use direct per-test cluster construction when a
 suite truly needs cluster-level isolation (for example, server-wide settings or
-lifecycle-specific assertions).
+lifecycle-specific assertions): `pgtestkit::TestCluster::new()` or
+`TestCluster::new_split()` gives a cluster whose guard is not `Send`, so it can
+be used synchronously or on one task.
 
-The shared cluster wrapper checks that PostgreSQL accepts the `UTC` timezone
-before returning its handle. On Unix, it registers process-exit cleanup before
-that check. If the server rejects `UTC`, the test support may add a `UTC` alias
-from `UCT` only after installation metadata confirms that PostgreSQL uses
-bundled timezone data. Reuse the shared cluster wrapper rather than calling the
-readiness helper from individual suites; it is scoped to this test harness and
-never changes host system timezone data.
+`pgtestkit` 0.9.0 gives each bootstrap its own per-cluster data directory
+(`<root>/data/<pid>-<nanos>-<counter>/`), a per-cluster password file, a
+per-cluster lock, and an orphan watcher. Dead-slot sweeping and password reuse
+replace the retired local code for `atexit`, cross-process file locks,
+`postmaster.pid` parsing, password repair and time-zone alias repair. The
+library also needs a matching `pg_worker` in every lifecycle; the cluster fails
+rather than continuing without it. Test support never mutates the process
+environment.
 
-### v0.5.0 migration usage rules
+### pgtestkit 0.9.0 usage rules
 
-When migrating to `pg-embed-setup-unpriv` `v0.5.0`, apply these conventions so
-test usage remains coherent:
-
-- Keep `PG_TEST_BACKEND` limited to supported values (`postgresql_embedded` or
-  unset/empty). Treat unsupported values as intentional skip/failure signals,
-  not implicit fallback.
-- Prefer the handle/guard split APIs for shared or send-bound fixtures where
-  appropriate (`ClusterHandle` with explicit lifecycle ownership).
-- Continue using template-database cloning (`ensure_template_database` and
-  `temporary_database_from_template`) for per-test isolation rather than
-  rerunning migrations per test.
+- Keep the `pgtestkit` requirement pinned to the lockfile version and let
+  `make prepare-pg-worker` supply a matching `pg_worker`. Do not pass a worker
+  from a different release.
+- Keep `PG_TEST_BACKEND` at `postgresql_embedded` or unset. Other values are
+  rejected by `pgtestkit` rather than silently falling back.
+- Prefer `shared_cluster_handle()` plus template cloning for test isolation.
+  Use `ensure_template_exists` with a content-hashed template name rather than
+  creating templates by hand.
 - Use `CleanupMode::None` only for explicit debugging sessions where retained
   files are required; keep deterministic cleanup defaults for normal runs.
+- Do not re-implement shutdown, locking, password reuse or timezone repair in
+  test support. Report defects upstream instead.
 
 ### Embedded PostgreSQL CI bootstrap stability
 
-Continuous Integration (CI) warms the `pg-embed-setup-unpriv` binary cache with
+Continuous Integration (CI) warms the PostgreSQL binary cache with
 `scripts/warm-pg-embedded-cache.sh` before running `cargo nextest`. Keep this
 warm-up step ahead of every step that executes the Rust suite. Since 2026-09-17
 there are three: the `Generate Rust coverage` step in `ci.yml`'s `coverage`
@@ -1313,32 +1331,43 @@ job, the one in `coverage-main.yml`, and `ci.yml`'s `build` job `Rust tests`
 step on the Dependabot lane, which consumes the warm-up guarded by the same
 `github.actor == 'dependabot[bot]'` condition. It turns PostgreSQL binary
 acquisition into a short, explicit CI step instead of letting the first
-integration test perform a cold download inside `postgresql_embedded::setup()`.
+integration test perform a cold download inside cluster bootstrap.
 
-The CI cache step must include both binary-cache locations used by the two
-embedded PostgreSQL layers:
-
-- `~/.theseus/postgresql` for `postgresql_embedded` runtime installations.
-- `~/.cache/pg-embedded/binaries` for `pg-embed-setup-unpriv` release archives.
-
-Do not co-locate those paths inside the Cargo registry/cache archive. Cargo
-dependency updates and `Cargo.lock` churn otherwise evict the PostgreSQL binary
-cache and force a fresh download during unrelated test changes.
+The warm cache layout is unchanged from the old harness (see the
+[migration guide](pgtestkit-v0-9-0-migration-guide.md)); the script itself is
+scheduled for replacement in issue #675, which upstream issue #519 blocks.
+Until then do not extend the script or the cache paths; the CI cache steps keep
+restoring `~/.theseus/postgresql` and `~/.cache/pg-embedded/binaries`. Do not
+co-locate those paths inside the Cargo registry/cache archive: Cargo dependency
+updates and `Cargo.lock` churn would evict the PostgreSQL binary cache and
+force a fresh download during unrelated test changes.
 
 The warm-up step pins:
 
 - `POSTGRESQL_VERSION="=16.10.0"` so archive resolution does not need wildcard
-  release discovery.
+  release discovery. `.cargo/config.toml` pins `PG_VERSION_REQ` to the same
+  version for direct Cargo runs.
 - `POSTGRESQL_RELEASES_URL=https://github.com/theseus-rs/postgresql-binaries`
   so the binary source cannot drift when crate defaults change.
 - `GITHUB_TOKEN` so GitHub release requests use the Actions token and avoid
   anonymous rate limits.
 
-Keep PostgreSQL-backed nextest binaries in the `pg-embedded` test group in
-`.config/nextest.toml`, and keep that group serialized. First-use cluster
-bootstrap is process-local and expensive; serial execution avoids concurrent
-setup attempts competing for the same warmed cache, filesystem paths, and
-worker process.
+Keep PostgreSQL-backed nextest binaries in the `pg-embed` test group in
+`.config/nextest.toml`. The group bounds concurrency (`max-threads = 4`) rather
+than serializing; `pgtestkit` 0.9.0's per-cluster data directories and
+serialized shared setup let several test processes run in parallel without
+sharing a mutable cluster directory. On the adoption host, the full `pg-embed`
+group took 290.5 s for 266 tests with `max-threads = 4` (272.2 s for the
+preceding 265-test run) versus 1090.8 s serialized for 265 tests; four
+concurrent clusters peaked at 184.4 MiB PostgreSQL RSS and 303.2 MiB
+process-tree RSS in the 266-test run. After the review round added
+`er_snapshots_cli`, the final 31-binary group passed 268 tests in 278.3 s with
+peak 184.3 MiB PostgreSQL RSS and 291.5 MiB process-tree RSS. No local
+pre-adoption baseline was available because the retired harness failed on Rocky
+Linux 10 (issue #420); hosted baseline timings are not directly comparable. The
+adoption postmortem records the methodology, environment and limitations (added
+alongside the adoption change). `make test-rust` does not default
+`NEXTEST_TEST_THREADS`; callers can still set it to cap the whole run.
 
 If CI reports `error decoding response body`, treat it as a likely download
 stall or timeout from `reqwest` rather than as JSON/body corruption. Check the
@@ -1433,7 +1462,7 @@ Three pieces cooperate here:
 
   ```rust
   include!("support/entrypoint.rs");
-  declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
+  declare_test_support!(embedded_postgres);
   ```
 
   Each `@module` arm maps a name to a `#[path]`-included file, so a binary
@@ -1463,43 +1492,43 @@ Three pieces cooperate here:
   exclusion expression and that step; a pattern in place of the enumerated list
   would silently absorb a suite and run it nowhere.
 
-- **Shared embedded-cluster password repair** lives in
-  `backend/tests/support/stable_cluster_env.rs`
-  (`ensure_stable_cluster_environment_with`): it resolves the stable
-  `PG_PASSWORD` through an injected reader, then repairs stale password and
-  data-directory state before the cluster bootstraps. It writes nothing to the
-  process, so there is no ordering rule against Tokio runtime construction:
-  call it wherever setup needs it. `backend/tests/support/atexit_cleanup.rs`
-  owns both the `libc::atexit` process-exit machinery and the zero-argument
-  `ensure_stable_cluster_environment` wrapper that supplies
-  `support::process_env` to those pure helpers. The helpers are unit-tested by
-  the dedicated `atexit_cleanup_tests` target, which drives them entirely from
-  stub readers and sandbox directories.
+- **Shared embedded-PostgreSQL helpers** live in
+  `backend/tests/support/embedded_postgres.rs`. The module creates and migrates
+  the template through `pgtestkit::ClusterHandle::ensure_template_exists`,
+  clones a `TemporaryDatabase` per test, and exposes `run_blocking_postgres()`
+  as the shared `tokio::task::spawn_blocking` wrapper for blocking database and
+  template calls made from async tests. The retired `atexit_cleanup.rs`,
+  `stable_cluster_env.rs`, `password_state*.rs`, `postgres_timezone.rs` and
+  `cluster_skip.rs` modules are gone; their responsibilities belong to
+  `pgtestkit` 0.9.0 or failed closed.
 - **Embedded PostgreSQL settings are composed by the runner**, not by test
   code. `.cargo/config.toml` supplies non-forcing defaults for `PG_VERSION_REQ`
   and `POSTGRESQL_RELEASES_URL` on direct Cargo runs from the workspace root or
   a member directory. It deliberately does not set `PG_PASSWORD`: Cargo applies
   this file to every command, including the non-test cluster initializer, which
-  must receive an explicit operator-supplied secret. Make and CI set the stable
-  test password for test runs. The `PG_VERSION_REQ` default pins the test
-  server to `=16.10.0`, matching the warmed archive version. This matters
-  because SQLx requests the `UTC` timezone during connection setup, and newer
-  embedded archives may not include PostgreSQL's `UTC` alias. Explicit parent
-  environment values take precedence. Make exports the password and release URL
-  defaults only within the `test-rust` target scope. In CI, each step that runs
-  the suite sets them in its `env:` block. These are the coverage steps in
-  `ci.yml` and `coverage-main.yml`, plus `ci.yml`'s guarded `Rust tests` step,
-  which is the Dependabot lane's only backend run and so the only producer of
-  those values on a Dependabot pull request.
-  `backend/tests/environment_policy_contract.rs` fails if the Make recipe stops
-  doing so, and `tests/workflow_contracts/embedded_postgres_env_test.py` fails
-  if any of those steps does.
+  must receive an explicit operator-supplied secret. Make and CI set the
+  disposable test-cluster password for test runs. The `PG_VERSION_REQ` default
+  pins the test server to `=16.10.0`, matching the warmed archive version and
+  the repository's PostgreSQL baseline; a fresh 16.10.0 extraction passed both
+  raw and Diesel `SET TIME ZONE 'UTC'` checks even though the archive has no
+  `share/timezone/UTC` or `UCT` directory. Explicit parent environment values
+  take precedence. Make exports the password and release URL defaults only
+  within the `test-rust` target scope. In CI, each step that runs the suite
+  sets them in its `env:` block. These are the coverage steps in `ci.yml` and
+  `coverage-main.yml`, plus `ci.yml`'s guarded `Rust tests` step, which is the
+  Dependabot lane's only backend run and so the only producer of those values
+  on a Dependabot pull request. `backend/tests/environment_policy_contract.rs`
+  fails if the Make recipe stops doing so, and
+  `tests/workflow_contracts/embedded_postgres_env_test.py` fails if any of
+  those steps does.
 - **Direct Cargo integration-test runs need an explicit test password.** Cargo
   supplies the pinned test-server version and release mirror before launching
   test processes, including scratch integration targets and Nextest. Run
   `make prepare-pg-worker` once, then launch the desired target with the
-  disposable test-cluster password. Separate paths give a direct run its own
-  cluster and temporary files when other test processes are active:
+  disposable test-cluster password. `pgtestkit` 0.9.0 derives a per-cluster
+  data directory (`<root>/data/<pid>-<nanos>-<counter>/`) with its own lock and
+  password file, so separate test processes can share one root without racing
+  on a single cluster directory:
 
   ```sh
   pg_test_root="$(mktemp -d /var/tmp/wildside-pg.XXXXXX)"
@@ -1507,7 +1536,7 @@ Three pieces cooperate here:
   PG_PASSWORD="${PG_PASSWORD:-wildside_embedded_test}" \
   POSTGRESQL_RELEASES_URL="${POSTGRESQL_RELEASES_URL:-https://github.com/theseus-rs/postgresql-binaries}" \
   PG_EMBEDDED_WORKER="$PWD/target/pg_worker" \
-  PG_DATA_DIR="$pg_test_root/data" PG_RUNTIME_DIR="$pg_test_root/runtime" \
+  PG_EMBED_ROOT="$pg_test_root/embed" \
   TMPDIR="$pg_test_root/tmp" \
     cargo test -p backend --test TEST_TARGET -- --nocapture
   ```
@@ -1516,26 +1545,25 @@ Three pieces cooperate here:
   assumes the workspace root. Keep the task-owned root until its test and
   PostgreSQL processes have exited, then remove it if it is no longer needed.
   Use this test-only password only for disposable embedded test clusters; the
-  [cluster initializer guide](pg-embed-setup-unpriv-users-guide.md) requires a
-  strong secret for non-test use. Explicit `PG_PASSWORD`, `PG_VERSION_REQ`, and
+  [pgtestkit users' guide](pgtestkit-users-guide.md) requires a strong secret
+  for non-test use. Explicit `PG_PASSWORD`, `PG_VERSION_REQ`, and
   `POSTGRESQL_RELEASES_URL` values remain supported. Cargo discovers workspace
   configuration from the current directory and its ancestors; invoking it from
   elsewhere with `--manifest-path` alone does not load the version and mirror
   defaults. Supply the environment explicitly in that case or when invoking a
-  test binary directly. `ensure_stable_cluster_environment` reconciles retained
-  cluster state only: a stale `.pgpass`, and a default data directory the next
-  bootstrap could not reuse. A data directory is unusable when it has no
-  `postgresql.conf` — a bootstrap that never finished — or when its
-  `PG_VERSION` names a different major version from `PG_VERSION_REQ`. The
-  default is a per-user shared path (`/var/tmp/pg-embed-<uid>`), so another
-  project on the same host can leave a cluster there. The repair keeps a
-  directory whose `postmaster.pid`, at the top level or one level down, names a
-  running process, but a stopped cluster that fails the reuse test is removed
-  even when another project created it. Set `PG_DATA_DIR` and `PG_RUNTIME_DIR`
-  to project-specific paths when several projects share a host; the repair
-  never removes an explicitly configured `PG_DATA_DIR`, and it does not mutate
-  the test process environment. The environment policy contract tests guard the
-  Makefile password and all non-forcing defaults.
+  test binary directly.
+
+  With no base root configured, `pgtestkit` derives its install and data
+  directories under `/var/tmp/pg-embed-<uid>` on Linux, a per-user tree shared
+  with other projects on the host. Set `PG_EMBED_ROOT` (or `PG_DATA_DIR` and
+  `PG_RUNTIME_DIR`) to project-specific paths when several projects share a
+  host. `pgtestkit` owns password reuse and stale-file handling for its derived
+  roots: a password stored in `<root>/data/<name>.pgpass` or
+  `<install>/.pgpass` is reused for an existing cluster, and an explicit
+  `PG_PASSWORD` overrides the stored value. The retired local
+  stable-environment repair is gone; report a data-directory diagnosis defect
+  upstream (issue #518) rather than adding it back here. The environment policy
+  contract tests guard the Makefile password and all non-forcing defaults.
 
 ## Environment seams
 
@@ -1913,21 +1941,20 @@ Related domain helpers:
 
 #### Test infrastructure
 
-- `pg-embedded-setup-unpriv` – Embedded PostgreSQL cluster for BDD tests
+- `pgtestkit` – Embedded PostgreSQL cluster for BDD tests
 - No feature flags required; BDD tests are in the `tests/` integration
   harness and run unconditionally with `cargo test`
 
-To run BDD tests locally:
+To run the PostgreSQL-backed BDD tests locally, prepare `pgtestkit` and its
+sibling `pg_worker` with `make prepare-pg-worker`, then run the target with the
+disposable test password (see
+[embedded PostgreSQL integration tests](#embedded-postgresql-integration-tests)):
 
 ```bash
-# Ensure pg-embedded-setup-unpriv is available
-pg-embedded-setup-unpriv --help
-
-# Start the embedded PG cluster
-pg-embedded-setup-unpriv start
-
-# Run Redis route-cache BDD tests
-cargo test -p backend --test route_cache_redis_bdd
+make prepare-pg-worker
+PG_PASSWORD="${PG_PASSWORD:-wildside_embedded_test}" \
+  PG_EMBEDDED_WORKER="$PWD/target/pg_worker" \
+  cargo test -p backend --test route_queue_apalis_bdd
 ```
 
 ### RedisTestServer harness
@@ -1964,21 +1991,19 @@ The cache adapter requires:
 
 #### Test infrastructure
 
-- `pg-embedded-setup-unpriv` – Embedded PostgreSQL cluster for BDD tests
+- `pgtestkit` – Embedded PostgreSQL cluster for BDD tests
 - No feature flags required; BDD tests are in the `tests/` integration
   harness and run unconditionally with `cargo test`
 
-To run BDD tests locally:
+To run the PostgreSQL-backed integration BDD tests locally, prepare `pgtestkit`
+and its sibling `pg_worker` with `make prepare-pg-worker`, then run the target
+with the disposable test password:
 
 ```bash
-# Ensure pg-embedded-setup-unpriv is available
-pg-embedded-setup-unpriv --help
-
-# Start the embedded PG cluster (adjust data directory as needed)
-pg-embedded-setup-unpriv start
-
-# Run integration BDD tests
-cargo test -p backend --test '*'
+make prepare-pg-worker
+PG_PASSWORD="${PG_PASSWORD:-wildside_embedded_test}" \
+  PG_EMBEDDED_WORKER="$PWD/target/pg_worker" \
+  cargo test -p backend --test TEST_TARGET
 ```
 
 ### Adapter boundaries
@@ -2758,8 +2783,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   - [rstest-bdd users' guide](rstest-bdd-users-guide.md)
   - [rstest-bdd v0.5.0 migration guide](rstest-bdd-v0-5-0-migration-guide.md)
 - For embedded PostgreSQL API details and migration notes:
-  - [pg-embed-setup-unpriv users' guide](pg-embed-setup-unpriv-users-guide.md)
-  - [pg-embed-setup-unpriv v0.5.0 migration guide](pg-embed-setup-unpriv-v0-5-0-migration-guide.md)
+  - [pgtestkit users' guide](pgtestkit-users-guide.md)
+  - [pgtestkit v0.9.0 migration guide](pgtestkit-v0-9-0-migration-guide.md)
+  - [pgtestkit v0.9.0 provenance](pgtestkit-v0-9-0-provenance.md)
 
 ### Apalis queue adapter boundaries
 
@@ -3208,7 +3234,7 @@ before changing the pins. The upgrade is tracked in
 
 #### Test infrastructure
 
-- `pg-embedded-setup-unpriv` – Embedded PostgreSQL cluster for BDD tests
+- `pgtestkit` – Embedded PostgreSQL cluster for BDD tests
 - `pretty_assertions` – Readable structural equality failures for job payloads
 - No feature flags required; BDD tests are in the `tests/` integration
   harness and run unconditionally with `cargo test`
@@ -3227,9 +3253,9 @@ PG_PASSWORD="${PG_PASSWORD:-wildside_embedded_test}" PG_EMBEDDED_WORKER="$PWD/ta
   cargo test -p backend --test job_structs_postgres_bdd
 ```
 
-On a host shared with other projects, apply the separate data, runtime, and
-temporary paths from the earlier example to every direct run, not only
-concurrent ones, so no run can repair or bootstrap the shared default cluster.
+On a host shared with other projects, set `PG_EMBED_ROOT` to a project-specific
+path (see the direct-run example above) so the run does not share the per-user
+default cluster tree with unrelated projects.
 
 ### Queue test infrastructure
 
@@ -3248,7 +3274,7 @@ concurrent ones, so no run can repair or bootstrap the shared default cluster.
 
 - Feature file: `backend/tests/features/route_queue_apalis.feature`
 - Step implementation: `backend/tests/route_queue_apalis_bdd.rs`
-- Use `pg-embedded-setup-unpriv` to provision an embedded PostgreSQL cluster
+- Use `pgtestkit` to provision an embedded PostgreSQL cluster
 - Apalis tables are created by `setup_apalis_storage` from
   `backend/tests/support/embedded_postgres.rs`, which calls
   `PostgresStorage::<(), (), ()>::setup(&pool)` after connecting a

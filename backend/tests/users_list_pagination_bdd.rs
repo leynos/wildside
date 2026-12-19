@@ -8,15 +8,7 @@ use rstest_bdd_macros::{given, scenario, then, when};
 use serial_test::serial;
 
 include!("support/entrypoint.rs");
-declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
-    embedded_postgres,
-    flow_helpers,
-    session_middleware
-);
-
-use crate::support::cluster_skip::handle_cluster_setup_failure;
+declare_test_support!(embedded_postgres, flow_helpers, session_middleware);
 
 #[path = "users_list_pagination_bdd/flow_support.rs"]
 mod flow_support;
@@ -35,7 +27,7 @@ use flow_support::{
     ORDERED_USER_IDS, World, assert_error, assert_error_trace_id, assert_full_traversal,
     assert_next_only, assert_prev_only, assert_status, assert_users, run_authenticated_request,
     run_default_and_explicit_limits, run_first_page, run_follow_next_to_final, run_next_then_prev,
-    run_unauthenticated_request, seed_users, setup_db_context, skip, store_db,
+    run_unauthenticated_request, seed_users, setup_db_context, store_db,
 };
 
 #[fixture]
@@ -45,13 +37,10 @@ fn world() -> World {
 
 #[given("db-present startup mode with five ordered users")]
 fn db_present_startup_mode_with_five_ordered_users(world: &mut World) {
-    match setup_db_context().and_then(seed_users) {
-        Ok(db) => store_db(world, db),
-        Err(error) => {
-            let _ = handle_cluster_setup_failure::<()>(error.as_str());
-            skip(world, error);
-        }
-    }
+    let db = setup_db_context()
+        .and_then(seed_users)
+        .expect("test cluster setup");
+    store_db(world, db);
 }
 
 #[when("the client requests the first users page with limit 2")]

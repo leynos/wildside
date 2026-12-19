@@ -1,6 +1,6 @@
 //! Helpers for skipping Redis-dependent integration tests.
 //!
-//! Mirrors the pattern established by [`super::cluster_skip`] for embedded
+//! Mirrors the pattern established for embedded
 //! PostgreSQL. Tests call [`should_skip_redis_tests`] to decide at runtime
 //! whether to execute or early-return when `redis-server` is absent or
 //! `SKIP_REDIS_TESTS` is set.

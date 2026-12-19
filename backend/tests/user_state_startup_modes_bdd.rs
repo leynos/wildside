@@ -20,21 +20,14 @@ use backend::inbound::http::state::HttpState;
 use backend::inbound::http::users::{LoginRequest, list_users, login};
 use backend::outbound::persistence::{DbPool, PoolConfig};
 use backend::test_support::server::ServerConfig;
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 use serde_json::Value;
 
 include!("support/entrypoint.rs");
-declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
-    embedded_postgres,
-    flow_helpers
-);
-
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use crate::support::cluster_skip::handle_cluster_setup_failure;
+declare_test_support!(embedded_postgres, flow_helpers);
 use crate::support::embedded_postgres::drop_users_table;
 use crate::support::embedded_postgres::provision_template_database;
 
@@ -68,7 +61,6 @@ struct World {
     db: Option<DbContext>,
     login: Option<Snapshot>,
     users: Option<Snapshot>,
-    skip_reason: Option<String>,
 }
 
 async fn build_test_app_with_session(
@@ -164,8 +156,7 @@ async fn run_flow(
 }
 
 fn setup_db() -> Result<DbContext, String> {
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|error| error.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|error| error.to_string())?;
     let database = provision_template_database(cluster).map_err(|error| error.to_string())?;
     let database_url = database.url().to_owned();
     let pool = run_async(DbPool::new(
@@ -181,15 +172,6 @@ fn setup_db() -> Result<DbContext, String> {
     })
 }
 
-fn is_skipped(world: &World) -> bool {
-    if let Some(reason) = world.skip_reason.as_deref() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped ({reason})");
-        true
-    } else {
-        false
-    }
-}
-
 #[fixture]
 fn world() -> World {
     World {
@@ -197,7 +179,6 @@ fn world() -> World {
         db: None,
         login: None,
         users: None,
-        skip_reason: None,
     }
 }
 
@@ -209,31 +190,16 @@ fn fixture_fallback_startup_mode(world: &mut World) {
 #[given("db-present startup mode backed by embedded postgres")]
 fn db_present_startup_mode_backed_by_embedded_postgres(world: &mut World) {
     world.mode = Mode::Db;
-    match setup_db() {
-        Ok(db) => {
-            world.db = Some(db);
-            world.skip_reason = None;
-        }
-        Err(error) => {
-            let _: Option<()> = handle_cluster_setup_failure(error.as_str());
-            world.skip_reason = Some(error);
-        }
-    }
+    world.db = Some(setup_db().expect("test cluster setup"));
 }
 
 #[given("the users table is missing in db-present mode")]
 fn the_users_table_is_missing_in_db_present_mode(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
     let db = world.db.as_ref().expect("db context");
     drop_users_table(db.database_url.as_str()).expect("drop users table");
 }
 
 fn execute_login_flow(world: &mut World, username: &str, password: &str) {
-    if is_skipped(world) {
-        return;
-    }
     let pool = world.db.as_ref().map(|db| db.pool.clone());
     let bind_addr = SocketAddr::from(([127, 0, 0, 1], 0));
     let config = match pool {
@@ -260,9 +226,6 @@ fn executing_an_invalid_login_request(world: &mut World) {
 
 #[then("login succeeds with a session cookie")]
 fn login_succeeds_with_a_session_cookie(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
     let login_snapshot = world.login.as_ref().expect("login response");
     assert_eq!(login_snapshot.status, 200);
     assert!(
@@ -273,9 +236,6 @@ fn login_succeeds_with_a_session_cookie(world: &mut World) {
 
 #[then("the users response matches fixture fallback payload")]
 fn the_users_response_matches_fixture_fallback_payload(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
     let users = world.users.as_ref().expect("users response");
     assert_eq!(users.status, 200);
     let body = users.body.as_ref().expect("users body");
@@ -284,9 +244,6 @@ fn the_users_response_matches_fixture_fallback_payload(world: &mut World) {
 
 #[then("the login response is unauthorized with stable error envelope")]
 fn the_login_response_is_unauthorized_with_stable_error_envelope(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
     let login_snapshot = world.login.as_ref().expect("login response");
     assert_eq!(login_snapshot.status, 401);
     let body = login_snapshot.body.as_ref().expect("error body");
@@ -302,9 +259,6 @@ fn the_login_response_is_unauthorized_with_stable_error_envelope(world: &mut Wor
 
 #[then("the responses preserve a stable startup error or fallback contract")]
 fn the_responses_preserve_a_stable_startup_error_or_fallback_contract(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
     let login_snapshot = world.login.as_ref().expect("login response");
     if login_snapshot.status == 500 {
         let body = login_snapshot.body.as_ref().expect("error body");

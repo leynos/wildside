@@ -205,7 +205,7 @@ PY_TYPECHECK_DEPS = $(PY_TEST_DEPS) \
 .PHONY: check-fmt markdownlint markdownlint-docs mermaid-lint nixie yamllint
 .PHONY: spelling
 .PHONY: lint-rust lint-clippy lint-whitaker lint-frontend lint-asyncapi lint-openapi lint-makefile
-.PHONY: lint-actions lint-architecture workspace-sync prepare-pg-worker
+.PHONY: lint-actions lint-architecture workspace-sync prepare-pg-worker print-pgtestkit-version
 .PHONY: lint-python interrogate typecheck-python check-fmt-python fmt-python
 
 # `make fmt` and `make check-fmt` call mdtablefix directly. `--git` selects the
@@ -381,8 +381,17 @@ lint-actions:
 	$(LINT_ACTIONS_CMD)
 
 PG_WORKER_PATH ?= $(CURDIR)/target/pg_worker
-PG_EMBED_SETUP_UNPRIV_VERSION ?= 0.5.2
-NEXTEST_TEST_THREADS ?= 1
+# Derive the pgtestkit setup-binary version from the lockfile so it cannot
+# drift from the library the tests link against. `pg_worker` has no version
+# query in 0.9.0, so the recipe checks only that an executable sibling exists.
+PGTESTKIT_VERSION := $(shell awk '$$0 == "name = \"pgtestkit\"" { found = 1; next } found && /^version = / { gsub(/"/, "", $$3); print $$3; exit }' Cargo.lock)
+# `NEXTEST_TEST_THREADS` is intentionally not given a Makefile default.
+# pgtestkit 0.9.0 gives every test process its own cluster data directory, so
+# parallel processes no longer race on the retired shared-cluster directory.
+# The `pg-embed` nextest group bounds PostgreSQL concurrency at four test
+# processes; a whole-run Makefile default would serialize every suite and
+# defeat that grouping. Callers can still set `NEXTEST_TEST_THREADS` to cap the
+# whole run.
 
 # Embedded PostgreSQL configuration is composed by the runner, not mutated
 # in-process by test support (issue #464). Make supplies the stable test
@@ -390,12 +399,10 @@ NEXTEST_TEST_THREADS ?= 1
 # release-mirror defaults from `.cargo/config.toml`. Caller-provided values
 # remain intact in both cases.
 #
-# PG_PASSWORD must be stable across test binaries:
-# `postgresql_embedded::Settings::default()` generates a random password on each
-# call, and `setup()` skips `initdb` when the data directory already exists, so
-# a random password makes later binaries fail with `28P01 password
-# authentication failed`. Cargo pins POSTGRESQL_RELEASES_URL to the Theseus
-# binaries mirror so the download source cannot drift with crate defaults.
+# PG_PASSWORD supplies a deterministic disposable superuser password to every
+# per-process `pgtestkit` cluster; test support never sets it in-process (issue
+# #464). Cargo pins POSTGRESQL_RELEASES_URL to the Theseus binaries mirror so
+# the download source cannot drift with crate defaults.
 #
 # The test recipe exports both settings once in its `.ONESHELL` script, keeping
 # Make's target namespace unique and the default password out of unrelated
@@ -421,7 +428,7 @@ test: test-rust test-frontend test-workflow-contracts test-scripts test-lint-act
 test-rust: workspace-sync prepare-pg-worker
 	export PG_PASSWORD=$(call shell_quote,PG_PASSWORD) POSTGRESQL_RELEASES_URL=$(call shell_quote,POSTGRESQL_RELEASES_URL)
 	cargo fetch --locked
-	PG_EMBEDDED_WORKER=$(PG_WORKER_PATH) NEXTEST_TEST_THREADS=$(NEXTEST_TEST_THREADS) $(GATE_RUST_FLAGS_ENV) cargo nextest run --workspace --all-targets --all-features --no-fail-fast \
+	PG_EMBEDDED_WORKER=$(PG_WORKER_PATH) $(if $(strip $(NEXTEST_TEST_THREADS)),NEXTEST_TEST_THREADS=$(NEXTEST_TEST_THREADS),) $(GATE_RUST_FLAGS_ENV) cargo nextest run --workspace --all-targets --all-features --no-fail-fast \
 		-E 'not (binary(declare_test_support_compile_fail) | binary(compile_fail_tests) | binary(sha2_digest_formatting_compile_fail) | binary(retry_const_api_ui) | binary(pagination_labels_compile_fail))'
 	$(GATE_RUST_FLAGS_ENV) cargo test -p backend --all-features --test declare_test_support_compile_fail --test sha2_digest_formatting_compile_fail --test retry_const_api_ui --test pagination_labels_compile_fail
 
@@ -484,48 +491,74 @@ test-lint-actions:
 # turns one-shell recipes on for the whole file. `.SHELLFLAGS` at the top is
 # what keeps that from swallowing failures.
 .ONESHELL: prepare-pg-worker
-# pg-embed-setup-unpriv publishes checksum-verified release archives from
-# v0.5.2, so the privilege-demotion worker is downloaded rather than compiled.
-# The binary lands in the cargo bin directory, which the CI tool archives
-# already own, so no cache of its own is needed.
+# The pgtestkit release archive carries both the `pgtestkit` setup binary and
+# the `pg_worker` helper every cluster lifecycle launches. The setup binary
+# lands in the cargo bin directory, which the CI tool archives already own, so
+# no cache of its own is needed.
 #
-# `pg_worker` has no --version flag, so cargo's install manifest is the probe.
-# A `command -v` check would happily reuse a binary the tool cache restored
-# under an older pin; this one replaces it.
+# `pgtestkit --version` reports the setup binary's crate version to compare
+# with Cargo.lock. `pg_worker` has no version flag, so the recipe can check
+# only that an executable sibling exists; an older or foreign worker beside a
+# matching setup binary still passes the check (upstream issue #522). The
+# sibling is copied to `target/pg_worker`, which `test-rust` exports as
+# `PG_EMBEDDED_WORKER`.
 #
-# A local checkout with pg_worker already on PATH and no cargo-binstall keeps
-# working, which is the setup the testing guide documents. It warns, because
-# that binary's version is nobody's guarantee. CI never reaches that branch:
-# setup-rust installs cargo-binstall.
+# A binary restored under an older pin, or a missing sibling worker, triggers a
+# fail-closed cargo-binstall of `pgtestkit@<locked version>`. CI never compiles
+# the helper from source.
 define PREPARE_PG_WORKER_CMD
 set -euo pipefail
+expected="$(PGTESTKIT_VERSION)"
+if [ -z "$$expected" ]; then
+  echo "pgtestkit is missing from Cargo.lock" >&2
+  exit 1
+fi
 mkdir -p "$$(dirname "$(PG_WORKER_PATH)")"
 cargo_bin="$${CARGO_HOME:-$$HOME/.cargo}/bin"
-pinned="$$cargo_bin/pg_worker"
-# The manifest names the version and the file is what gets copied, so both
-# have to be right. They travel in different cache archives and either can
-# arrive without the other, which a check on one alone would not catch.
-if [ -x "$$pinned" ] && cargo install --list | grep -qx "pg-embed-setup-unpriv v$(PG_EMBED_SETUP_UNPRIV_VERSION):"; then
-  install -m 0755 "$$pinned" "$(PG_WORKER_PATH)"
+check_pair() {
+  setup_path="$$1"
+  if [ -z "$$setup_path" ] || [ ! -x "$$setup_path" ]; then
+    return 1
+  fi
+  actual="$$("$$setup_path" --version 2>/dev/null || true)"
+  if [ "$$actual" != "pgtestkit $$expected" ]; then
+    return 1
+  fi
+  worker="$$(dirname "$$setup_path")/pg_worker"
+  if [ ! -x "$$worker" ]; then
+    return 1
+  fi
+  return 0
+}
+setup="$$(command -v pgtestkit 2>/dev/null || true)"
+if check_pair "$$setup"; then
+  install -m 0755 "$$worker" "$(PG_WORKER_PATH)"
 elif command -v cargo-binstall >/dev/null 2>&1; then
-  # --force because we only get here when the probe said the state is wrong,
-  # and binstall otherwise trusts the same manifest the probe just rejected:
-  # a manifest naming this version with the binary missing makes it a no-op.
+  # --force because we only get here when the check rejected the installed
+  # state, and binstall otherwise trusts the same manifest the check rejected:
+  # a matching manifest with a missing or mismatched binary would be a no-op.
   cargo binstall --no-confirm --force \
     --strategies crate-meta-data,quick-install \
-    "pg-embed-setup-unpriv@$(PG_EMBED_SETUP_UNPRIV_VERSION)"
-  install -m 0755 "$$pinned" "$(PG_WORKER_PATH)"
-elif command -v pg_worker >/dev/null 2>&1; then
-  echo "warning: using the pg_worker already on PATH; its version is not checked. Install cargo-binstall to get the pinned $(PG_EMBED_SETUP_UNPRIV_VERSION)." >&2
-  install -m 0755 "$$(command -v pg_worker)" "$(PG_WORKER_PATH)"
+    "pgtestkit@$$expected"
+  setup="$$cargo_bin/pgtestkit"
+  if check_pair "$$setup"; then
+    install -m 0755 "$$worker" "$(PG_WORKER_PATH)"
+  else
+    actual="$$("$$setup" --version 2>/dev/null || true)"
+    echo "pgtestkit install did not produce the expected binaries (found '$${actual:-pgtestkit missing}'); expected pgtestkit $$expected with an executable sibling pg_worker" >&2
+    exit 1
+  fi
 else
-  echo "pg_worker not found. Install cargo-binstall so the pinned release can be fetched, or put pg_worker on PATH." >&2
+  echo "pgtestkit $$expected with an executable sibling pg_worker not found. Install cargo-binstall so the pinned release can be fetched, or install the pgtestkit archive for $$expected on PATH." >&2
   exit 1
 fi
 endef
 
 prepare-pg-worker:
 	$(PREPARE_PG_WORKER_CMD)
+
+print-pgtestkit-version:
+	@printf '%s\n' "$(PGTESTKIT_VERSION)"
 
 TS_WORKSPACES := frontend-pwa packages/tokens packages/types
 PNPM_LOCK_FILE := pnpm-lock.yaml

@@ -1,9 +1,7 @@
 """Contract tests for how CI obtains its executables and places its jobs.
 
-CI must not compile a tool it could download. Every installer here is a
-version-pinned, checksum-verified distribution, every job that needs a tool
-installs it before its first use, and jobs that are not builds stay on
-GitHub-hosted runners.
+Every installer is version-pinned and checksum-verified, tools are installed
+before first use, and non-build jobs stay on GitHub-hosted runners.
 """
 
 from __future__ import annotations
@@ -41,19 +39,17 @@ BUILD_INSTALLER_ORDER = (
     ("Install workflow linters", "Workflow lint"),
     ("Install Whitaker", "Whitaker lint"),
     ("Install nextest", "Rust tests"),
-    # pg_worker now arrives through `cargo binstall`, which setup-rust
-    # installs, so the toolchain step is a hard prerequisite rather than a
-    # convention. The old `cargo install` needed only cargo itself.
-    ("Install Rust toolchain", "Install pg_worker binary"),
-    ("Install pg_worker binary", "Rust tests"),
+    # pgtestkit and sibling pg_worker arrive through `cargo binstall`, which
+    # setup-rust installs, so the toolchain is a hard prerequisite; the old
+    # `cargo install` needed only cargo itself.
+    ("Install Rust toolchain", "Install pgtestkit"),
+    ("Install pgtestkit", "Rust tests"),
     ("Restore PostgreSQL embedded binaries", "Warm PostgreSQL embedded binary cache"),
 )
 
-# Since 2026-09-17 the five steps above from `Install nextest` onwards run only
-# on the Dependabot lane, guarded by `github.actor == 'dependabot[bot]'`. The
-# ordering they assert is unchanged: all five carry the same guard, so they are
-# present or absent together and an installer still precedes its consumer
-# whenever either runs. `duplicate_test_lane_test.py` owns the guard itself.
+# Since 2026-09-17 the five steps from `Install nextest` onwards run only on the
+# Dependabot lane, guarded by `github.actor == 'dependabot[bot]'`. The ordering
+# is unchanged; `duplicate_test_lane_test.py` owns the guard itself.
 
 _SHARED_ACTION_REFERENCE = re.compile(
     r"leynos/shared-actions/(?P<path>[^@\s]+)@(?P<ref>\S+)"
@@ -191,12 +187,11 @@ def test_global_bun_and_uv_installs_are_version_pinned() -> None:
 
 
 def test_no_source_build_remains_in_the_makefile() -> None:
-    """Nothing in CI is compiled from source, including pg_worker.
+    """Nothing in CI is compiled from source, including pgtestkit's binaries.
 
-    `cargo install --list` is a query rather than an installation, and the
-    pg_worker pin probe uses it, so it is the one form allowed here.
-    pg-embed-setup-unpriv published checksum-verified archives from v0.5.2 and
-    the last source build went with them.
+    pgtestkit publishes checksum-verified release archives carrying both
+    `pgtestkit` and `pg_worker`; `prepare-pg-worker` fetches that archive
+    through `cargo binstall` instead of compiling either binary.
     """
     makefile = inv.MAKEFILE_PATH.read_text(encoding="utf-8")
     occurrences = [
@@ -212,10 +207,8 @@ def test_no_source_build_remains_in_the_makefile() -> None:
 def test_the_pg_worker_install_cannot_fall_back_to_compiling() -> None:
     """`cargo binstall` compiles unless the strategy list forbids it.
 
-    The Makefile is outside the workflow-step scan that guards the same thing
-    in CI, so it needs its own assertion rather than inheriting one. Line
-    continuations are joined first: the strategy list sits on its own line, so
-    a per-line check would report the invocation as unguarded.
+    The Makefile is outside the workflow-step scan. Join line continuations
+    first, because the strategy list sits on its own line.
     """
     makefile = inv.MAKEFILE_PATH.read_text(encoding="utf-8")
     installs = [
@@ -223,57 +216,64 @@ def test_the_pg_worker_install_cannot_fall_back_to_compiling() -> None:
         for line in makefile.replace("\\\n", " ").splitlines()
         if "cargo binstall" in line and not line.lstrip().startswith("#")
     ]
-    assert installs, "the Makefile must install pg_worker from a release archive"
+    assert installs, "the Makefile must install pgtestkit from a release archive"
     assert all(BINSTALL_FAIL_CLOSED in line for line in installs), (
         f"these invocations must pass {BINSTALL_FAIL_CLOSED}: {installs}"
     )
 
 
-def test_the_pg_worker_pin_is_probed_by_version_not_by_presence() -> None:
-    """A binary restored under an older pin must be replaced, not reused.
+def test_the_pgtestkit_pin_comes_from_the_lockfile() -> None:
+    """The helper version must match the library the tests link against.
 
-    `pg_worker` has no `--version` flag, so cargo's install manifest is the
-    only probe available. A `command -v` check would silently keep a stale
-    binary, which is the failure the tool cache makes most likely.
+    Deriving the version from `Cargo.lock` removes a second hand-maintained
+    pin that would otherwise drift from the crate dependency.
     """
     makefile = inv.MAKEFILE_PATH.read_text(encoding="utf-8")
-    assert "PG_EMBED_SETUP_UNPRIV_VERSION ?=" in makefile, (
-        "the pg_worker pin must live in the Makefile"
+    assert 'name = \\"pgtestkit\\"' in makefile, (
+        "the pgtestkit pin must be derived from Cargo.lock"
     )
-    assert 'grep -qx "pg-embed-setup-unpriv v$(PG_EMBED_SETUP_UNPRIV_VERSION):"' in (
-        makefile
-    ), "the probe must match the pinned version exactly, not merely the binary"
-    # The manifest and the file live in different cache archives, so either can
-    # arrive without the other. A manifest naming the pinned version with the
-    # binary missing sends the copy to a path that is not there.
-    assert '[ -x "$$pinned" ] &&' in makefile, (
-        "the probe must confirm the binary exists, not only that cargo recorded it"
+    assert "PGTESTKIT_VERSION" in makefile, (
+        "the derived pgtestkit version must have a Make variable"
     )
-    # binstall consults the same manifest the probe just rejected, so without
-    # --force it is a no-op in exactly the case the probe exists to repair.
-    # Match whole arguments rather than searching the line: `--force-exclude`
-    # elsewhere in the Makefile contains the string `--force` and would
-    # satisfy a substring check on its own.
+
+
+def test_the_pgtestkit_setup_and_sibling_worker_are_checked() -> None:
+    """The recipe checks the setup version and an executable sibling worker.
+
+    `pg_worker` has no version flag in 0.9.0, so the recipe compares
+    `pgtestkit --version` with the locked version and requires an executable
+    sibling `pg_worker` before copying it. A worker from an older release beside
+    a matching setup binary passes that sibling check (upstream issue #522).
+    """
+    makefile = inv.MAKEFILE_PATH.read_text(encoding="utf-8")
+    assert "--version" in makefile, "the probe must invoke `pgtestkit --version`"
+    assert '"pgtestkit $$expected"' in makefile, (
+        "the probe must compare `pgtestkit --version` with the locked version"
+    )
+    assert 'dirname "$$setup_path")/pg_worker' in makefile, (
+        "the worker must be taken from beside the verified setup binary"
+    )
     installs = [
         line
         for line in makefile.replace("\\\n", " ").splitlines()
         if "cargo binstall" in line and not line.lstrip().startswith("#")
     ]
-    assert installs, "the Makefile must invoke cargo binstall for pg_worker"
+    assert installs, "the Makefile must invoke cargo binstall for pgtestkit"
     unforced = [line for line in installs if "--force" not in line.split()]
     assert unforced == [], (
-        "the reinstall must override the manifest the probe rejected; these "
+        "the reinstall must override the state the probe rejected; these "
         f"invocations carry no bare --force argument: {unforced}"
     )
 
 
 def test_the_cargo_install_manifest_travels_with_the_binaries() -> None:
-    """The pg_worker probe reads the manifest, so it must be cached with them.
+    """cargo-binstall's install manifest must be cached with its binaries.
 
     An archive that restored `~/.cargo/bin` without `~/.cargo/.crates2.json`
-    would bring back the binary and lose the record of its version, so the
-    probe would miss and reinstall on every warm run. The failure is silent:
-    the job stays green and merely does the work again.
+    would bring back the binaries and lose the record of how they were
+    installed, leaving cargo-binstall unable to treat the cached pair as an
+    existing installation. The failure is silent: the job stays green and
+    merely does the installation work again.
     """
     offenders = [
         (filename, job_id, step.get("name"))
@@ -295,7 +295,7 @@ def test_the_pg_worker_install_is_authenticated() -> None:
     """
     for filename, job_id, job in inv.iter_jobs():
         for step in inv.job_steps(job):
-            if step.get("name") != "Install pg_worker binary":
+            if step.get("name") != "Install pgtestkit":
                 continue
             env = step.get("env")
             assert isinstance(env, dict), (

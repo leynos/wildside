@@ -2,7 +2,7 @@
 //!
 //! These tests verify that the Apalis-backed `RouteQueue` adapter correctly
 //! persists jobs to PostgreSQL storage and handles error conditions appropriately.
-//! Tests use `pg-embedded-setup-unpriv` for isolated database instances.
+//! Tests use the shared `pgtestkit` cluster fixture for isolated database instances.
 //!
 //! # Runtime Strategy
 //!
@@ -18,7 +18,8 @@ use backend::domain::jobs::retry::{JobRetryPolicy, JobRetryPolicyConfig};
 use backend::domain::ports::{JobDispatchError, NoOpRouteQueueMetrics, RouteQueue};
 use backend::outbound::queue::test_helpers::FailingQueueProvider;
 use backend::outbound::queue::{ApalisPostgresProvider, GenericApalisRouteQueue};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::{fixture, rstest};
 use rstest_bdd_macros::{given, scenario, then, when};
 use serde::{Deserialize, Serialize};
@@ -26,9 +27,7 @@ use sqlx::PgPool;
 use tokio::runtime::Runtime;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, embedded_postgres);
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+declare_test_support!(embedded_postgres);
 use support::embedded_postgres::provision_template_database;
 
 /// Simple test plan type for verifying queue behaviour.
@@ -94,10 +93,8 @@ fn with_context_async<F, R, U>(
 }
 
 fn setup_test_context() -> Result<TestContext, String> {
-    // Repair stale shared-cluster password state before acquiring the cluster.
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let runtime = Runtime::new().map_err(|err| err.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|e| e.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|e| e.to_string())?;
     let temp_db = provision_template_database(cluster).map_err(|err| err.to_string())?;
 
     let database_url = temp_db.url().to_string();
@@ -132,9 +129,9 @@ fn setup_test_context() -> Result<TestContext, String> {
 }
 
 #[fixture]
-fn world() -> Option<SharedContext> {
+fn world() -> SharedContext {
     match setup_test_context() {
-        Ok(ctx) => Some(Arc::new(Mutex::new(ctx))),
+        Ok(ctx) => Arc::new(Mutex::new(ctx)),
         Err(reason) => panic!("route_queue_apalis setup failed: {reason}"),
     }
 }
@@ -142,8 +139,7 @@ fn world() -> Option<SharedContext> {
 // -- Step definitions --
 
 #[given("a test database with Apalis storage initialized")]
-fn a_test_database_with_apalis_storage_initialized(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn a_test_database_with_apalis_storage_initialized(world: &SharedContext) {
     // Context setup already initialized the storage in the fixture.
     let ctx = world.lock().expect("context lock");
     assert!(ctx.queue.is_some(), "queue adapter should be initialized");
@@ -151,9 +147,7 @@ fn a_test_database_with_apalis_storage_initialized(world: &Option<SharedContext>
 }
 
 #[given("the queue adapter uses an invalid database connection")]
-fn the_queue_adapter_uses_an_invalid_database_connection(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
-
+fn the_queue_adapter_uses_an_invalid_database_connection(world: &SharedContext) {
     with_context_async(
         world,
         |ctx| ctx.runtime.handle().clone(),
@@ -227,38 +221,32 @@ fn enqueue_test_plan_with_name(world: &SharedContext, name: String) {
 }
 
 #[when("I enqueue a test plan")]
-fn i_enqueue_a_test_plan(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn i_enqueue_a_test_plan(world: &SharedContext) {
     enqueue_test_plan_with_name(world, "test-plan".to_string());
 }
 
 #[when("I enqueue the first test plan")]
-fn i_enqueue_the_first_test_plan(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn i_enqueue_the_first_test_plan(world: &SharedContext) {
     enqueue_test_plan_with_name(world, "first-plan".to_string());
 }
 
 #[when("I enqueue the second test plan")]
-fn i_enqueue_the_second_test_plan(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn i_enqueue_the_second_test_plan(world: &SharedContext) {
     enqueue_test_plan_with_name(world, "second-plan".to_string());
 }
 
 #[when("I enqueue the same test plan again")]
-fn i_enqueue_the_same_test_plan_again(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn i_enqueue_the_same_test_plan_again(world: &SharedContext) {
     enqueue_test_plan_with_name(world, "test-plan".to_string());
 }
 
 #[when("I attempt to enqueue a test plan")]
-fn i_attempt_to_enqueue_a_test_plan(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn i_attempt_to_enqueue_a_test_plan(world: &SharedContext) {
     enqueue_test_plan_with_name(world, "test-plan".to_string());
 }
 
 #[then("the enqueue operation succeeds")]
-fn the_enqueue_operation_succeeds(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn the_enqueue_operation_succeeds(world: &SharedContext) {
     let ctx = world.lock().expect("context lock");
     let last_result = ctx
         .enqueue_results
@@ -271,8 +259,7 @@ fn the_enqueue_operation_succeeds(world: &Option<SharedContext>) {
 }
 
 #[then("both enqueue operations succeed")]
-fn both_enqueue_operations_succeed(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn both_enqueue_operations_succeed(world: &SharedContext) {
     let ctx = world.lock().expect("context lock");
     assert_eq!(
         ctx.enqueue_results.len(),
@@ -288,8 +275,7 @@ fn both_enqueue_operations_succeed(world: &Option<SharedContext>) {
 }
 
 #[then("the enqueue operation fails with an unavailable error")]
-fn the_enqueue_operation_fails_with_an_unavailable_error(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn the_enqueue_operation_fails_with_an_unavailable_error(world: &SharedContext) {
     let ctx = world.lock().expect("context lock");
     let last_result = ctx
         .enqueue_results
@@ -331,8 +317,7 @@ fn fetch_last_plan_job_count(world: &SharedContext) -> i64 {
 }
 
 #[then("the plan is persisted in the queue storage")]
-fn the_plan_is_persisted_in_the_queue_storage(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn the_plan_is_persisted_in_the_queue_storage(world: &SharedContext) {
     let count = fetch_last_plan_job_count(world);
     assert!(
         count >= 1,
@@ -341,8 +326,7 @@ fn the_plan_is_persisted_in_the_queue_storage(world: &Option<SharedContext>) {
 }
 
 #[then("both plans are persisted as separate jobs")]
-fn both_plans_are_persisted_as_separate_jobs(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn both_plans_are_persisted_as_separate_jobs(world: &SharedContext) {
     with_context_async(
         world,
         |ctx| {
@@ -369,8 +353,7 @@ fn both_plans_are_persisted_as_separate_jobs(world: &Option<SharedContext>) {
 }
 
 #[then("two independent jobs exist in storage")]
-fn two_independent_jobs_exist_in_storage(world: &Option<SharedContext>) {
-    let Some(world) = world else { return };
+fn two_independent_jobs_exist_in_storage(world: &SharedContext) {
     let count = fetch_last_plan_job_count(world);
     assert_eq!(
         count, 2,
@@ -382,6 +365,6 @@ fn two_independent_jobs_exist_in_storage(world: &Option<SharedContext>) {
 
 #[scenario(path = "tests/features/route_queue_apalis.feature")]
 #[rstest]
-fn route_queue_apalis(world: Option<SharedContext>) {
-    assert!(world.is_some(), "route_queue_apalis: fixture setup failed");
+fn route_queue_apalis(world: SharedContext) {
+    drop(world);
 }

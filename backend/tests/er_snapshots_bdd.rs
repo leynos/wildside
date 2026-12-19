@@ -9,16 +9,14 @@ use backend::er_snapshots::{
 use backend::test_support::cap_fs::{path_exists, read_file_to_string, remove_directory};
 use backend::test_support::er_snapshots::FixtureMermaidRenderer;
 use cap_std::{ambient_authority, fs::Dir};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use support::cluster_skip::handle_cluster_setup_failure;
+declare_test_support!(embedded_postgres);
 use support::embedded_postgres::provision_template_database;
 
 #[derive(Debug)]
@@ -28,7 +26,6 @@ struct SnapshotWorld {
     result: Option<Result<SnapshotArtifacts, SnapshotGenerationError>>,
     first_mermaid: Option<String>,
     second_mermaid: Option<String>,
-    setup_error: Option<String>,
 }
 
 impl SnapshotWorld {
@@ -39,27 +36,7 @@ impl SnapshotWorld {
             result: None,
             first_mermaid: None,
             second_mermaid: None,
-            setup_error: None,
         }
-    }
-
-    fn skipped(reason: String) -> Self {
-        let output_dir = std::env::temp_dir().join(format!(
-            "backend-er-snapshots-bdd-skip-{}",
-            Uuid::new_v4().simple()
-        ));
-        Self {
-            database: None,
-            output_dir,
-            result: None,
-            first_mermaid: None,
-            second_mermaid: None,
-            setup_error: Some(reason),
-        }
-    }
-
-    fn is_skipped(&self) -> bool {
-        self.setup_error.is_some()
     }
 }
 
@@ -89,37 +66,10 @@ fn run_snapshot_generation(
     generate_from_database_url(database_url, renderer, &request)
 }
 
-fn skip_if_needed(world: &SnapshotWorld) -> bool {
-    if world.is_skipped() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        true
-    } else {
-        false
-    }
-}
-
 #[fixture]
 fn world() -> SnapshotWorld {
-    if let Err(error) = ensure_stable_cluster_environment() {
-        let message = error.to_string();
-        let _: Option<()> = handle_cluster_setup_failure(&message);
-        return SnapshotWorld::skipped(message);
-    }
-    let cluster = match bootstrap_shared_cluster() {
-        Ok(cluster) => cluster,
-        Err(reason) => {
-            let message = reason.to_string();
-            let _: Option<()> = handle_cluster_setup_failure(&message);
-            return SnapshotWorld::skipped(message);
-        }
-    };
-    let database = match provision_template_database(cluster).map_err(|error| error.to_string()) {
-        Ok(database) => database,
-        Err(reason) => {
-            let _: Option<()> = handle_cluster_setup_failure(reason.clone());
-            return SnapshotWorld::skipped(reason);
-        }
-    };
+    let cluster = shared_cluster_handle().expect("shared test cluster");
+    let database = provision_template_database(cluster).expect("template database");
 
     let output_dir = std::env::temp_dir().join(format!(
         "backend-er-snapshots-bdd-{}",
@@ -138,10 +88,6 @@ fn a_migration_backed_temporary_database(world: &mut SnapshotWorld) {
 
 #[given("an empty ER snapshot output directory")]
 fn an_empty_er_snapshot_output_directory(world: &mut SnapshotWorld) {
-    if skip_if_needed(world) {
-        return;
-    }
-
     if path_exists(&world.output_dir) {
         remove_directory(&world.output_dir).expect("clear output dir");
     }
@@ -151,20 +97,12 @@ fn an_empty_er_snapshot_output_directory(world: &mut SnapshotWorld) {
 
 #[when("ER snapshots are generated")]
 fn er_snapshots_are_generated(world: &mut SnapshotWorld) {
-    if skip_if_needed(world) {
-        return;
-    }
-
     let renderer = FixtureMermaidRenderer::default();
     world.result = Some(run_snapshot_generation(world, &renderer, true));
 }
 
 #[when("ER snapshots are generated with a missing renderer command")]
 fn er_snapshots_are_generated_with_a_missing_renderer_command(world: &mut SnapshotWorld) {
-    if skip_if_needed(world) {
-        return;
-    }
-
     let renderer =
         CommandMermaidRenderer::new("command-that-does-not-exist", std::iter::empty::<&str>());
     world.result = Some(run_snapshot_generation(world, &renderer, true));
@@ -172,10 +110,6 @@ fn er_snapshots_are_generated_with_a_missing_renderer_command(world: &mut Snapsh
 
 #[when("ER snapshots are generated twice")]
 fn er_snapshots_are_generated_twice(world: &mut SnapshotWorld) {
-    if skip_if_needed(world) {
-        return;
-    }
-
     let renderer = FixtureMermaidRenderer::default();
     let first =
         run_snapshot_generation(world, &renderer, false).expect("first generation should succeed");
@@ -190,10 +124,6 @@ fn er_snapshots_are_generated_twice(world: &mut SnapshotWorld) {
 
 #[then("Mermaid and SVG snapshot files are created")]
 fn mermaid_and_svg_snapshot_files_are_created(world: &mut SnapshotWorld) {
-    if skip_if_needed(world) {
-        return;
-    }
-
     let result = world
         .result
         .take()
@@ -210,10 +140,6 @@ fn mermaid_and_svg_snapshot_files_are_created(world: &mut SnapshotWorld) {
 
 #[then("generation fails with a renderer error")]
 fn generation_fails_with_a_renderer_error(world: &mut SnapshotWorld) {
-    if skip_if_needed(world) {
-        return;
-    }
-
     let error = world
         .result
         .take()
@@ -228,10 +154,6 @@ fn generation_fails_with_a_renderer_error(world: &mut SnapshotWorld) {
 
 #[then("no snapshot files are written")]
 fn no_snapshot_files_are_written(world: &mut SnapshotWorld) {
-    if skip_if_needed(world) {
-        return;
-    }
-
     assert!(!path_exists(
         world.output_dir.join("schema-baseline.mmd").as_path()
     ));
@@ -242,10 +164,6 @@ fn no_snapshot_files_are_written(world: &mut SnapshotWorld) {
 
 #[then("the Mermaid snapshot content is identical across runs")]
 fn the_mermaid_snapshot_content_is_identical_across_runs(world: &mut SnapshotWorld) {
-    if skip_if_needed(world) {
-        return;
-    }
-
     let first = world
         .first_mermaid
         .as_ref()
