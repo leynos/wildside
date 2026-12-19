@@ -94,9 +94,10 @@ test bootstrap a per-cluster slot under the shared root's `data` directory:
 `<root>/data/<pid>-<nanos>-<counter>/` with sibling `<name>.pgpass` and
 `<name>.lock` files. The next bootstrap sweeps dead slots whose owning process
 has exited: it stops any `postgres` server a dead owner orphaned and then
-removes the slot's data directory, password file and lock file.
-`TemporaryDatabase` guards drop their databases when tests finish, and the
-shared cluster shutdown hook stops the server on process exit.
+removes the slot's data directory, password file and lock file. If the server
+cannot be stopped or confirmed stopped, the sweep retains the slot and logs a
+warning. `TemporaryDatabase` guards drop their databases when tests finish, and
+the shared cluster shutdown hook stops the server on process exit.
 
 To clear dead test slots manually, stop the test processes that own them, then
 either let a test bootstrap run (it performs the sweep above) or stop any
@@ -109,7 +110,8 @@ on Linux or the configured `PG_EMBED_ROOT`. Do not remove the whole root or
 `<root>/data` itself: a setup-only cluster created by the `pgtestkit` CLI or
 `pgtestkit::run` lives directly in `<root>/data` with its password in the
 install tree, and removing the root would destroy it. Leaving dead slots in
-place is also safe because the next test bootstrap sweeps them.
+place is also safe; the next test bootstrap attempts to sweep them and retains
+any slot whose orphaned server it cannot stop.
 
 ## Troubleshooting
 
