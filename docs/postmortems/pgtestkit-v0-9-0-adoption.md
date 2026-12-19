@@ -21,11 +21,14 @@ follow-up work. Baseline revision: `7671ae9`; adoption branch:
   possible (upstream #522).
 - The measured `pgtestkit` suite is four times faster at `max-threads = 4`
   (272.2 s for 265 tests) than serialized (`1090.8 s` for the same 265 tests).
-  No equivalent local pre-adoption baseline was available because the retired
-  harness failed unprivileged on Rocky Linux 10 (issue #420); hosted baseline
-  timings are reported separately. A legacy Makefile default that serialized
-  every test process (`NEXTEST_TEST_THREADS=1`) was removed so the `pg-embed`
-  group bound can take effect locally.
+  A local pre-adoption baseline was captured after moving aside the stale
+  cross-project `/var/tmp/pg-embed-1000` state identified in issue #420: the
+  retired harness then passed the full suite (`2842 passed, 4 skipped` in
+  `1251.3 s` nextest) and its serialized `pg-embed` group summed to `1114.7 s`
+  for 1309 cases, of which 1126 were duplicated support-module tests. A legacy
+  Makefile default that serialized every test process
+  (`NEXTEST_TEST_THREADS=1`) was removed so the `pg-embed` group bound can take
+  effect locally.
 - The library's public API expresses the repository's requirements well, with
   three notable gaps: async database/template helpers are still blocking
   (upstream #515), `hash_directory` lives in a hidden module (upstream #525),
@@ -253,13 +256,24 @@ root where stated), an explicit `PG_VERSION_REQ='=16.10.0'`, and the compiled
 with 0.1 s polling, except where nextest's own summary is named; the sampler
 adds a small overhead and reports peak RSS over the sampled descendant tree.
 
-No local pre-adoption baseline was captured: the predecessor harness could not
-complete an unprivileged bootstrap on this Rocky Linux 10 host (issue #420), so
-the local tables compare `pgtestkit` configurations rather than old and new
-harnesses. The hosted baseline in the ExecPlan (`49652428142`; PR #659)
-includes hosted hardware, coverage instrumentation and compile steps; it is
-reported separately below and is not substituted for an equivalent local
-before/after measurement.
+The local pre-adoption baseline was captured on this host after the stale
+cross-project `/var/tmp/pg-embed-1000` state identified in issue #420 had been
+moved aside. The Rust source and harness were at baseline revision `7671ae9`;
+the only other working-tree changes were the front-end audit prerequisite later
+landed separately as PR #678, which does not touch the Rust suite. With the
+repository's then-default `NEXTEST_TEST_THREADS=1` and `pg-embed` group
+`max-threads = 1`, the retired harness (`pg-embed-setup-unpriv` 0.5.1 library
+with its 0.5.2 setup/worker binary and `postgresql_embedded` 0.20.2) completed
+`make test` twice: nextest reported `2842 passed, 4 skipped` in `1294.436 s` and
+`1251.318 s`. The new suite runs `1732 passed, 4 skipped` in `282.117 s` with
+no global cap and `max-threads = 4`. The suites are not identical: 1110 fewer
+cases run after the migration. The old run had 1143 cases absent from the new
+run (1080 starting `support::` from the deleted support modules plus 63 other
+retired harness cases), while the new run added 33 cases (30 copies of the
+support linkage test plus three architecture or UTC cases). The hosted baseline
+in the ExecPlan (`49652428142`; PR #659) includes hosted hardware, coverage
+instrumentation and compile steps; it is reported separately below and is not
+substituted for an equivalent local before/after measurement.
 
 ### Bootstrap and database provisioning
 
@@ -283,6 +297,17 @@ comparison point: Cargo injects the repository pin from `.cargo/config.toml`,
 but a direct test binary must be given the same environment explicitly.
 
 ### Whole PostgreSQL suite and nextest concurrency
+
+The retired-harness baseline also covered the whole PostgreSQL group. Its
+30-binary group contained 1309 test cases; summing nextest's per-test durations
+gives 1114.697 s: 183 functional cases took 1081.610 s and 1126 duplicated
+support-module cases took 33.087 s. Because the old configuration serialized
+the entire suite, that sum closely tracks the group's elapsed share of the
+1251.318 s whole-run wall time. The new harness's serialized `max-threads = 1`
+row below gives 1090.787 s for 265 cases: within about 2% of the old group
+total despite different test membership, so per-process cluster bootstrap did
+not impose a material serialized regression; the throughput gain comes from the
+four-way bound.
 
 | Configuration                 | Tests | nextest wall time | Peak tree RSS | Peak PostgreSQL RSS | Peak PG processes |
 | ----------------------------- | ----- | ----------------- | ------------- | ------------------- | ----------------- |
@@ -308,12 +333,14 @@ present after any configuration.
 
 The serialized `max-threads = 1` result reflects the expected cost of
 per-process clusters: each nextest test process bootstraps its own cluster
-because the shared handle is process-local. It was not compared directly with
-the retired shared-directory harness on this host because of issue #420. The
-measured four-way bound improves overall throughput relative to the same suite
-serialized while limiting descriptor and memory growth, and the `pg-embed`
-group keeps clusters isolated. Upstream #517 tracks sharing one cluster across
-nextest processes.
+because the shared handle is process-local. Its total is close to the cleared
+issue #420 baseline's serialized group total (1090.787 s for 265 cases versus
+1114.697 s for 1309 cases, 1126 of which were duplicated support tests). The
+retired shared-directory harness still required whole-suite serialization and
+retained cross-project `/var/tmp` state; the measured four-way bound improves
+overall throughput while limiting descriptor and memory growth, and the
+`pg-embed` group keeps clusters isolated. Upstream #517 tracks sharing one
+cluster across nextest processes.
 
 ### CI and worker-install context
 
@@ -323,8 +350,14 @@ took 22m25s, and PR #659 reported about 671 s of nextest wall time with about
 600 s in the serial `pg-embed` group. Those are hosted-runner measurements from
 the old harness; they include compile, coverage instrumentation, and
 worker/cache steps, so they are not directly comparable to the local test-only
-table above. The new hosted lane has not yet run on this branch at the time of
-writing; its duration is the remaining performance measurement.
+table above. On PR #677's pre-rebase head `8dad5db`, hosted run `50450057917`
+passed the `coverage` job in 15m01s (`Generate Rust coverage` step 14m02s,
+05:41:11–05:55:13) and `pagination-image` in 5m37s. Its `build` job failed
+after 1m12s only in the unrelated front-end Audit step, which the prerequisite
+audit fix resolved; the final head re-runs CI after that prerequisite lands.
+The coverage step was shorter than the old harness's 21m39s step, but test
+membership and hosted cache state differ, so this is context rather than a
+controlled comparison.
 
 `make prepare-pg-worker` took 0.056 s when reusing the installed setup binary
 and sibling worker and 2.245 s cold in an isolated `CARGO_HOME` (including
@@ -512,9 +545,12 @@ itself.
   configurable for users sharing a host.
 - #502: the dead `target/pg-embed-*` cleanup line was removed; the cache
   archive never carries `target/` and the new data root is outside `target/`.
-- #420: this Rocky Linux 10 host completed the full `pg-embed` group
-  unprivileged with a fresh cache; root/privileged and hosted mutation runs
-  remain unverified.
+- #420: the root cause was stale cross-project `/var/tmp/pg-embed-1000` state,
+  not a Rocky Linux 10 incompatibility. Once that state was moved aside, the
+  retired harness completed the full local suite (`2842 passed, 4 skipped` in
+  `1251.318 s` nextest) and the `pg-embed` group unprivileged. The adoption
+  removes the shared `/var/tmp` state entirely; root/privileged and hosted
+  mutation runs remain unverified.
 - #417 (Dependabot): superseded; the direct `postgresql_embedded` 0.20.2
   requirement is gone and `pgtestkit` carries 0.22.0 transitively.
 - `smallvec` 2.0.0-beta.4 is a deliberate lockfile pin to keep the Whitaker
@@ -649,9 +685,9 @@ itself.
 
 ## Remaining limitations
 
-- Hosted CI lane duration and mutation-testing runtime with `pgtestkit` 0.9.0
-  were not measured before this postmortem; local measurements exclude coverage
-  instrumentation and hosted-runner hardware.
+- Hosted coverage lane duration was measured on the pre-rebase PR head;
+  mutation-testing runtime with `pgtestkit` 0.9.0 was not measured. Local
+  measurements exclude coverage instrumentation and hosted-runner hardware.
 - The SIGKILL probe exercised one Linux single-process interruption and clean
   restart; other signals, concurrent interruptions, and watcher timing under
   extreme load were not stress-tested.

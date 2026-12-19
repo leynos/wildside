@@ -405,6 +405,16 @@ separately.
   no `share/timezone/UTC` or `UCT` directory, yet both the raw `postgres` and
   Diesel `SET TIME ZONE 'UTC'` checks pass; a fresh-cache test is stronger
   evidence than inspecting that directory.
+- (2026-12-19) The earlier belief that the retired harness could not run on
+  Rocky Linux 10 was wrong: issue #420 root-caused the failure to stale
+  cross-project `/var/tmp/pg-embed-1000` state. With that state moved aside,
+  the baseline revision completed `make test` twice (`2842 passed, 4 skipped` in
+  `1294.436 s` and `1251.318 s` nextest). The new suite's 1732 cases run in
+  `282.117 s`; 1080 old support-module copies and 63 other retired harness
+  cases were removed while 33 cases were added, so whole-suite wall times are
+  not a like-for-like comparison. The postmortem now records the cleared
+  baseline, the serialized `pg-embed` group comparison (`1114.697 s` old sum
+  versus `1090.787 s` new at `max-threads = 1`), and the four-way bound result.
 
 ## Decision log
 
@@ -478,6 +488,13 @@ separately.
   `make prepare-pg-worker` and export `target/pg_worker`, instead of keeping a
   second handwritten binstall command. This reuses the lockfile-derived
   `pgtestkit --version` check and executable-sibling worker check in every lane.
+- D14 (2026-12-19): Corrected the pre-adoption performance baseline after
+  issue #420's root cause (stale cross-project `/var/tmp/pg-embed-1000` state)
+  was cleared; the retired harness then completed the full local suite. The
+  postmortem now records both the whole-suite runs and the serialized
+  `pg-embed` group sum, with the removed duplicated support tests and
+  concurrency differences disclosed. The audit prerequisite for current `main`
+  was landed separately as PR #678 so this branch's review diff stays focused.
 
 ## Harness assessment
 
@@ -600,10 +617,15 @@ Invariants, obligations, methods and discharge evidence:
   using equivalent commands and record methodology, repetitions, variability
   and raw numbers. Non-vacuity: compare against baseline revision/run and
   include at least one workload where the library/process count differs; report
-  any regression rather than hiding it. The local pre-adoption harness could
-  not bootstrap unprivileged on this Rocky Linux 10 host (issue #420), so the
-  local comparison uses `pgtestkit` concurrency configurations and the hosted
-  baseline is reported separately with its limitations recorded.
+  any regression rather than hiding it. The retired harness's earlier local
+  failure was later root-caused in issue #420 to stale cross-project
+  `/var/tmp/pg-embed-1000` state, not Rocky Linux 10; after that state was
+  moved aside, the baseline recorded `2842 passed, 4 skipped` in `1251.318 s`
+  nextest and a `1114.7 s` serialized `pg-embed` group-duration sum. The
+  postmortem compares that baseline with the new harness and `max-threads = 4`
+  results, discloses the different test membership (1080 old support-module
+  cases and 63 other retired cases removed; 33 added) and concurrency, and
+  reports the hosted baseline separately with its limitations recorded.
 
 Axioms and residual gaps: third-party `pgtestkit`/`postgresql_embedded`/
 `postgresql_archive` documented behaviour is treated as an axiom; its real
@@ -813,11 +835,12 @@ Lessons learned:
   2.0.0-rc.2 (Rust 1.100), which Whitaker's dated nightly (rustc 1.98)
   rejected; pinning the compatible 2.0.0-beta.4 resolved the gate without
   changing toolchain pins.
-- No equivalent local pre-adoption benchmark could be captured because the
-  retired harness failed unprivileged bootstrap on this Rocky Linux 10 host
-  (issue #420). The postmortem therefore reports local `pgtestkit`
-  configuration measurements separately from the hosted baseline and states
-  this limitation.
+- The initial diagnosis of the retired harness's local failure was wrong:
+  issue #420 was stale cross-project shared state, not a Rocky Linux 10
+  incompatibility. After moving that state aside, the retired harness completed
+  the full suite, allowing a real local baseline. The postmortem records that
+  baseline, the different test membership, and the serialized and four-way
+  concurrency comparisons rather than asserting that no baseline existed.
 
 ## Revision note
 
@@ -846,3 +869,12 @@ Lessons learned:
   The final 31-binary `pg-embed` group benchmark passed 268 tests in
   `278.285 s` (sampler `280.729 s`; peak tree RSS 291.5 MiB, peak PostgreSQL
   RSS 184.3 MiB).
+- 2026-12-19: Corrected the pre-adoption performance baseline after issue #420
+  was root-caused to stale cross-project `/var/tmp/pg-embed-1000` state and
+  cleared. The retired harness completed the full local suite
+  (`2842 passed, 4 skipped` in `1251.318 s` nextest, repeat `1294.436 s`); the
+  postmortem now compares that cleared baseline with the new suite, discloses
+  the 1080 old support-module cases and 63 other retired cases removed (33
+  added), and records the serialized `pg-embed` group sums. The audit
+  prerequisite was placed in PR #678 on `main`, and this branch was rebased
+  onto it.

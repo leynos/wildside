@@ -1368,9 +1368,13 @@ preceding 265-test run) versus 1090.8 s serialized for 265 tests; four
 concurrent clusters peaked at 184.4 MiB PostgreSQL RSS and 303.2 MiB
 process-tree RSS in the 266-test run. After the review round added
 `er_snapshots_cli`, the final 31-binary group passed 268 tests in 278.3 s with
-peak 184.3 MiB PostgreSQL RSS and 291.5 MiB process-tree RSS. No local
-pre-adoption baseline was available because the retired harness failed on Rocky
-Linux 10 (issue #420); hosted baseline timings are not directly comparable. The
+peak 184.3 MiB PostgreSQL RSS and 291.5 MiB process-tree RSS. After moving
+aside the stale cross-project `/var/tmp/pg-embed-1000` state identified in
+issue #420, the retired harness ran the full suite unprivileged
+(`2842 passed, 4 skipped` in 1251.3 s nextest; repeat 1294.4 s) and its
+serialized `pg-embed` group summed to 1114.7 s for 1309 cases, 1126 of which
+were duplicated support-module tests. The suites have different test membership
+and concurrency, so whole-suite timings are not a like-for-like comparison; the
 adoption postmortem records the methodology, environment and limitations (added
 alongside the adoption change). `make test-rust` does not default
 `NEXTEST_TEST_THREADS`; callers can still set it to cap the whole run.
