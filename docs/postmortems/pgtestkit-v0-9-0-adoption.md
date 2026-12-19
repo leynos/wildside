@@ -385,7 +385,7 @@ Gaps and ambiguities found during implementation:
   "your recorder" in one checklist item. Both are preserved verbatim because
   the import is pinned to immutable tag `v0.9.0`; the corrections are recorded
   in the
-  [provenance errata](pgtestkit-v0-9-0-provenance.md#errata-for-upstream-documentation).
+  [provenance errata](../pgtestkit-v0-9-0-provenance.md#errata-for-upstream-documentation).
 
 Documentation changes that would reduce friction for the next adopter are a
 single upgrade index across 0.5–0.9, an explicit process-concurrency section,
