@@ -93,19 +93,23 @@ databases stay in the test clusters that created them. `pgtestkit` gives each
 test bootstrap a per-cluster slot under the shared root's `data` directory:
 `<root>/data/<pid>-<nanos>-<counter>/` with sibling `<name>.pgpass` and
 `<name>.lock` files. The next bootstrap sweeps dead slots whose owning process
-has exited, removing their data directory, password file and lock file;
+has exited: it stops any `postgres` server a dead owner orphaned and then
+removes the slot's data directory, password file and lock file.
 `TemporaryDatabase` guards drop their databases when tests finish, and the
 shared cluster shutdown hook stops the server on process exit.
 
-To clear dead test slots manually, stop the test processes that own them and
-remove only those slot entries under `<root>/data`: each
-`<pid>-<nanos>-<counter>/` directory and its sibling `.pgpass` and `.lock`
-files. The shared root defaults to `/var/tmp/pg-embed-<uid>` on Linux or the
-configured `PG_EMBED_ROOT`. Do not remove the whole root or `<root>/data`
-itself: a setup-only cluster created by the `pgtestkit` CLI or `pgtestkit::run`
-lives directly in `<root>/data` with its password in the install tree, and
-removing the root would destroy it. Leaving dead slots in place is also safe
-because the next test bootstrap sweeps them.
+To clear dead test slots manually, stop the test processes that own them, then
+either let a test bootstrap run (it performs the sweep above) or stop any
+remaining server belonging to the slot before removing its entries under
+`<root>/data`: the `<pid>-<nanos>-<counter>/` directory and its sibling
+`.pgpass` and `.lock` files. Do not remove a slot's lock file while its server
+is still running, because the next bootstrap needs the slot record to find and
+stop an orphaned server. The shared root defaults to `/var/tmp/pg-embed-<uid>`
+on Linux or the configured `PG_EMBED_ROOT`. Do not remove the whole root or
+`<root>/data` itself: a setup-only cluster created by the `pgtestkit` CLI or
+`pgtestkit::run` lives directly in `<root>/data` with its password in the
+install tree, and removing the root would destroy it. Leaving dead slots in
+place is also safe because the next test bootstrap sweeps them.
 
 ## Troubleshooting
 
