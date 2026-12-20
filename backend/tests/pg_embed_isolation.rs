@@ -38,11 +38,24 @@ fn shared_cluster_or_panic() -> &'static ClusterHandle {
     }
 }
 
-fn connect_database(url: &str, label: &str) -> Client {
+/// Connection target named in panic diagnostics.
+#[derive(Clone, Copy)]
+struct ConnectionLabel(&'static str);
+
+impl ConnectionLabel {
+    const ADMIN_DATABASE: Self = Self("admin database");
+    const TEMPLATE_DATABASE: Self = Self("template database");
+    const FIRST_TEMPORARY_DATABASE: Self = Self("db one");
+    const SECOND_TEMPORARY_DATABASE: Self = Self("db two");
+    const SHARED_CLUSTER: Self = Self("shared cluster");
+}
+
+fn connect_database(url: &str, label: ConnectionLabel) -> Client {
     match Client::connect(url, NoTls) {
         Ok(client) => client,
         Err(err) => panic!(
-            "failed to connect to {label}: {}",
+            "failed to connect to {}: {}",
+            label.0,
             format_postgres_error(&err)
         ),
     }
@@ -65,7 +78,7 @@ fn assert_template_database_registered(
     );
 
     let template_url = cluster.connection().database_url(template_name);
-    let mut template_client = connect_database(&template_url, "template database");
+    let mut template_client = connect_database(&template_url, ConnectionLabel::TEMPLATE_DATABASE);
     let row = template_client
         .query_one(
             concat!(
@@ -112,39 +125,26 @@ fn assert_database_absent(admin: &mut Client, database_name: &str) {
 #[test]
 fn temporary_databases_are_isolated_from_template() {
     let cluster = shared_cluster_or_panic();
-    let db_one = match provision_template_database(cluster) {
-        Ok(db) => db,
-        Err(err) => {
-            panic!("Test cluster setup failed: {err}");
-        }
-    };
-    let db_two = match provision_template_database(cluster) {
-        Ok(db) => db,
-        Err(err) => {
-            panic!("Test cluster setup failed: {err}");
-        }
-    };
+    let db_one = provision_template_database(cluster).expect("Test cluster setup failed");
+    let db_two = provision_template_database(cluster).expect("Test cluster setup failed");
 
     let template_name = template_database_name().expect("derive template database name");
     let admin_url = cluster.connection().database_url("postgres");
-    let mut admin = connect_database(&admin_url, "admin database");
+    let mut admin = connect_database(&admin_url, ConnectionLabel::ADMIN_DATABASE);
     assert_template_database_registered(&mut admin, cluster, &template_name);
     for database_name in [db_one.name(), db_two.name()] {
         assert_database_exists(&mut admin, database_name);
     }
 
-    let mut client_one = connect_database(db_one.url(), "db one");
-    match client_one.batch_execute(concat!(
-        "CREATE TABLE isolation_test (id INT PRIMARY KEY, value TEXT);",
-        "INSERT INTO isolation_test (id, value) VALUES (1, 'alpha');"
-    )) {
-        Ok(()) => {}
-        Err(err) => {
-            panic!("failed to seed db one: {}", format_postgres_error(&err));
-        }
-    }
+    let mut client_one = connect_database(db_one.url(), ConnectionLabel::FIRST_TEMPORARY_DATABASE);
+    client_one
+        .batch_execute(concat!(
+            "CREATE TABLE isolation_test (id INT PRIMARY KEY, value TEXT);",
+            "INSERT INTO isolation_test (id, value) VALUES (1, 'alpha');"
+        ))
+        .expect("seed db one");
 
-    let mut client_two = connect_database(db_two.url(), "db two");
+    let mut client_two = connect_database(db_two.url(), ConnectionLabel::SECOND_TEMPORARY_DATABASE);
     let err = client_two
         .query("SELECT value FROM isolation_test", &[])
         .expect_err("db two should not see tables created in db one");
@@ -257,15 +257,7 @@ fn shared_cluster_accepts_the_utc_timezone() {
     let cluster = shared_cluster_or_panic();
 
     let url = cluster.connection().database_url("postgres");
-    let mut client = match Client::connect(&url, NoTls) {
-        Ok(client) => client,
-        Err(err) => {
-            panic!(
-                "failed to connect to the shared cluster: {}",
-                format_postgres_error(&err)
-            );
-        }
-    };
+    let mut client = connect_database(&url, ConnectionLabel::SHARED_CLUSTER);
     client
         .batch_execute("SET TIME ZONE 'UTC'")
         .expect("shared cluster must accept the UTC timezone");
@@ -335,9 +327,18 @@ fn fixture_backed_test_bootstraps_the_shared_cluster(fixture_cluster: &'static C
     );
 }
 
+/// Test invoked in a child with no worker on PATH or in the environment.
+#[derive(Clone, Copy)]
+struct ChildTest(&'static str);
+
+impl ChildTest {
+    const REPRESENTATIVE: Self = Self("shared_cluster_accepts_the_utc_timezone");
+    const FIXTURE_BACKED: Self = Self("fixture_backed_test_bootstraps_the_shared_cluster");
+}
+
 /// Runs one named test from this binary in a child with no worker on PATH or
 /// in the environment.
-fn run_child_test_without_worker(test_name: &str) -> TestResult<Output> {
+fn run_child_test_without_worker(child_test: ChildTest) -> TestResult<Output> {
     let dir = tempfile::tempdir()?;
     let empty_path = dir.path().join("empty-bin");
     let home = dir.path().join("home");
@@ -347,7 +348,7 @@ fn run_child_test_without_worker(test_name: &str) -> TestResult<Output> {
         Dir::create_ambient_dir_all(path, ambient_authority())?;
     }
     let output = Command::new(std::env::current_exe()?)
-        .args(["--exact", test_name, "--nocapture"])
+        .args(["--exact", child_test.0, "--nocapture"])
         .env_clear()
         .env("PATH", empty_path)
         .env("HOME", home)
@@ -358,7 +359,8 @@ fn run_child_test_without_worker(test_name: &str) -> TestResult<Output> {
     Ok(output)
 }
 
-fn assert_missing_worker_failure(output: &Output, test_name: &str) {
+fn assert_missing_worker_failure(output: &Output, child_test: ChildTest) {
+    let test_name = child_test.0;
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         !output.status.success(),
@@ -380,16 +382,16 @@ fn assert_missing_worker_failure(output: &Output, test_name: &str) {
 
 #[test]
 fn missing_worker_fails_the_representative_postgres_test() -> TestResult {
-    let test_name = "shared_cluster_accepts_the_utc_timezone";
-    let output = run_child_test_without_worker(test_name)?;
-    assert_missing_worker_failure(&output, test_name);
+    let child_test = ChildTest::REPRESENTATIVE;
+    let output = run_child_test_without_worker(child_test)?;
+    assert_missing_worker_failure(&output, child_test);
     Ok(())
 }
 
 #[test]
 fn missing_worker_fails_the_fixture_backed_test() -> TestResult {
-    let test_name = "fixture_backed_test_bootstraps_the_shared_cluster";
-    let output = run_child_test_without_worker(test_name)?;
-    assert_missing_worker_failure(&output, test_name);
+    let child_test = ChildTest::FIXTURE_BACKED;
+    let output = run_child_test_without_worker(child_test)?;
+    assert_missing_worker_failure(&output, child_test);
     Ok(())
 }

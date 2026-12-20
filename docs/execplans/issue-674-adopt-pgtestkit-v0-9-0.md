@@ -616,6 +616,13 @@ adoption work.
   dead-code warnings without lint suppressions or artificial references. The
   template test checks the digest-named template database and its migrated
   schema instead of the `datistemplate` flag that `pgtestkit` does not set.
+- D17 (2026-12-20): Cleared the hosted CodeScene
+  `String Heavy Function Arguments` finding in
+  `backend/tests/pg_embed_isolation.rs` by replacing free-form connection
+  labels and child-test names with typed `ConnectionLabel` and `ChildTest`
+  wrappers and consolidating duplicated setup assertions. The file remains
+  within the 400-line limit at 397 lines; local `cs review` reports score 10.0
+  with no findings.
 
 ## Harness assessment
 
@@ -976,9 +983,17 @@ The implementation delivered the issue #674 scope on the adoption branch:
   `make test-frontend`, `make test-workflow-contracts`
   (`679 passed, 4 skipped`), `make test-scripts` (`142 passed, 13 skipped`),
   `make test-lint-actions` (`14 passed`), `make check-fmt`, `make markdownlint`
-  and `make nixie` all exited 0. The 60-test drop from `1732` to `1682` is the
-  removed linkage-only `embedded_postgres` test module (two tests in each of 30
-  binaries) plus 10 added behavioural tests.
+  and `make nixie` all exited 0. After the CodeScene repair, a warm-cache rerun
+  on the final tree passed `make lint` (187 s), `make test-rust` (501 s; nextest
+  `1682 passed, 4 skipped` in `277.936 s`; compile-fail binaries `1 passed` in
+  50.09 s, 56.06 s, 55.07 s and 34.91 s), `make check-fmt` (3 s),
+  `make markdownlint` (24 s), `make nixie` (5 s), `make typecheck` (5 s),
+  workflow contracts (`679 passed, 4 skipped`, 57.10 s), scripts
+  (`142 passed, 13 skipped`, 8.94 s), lint-actions (`14 passed`, 4.63 s) and
+  frontend (exit 0); targeted fresh-cache `pg_embed_isolation` passed
+  `12 passed, 0 skipped` in 4.087 s. The 60-test drop from `1732` to `1682` is
+  the removed linkage-only `embedded_postgres` test module (two tests in each
+  of 30 binaries) plus 10 added behavioural tests.
 - The pre-ready assessments and pre-merge review were addressed in the
   2026-12-20 repair round: the snapshot CLI child now forwards the runner's
   binary-cache and embedded-root paths with a child-boundary test; helper
@@ -1048,3 +1063,16 @@ Lessons learned:
   added), and records the serialized `pg-embed` group sums. The audit
   prerequisite was placed in PR #678 on `main`, and this branch was rebased
   onto it.
+- 2026-12-20: Resolved the hosted CodeScene `String Heavy Function Arguments`
+  finding introduced in `backend/tests/pg_embed_isolation.rs` by commit
+  `ca7db972` using typed `ConnectionLabel` and `ChildTest` wrappers and
+  consolidating duplicated test setup; local `cs review` reports score 10.0
+  with no findings. The final tree passed the full local gate set:
+  `make check-fmt` 3 s, `make markdownlint` 24 s (158 files, 0 errors),
+  `make nixie` 5 s, `make lint` 187 s, `make typecheck` 5 s, `make test-rust`
+  501 s (nextest `1682 passed, 4 skipped` in `277.936 s`; compile-fail binaries
+  50.09 s, 56.06 s, 55.07 s and 34.91 s), workflow contracts
+  `679 passed, 4 skipped` in 57.10 s, scripts `142 passed, 13 skipped` in 8.94
+  s, lint-actions `14 passed` in 4.63 s, and frontend exit 0. A targeted
+  fresh-cache `pg_embed_isolation` run passed `12 passed, 0 skipped` in 4.087
+  s. Hosted CI on the final head and candidate-bound assessment renewal follow.
