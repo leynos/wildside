@@ -1483,6 +1483,19 @@ Three pieces cooperate here:
   compiles only the support code it lists. Referencing an unregistered module
   name fails during macro expansion rather than expanding to nothing.
 
+- **`postgres_error` marker** is opt-in. Declaring it in
+  `declare_test_support!` exposes `format_postgres_error` from
+  `backend/tests/support/mod.rs` to the binary, for example:
+
+  ```rust
+  declare_test_support!(embedded_postgres, postgres_error);
+  ```
+
+  Binaries that never format a PostgreSQL error must not declare the marker, so
+  unused-import and dead-code warnings stay absent without lint suppressions.
+  See the marker comment in
+  [`entrypoint.rs`](../backend/tests/support/entrypoint.rs#L29).
+
 - **`trybuild-tests` feature** (`backend/Cargo.toml`) gates the crate's
   compile-fail coverage: `backend/tests/declare_test_support_compile_fail.rs`
   asserts an unknown `@module` name produces a clear diagnostic, and
