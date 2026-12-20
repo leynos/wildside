@@ -357,9 +357,11 @@ adoption work.
   `pagination-image` (6m16s), with CodeScene and Gecko success. PR #677 is open
   in draft with the issue, postmortem and Lody session links. Both pre-ready
   assessments and the pre-merge review findings were answered in the repair
-  round recorded below; the repaired tree passed the local gates, and its
-  hosted CI, renewed assessments and merge are the remaining lifecycle steps
-  tracked on the pull request.
+  round recorded below; hosted run `50593849231` on `22ddcb3` passed `build`,
+  `coverage`, `pagination-image`, CodeScene and Gecko. The final guard-cleanup
+  and documentation repairs passed the full local gate set; hosted CI on that
+  head, renewed assessments and merge are the remaining lifecycle steps tracked
+  on the pull request.
 
 ## Surprises & discoveries
 
@@ -623,6 +625,14 @@ adoption work.
   wrappers and consolidating duplicated setup assertions. The file remains
   within the 400-line limit at 397 lines; local `cs review` reports score 10.0
   with no findings.
+- D18 (2026-12-20): Closed the remaining assessment gap by adding
+  `temporary_database_guard_drop_removes_the_database`, which drops a
+  `TemporaryDatabase` guard without calling `drop_database()` and verifies the
+  database is absent, and consolidated database presence checks into
+  `assert_database_presence`. Documented the opt-in `postgres_error` marker in
+  `docs/developers-guide.md`, resolving the pre-merge Developer Documentation
+  warning without lint suppressions. The targeted fresh-cache
+  `pg_embed_isolation` run passed `13 passed, 0 skipped` in 4.619 s.
 
 ## Harness assessment
 
@@ -984,16 +994,32 @@ The implementation delivered the issue #674 scope on the adoption branch:
   (`679 passed, 4 skipped`), `make test-scripts` (`142 passed, 13 skipped`),
   `make test-lint-actions` (`14 passed`), `make check-fmt`, `make markdownlint`
   and `make nixie` all exited 0. After the CodeScene repair, a warm-cache rerun
-  on the final tree passed `make lint` (187 s), `make test-rust` (501 s; nextest
-  `1682 passed, 4 skipped` in `277.936 s`; compile-fail binaries `1 passed` in
-  50.09 s, 56.06 s, 55.07 s and 34.91 s), `make check-fmt` (3 s),
+  on the `22ddcb3` tree passed `make lint` (187 s), `make test-rust` (501 s;
+  nextest `1682 passed, 4 skipped` in `277.936 s`; compile-fail binaries
+  `1 passed` in 50.09 s, 56.06 s, 55.07 s and 34.91 s), `make check-fmt` (3 s),
   `make markdownlint` (24 s), `make nixie` (5 s), `make typecheck` (5 s),
   workflow contracts (`679 passed, 4 skipped`, 57.10 s), scripts
   (`142 passed, 13 skipped`, 8.94 s), lint-actions (`14 passed`, 4.63 s) and
   frontend (exit 0); targeted fresh-cache `pg_embed_isolation` passed
-  `12 passed, 0 skipped` in 4.087 s. The 60-test drop from `1732` to `1682` is
-  the removed linkage-only `embedded_postgres` test module (two tests in each
-  of 30 binaries) plus 10 added behavioural tests.
+  `12 passed, 0 skipped` in 4.087 s. Hosted run `50593849231` on `22ddcb3`
+  passed `build`, `coverage`, `pagination-image`, CodeScene and Gecko. After
+  adding the guard-drop cleanup test and documenting the opt-in
+  `postgres_error` marker, the final candidate passed `make check-fmt` (2 s),
+  `make markdownlint` (19 s; spelling gate unchanged, 158 files, 0 errors),
+  `make nixie` (2 s), `make lint` (1187 s; the first attempt was stopped by the
+  background command limit after `cargo doc` and Clippy passed and the warm
+  rerun passed all stages), `make typecheck` (4 s), `make test-rust` (2342 s;
+  nextest `1683 passed, 4 skipped` in `285.975 s`, four compile-fail binaries
+  `1 passed` each), `make test-workflow-contracts` (`679 passed, 4 skipped`, 75
+  s), `make test-scripts` (`142 passed, 13 skipped`, 18 s),
+  `make test-lint-actions` (`14 passed`, 7 s) and `make test-frontend` (15 s;
+  vitest `92 passed`, Bun `170 passed, 0 failed`, tokens `3 passed`). The
+  targeted fresh-cache `pg_embed_isolation` run passed `13 passed, 0 skipped`
+  in 4.619 s. The 60-test drop from `1732` to `1682` is the removed linkage-only
+  `embedded_postgres` test module (two tests in each of 30 binaries) plus 10
+  added behavioural tests; the final guard-drop test brings the nextest total to
+  `1683` and the added-test count to 11. Hosted CI on the final head,
+  candidate-bound assessment renewal and merge follow.
 - The pre-ready assessments and pre-merge review were addressed in the
   2026-12-20 repair round: the snapshot CLI child now forwards the runner's
   binary-cache and embedded-root paths with a child-boundary test; helper
@@ -1076,3 +1102,18 @@ Lessons learned:
   s, lint-actions `14 passed` in 4.63 s, and frontend exit 0. A targeted
   fresh-cache `pg_embed_isolation` run passed `12 passed, 0 skipped` in 4.087
   s. Hosted CI on the final head and candidate-bound assessment renewal follow.
+- 2026-12-20: Added `temporary_database_guard_drop_removes_the_database` to
+  prove automatic `TemporaryDatabase` guard cleanup without an explicit
+  `drop_database()` call, consolidated `assert_database_presence`, and
+  documented the opt-in `postgres_error` marker in `docs/developers-guide.md`
+  (commit `40d6678`), resolving the pre-merge Developer Documentation warning.
+  The final candidate passed the full local gate set: `make check-fmt` 2 s,
+  `make markdownlint` 19 s (158 files, 0 errors), `make nixie` 2 s, `make lint`
+  1187 s (warm rerun after the first attempt was stopped by the background
+  command limit), `make typecheck` 4 s, `make test-rust` 2342 s (nextest
+  `1683 passed, 4 skipped` in `285.975 s`; four compile-fail binaries
+  `1 passed` each), workflow contracts `679 passed, 4 skipped` in 75 s, scripts
+  `142 passed, 13 skipped` in 18 s, lint-actions `14 passed` in 7 s, and
+  frontend 15 s (vitest `92 passed`, Bun `170 passed, 0 failed`, tokens
+  `3 passed`). Targeted fresh-cache `pg_embed_isolation` passed
+  `13 passed, 0 skipped` in 4.619 s.

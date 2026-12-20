@@ -96,29 +96,17 @@ fn assert_template_database_registered(
     );
 }
 
-fn assert_database_exists(admin: &mut Client, database_name: &str) {
+fn assert_database_presence(admin: &mut Client, database_name: &str, should_exist: bool) {
     let row = admin
         .query_opt(
             "SELECT 1 FROM pg_database WHERE datname = $1",
             &[&database_name],
         )
-        .expect("query temporary database row");
-    assert!(
+        .expect("query database row");
+    assert_eq!(
         row.is_some(),
-        "temporary database {database_name} must exist alongside the shared template"
-    );
-}
-
-fn assert_database_absent(admin: &mut Client, database_name: &str) {
-    let row = admin
-        .query_opt(
-            "SELECT 1 FROM pg_database WHERE datname = $1",
-            &[&database_name],
-        )
-        .expect("query dropped database row");
-    assert!(
-        row.is_none(),
-        "temporary database {database_name} must be removed when its guard is dropped"
+        should_exist,
+        "database {database_name} presence must be {should_exist}"
     );
 }
 
@@ -133,7 +121,7 @@ fn temporary_databases_are_isolated_from_template() {
     let mut admin = connect_database(&admin_url, ConnectionLabel::ADMIN_DATABASE);
     assert_template_database_registered(&mut admin, cluster, &template_name);
     for database_name in [db_one.name(), db_two.name()] {
-        assert_database_exists(&mut admin, database_name);
+        assert_database_presence(&mut admin, database_name, true);
     }
 
     let mut client_one = connect_database(db_one.url(), ConnectionLabel::FIRST_TEMPORARY_DATABASE);
@@ -159,7 +147,19 @@ fn temporary_databases_are_isolated_from_template() {
     db_two
         .drop_database()
         .expect("dropping the temporary database guard must succeed");
-    assert_database_absent(&mut admin, &dropped_name);
+    assert_database_presence(&mut admin, &dropped_name, false);
+}
+
+#[test]
+fn temporary_database_guard_drop_removes_the_database() {
+    let cluster = shared_cluster_or_panic();
+    let database = provision_template_database(cluster).expect("Test cluster setup failed");
+    let database_name = database.name().to_owned();
+    let admin_url = cluster.connection().database_url("postgres");
+    let mut admin = connect_database(&admin_url, ConnectionLabel::ADMIN_DATABASE);
+    assert_database_presence(&mut admin, &database_name, true);
+    drop(database);
+    assert_database_presence(&mut admin, &database_name, false);
 }
 
 #[test]
