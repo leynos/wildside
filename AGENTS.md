@@ -260,10 +260,11 @@ project:
     workflows.
   - `make test` runs `make test-rust`, which first runs
     `make prepare-pg-worker`. That target derives the `pgtestkit` version from
-    `Cargo.lock`, verifies `pgtestkit --version` and a sibling `pg_worker`, and
-    either copies the verified worker to `target/pg_worker` or reinstalls the
-    matching release archive with fail-closed `cargo-binstall`; it fails rather
-    than using an unchecked binary. `test-rust` then runs
+    `Cargo.lock`, verifies `pgtestkit --version` and requires an executable
+    sibling `pg_worker` (which has no version query in 0.9.0), and either
+    copies that sibling to `target/pg_worker` or reinstalls the matching
+    release archive with fail-closed `cargo-binstall`; it fails rather than
+    using an unchecked binary. `test-rust` then runs
     `cargo nextest run --workspace --all-targets --all-features --no-fail-fast`,
     excluding the `declare_test_support_compile_fail`, `compile_fail_tests`, and
     `sha2_digest_formatting_compile_fail` binaries. It runs the first and third

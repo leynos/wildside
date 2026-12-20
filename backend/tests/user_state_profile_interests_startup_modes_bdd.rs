@@ -12,6 +12,7 @@ declare_test_support!(
     embedded_postgres,
     fixture_auth,
     flow_helpers,
+    postgres_error,
     profile_interests,
     session_middleware,
     table_helpers

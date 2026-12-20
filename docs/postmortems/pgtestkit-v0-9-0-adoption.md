@@ -28,15 +28,36 @@ follow-up work. Baseline revision: `7671ae9`; adoption branch:
   for 1309 cases, of which 1126 were duplicated support-module tests. A legacy
   Makefile default that serialized every test process
   (`NEXTEST_TEST_THREADS=1`) was removed so the `pg-embed` group bound can take
-  effect locally.
+  effect locally. The old and new runs differ in membership and concurrency, so
+  this is not a matched equivalent-workload benchmark; that requirement remains
+  an explicitly recorded unverified limitation.
 - The library's public API expresses the repository's requirements well, with
   three notable gaps: async database/template helpers are still blocking
   (upstream #515), `hash_directory` lives in a hidden module (upstream #525),
-  and `pg_worker` has no version query (upstream #522).
-- Hosted coverage-lane timing, root/privileged mode, and non-Linux platforms
-  were not measured or exercised in this change; interrupted-run recovery was
-  exercised with a SIGKILL probe that confirmed watcher cleanup and restart.
-  The residual gap list records the remaining limits.
+  and `pg_worker` has no version query (upstream #522). Wildside accepts the
+  hidden `hash_directory` import as a single explicit exception and escalates
+  worker version/provenance alignment as an unmet criterion rather than
+  claiming version-matched workers. Recorded tolerance disposition: the branch
+  changes 100 non-ExecPlan files over the current base `8dc5a49` (at the
+  100-file budget; 97 after excluding the two generated upstream guides and
+  `Cargo.lock`), but 107 non-ExecPlan files over the original baseline
+  `7671ae9` because it includes seven additional prerequisite files from PR
+  #678 (an eighth, `docs/developers-guide.md`, is edited by both); the backend
+  diff is 5,495 lines (1,138 added + 4,357 deleted), above the 4,000-line
+  budget, mostly because of the deleted local harness and skip-policy modules
+  and including the two small opt-in support modules added during the repair
+  round. The original-baseline file count and the backend line count are
+  recorded as escalation dispositions rather than attributed solely to this
+  branch; prerequisite changes are not claimed as adoption work.
+- Hosted coverage-lane timing was measured on the pre-repair candidate and
+  pre-rebase head; root/privileged mode, non-Linux platforms and mutation
+  runtime were not exercised; interrupted-run recovery was exercised with a
+  SIGKILL probe that confirmed watcher cleanup and restart. On the repaired
+  2026-12-20 candidate the full local gates passed (`make lint`,
+  `make test-rust`, `make check-fmt`, `make markdownlint`, `make nixie` and
+  `make typecheck`), with the remaining `make test` components run
+  individually; the residual gap list keeps the pre-repair full-target
+  `make test` interruption recorded as history.
 
 ## What changed
 
@@ -63,13 +84,21 @@ old `pg-embed-setup-unpriv`, `serde_yaml`, `unsafe-libyaml`, `openssl-src`,
 
 ### Harness migration and removals
 
-`backend/tests/support/embedded_postgres.rs` now calls
-`pgtestkit::fixtures::shared_cluster_handle()`, hashes the migrations directory
+Test suites now call `pgtestkit::fixtures::shared_cluster_handle()` directly.
+`backend/tests/support/embedded_postgres.rs` hashes the migrations directory
 with `pgtestkit::test_support::hash_directory`, creates the migration template
 with `ClusterHandle::ensure_template_exists`, clones it with
 `temporary_database_from_template`, and returns a `TemporaryDatabase` guard.
 The local template mutex, existence/create/migrate sequence, and five-attempt
-retry loop are gone.
+retry loop are gone. The opt-in helpers live in
+`backend/tests/support/embedded_postgres_blocking.rs` (`run_blocking_postgres`)
+and `backend/tests/support/embedded_postgres_schema.rs` (`drop_users_table`),
+so binaries that only clone the template do not compile unused helpers;
+`declare_test_support!` exposes `format_postgres_error` only through the
+`postgres_error` marker to keep `-D warnings` free of unused shared support.
+The unused `setup_apalis_storage` helper and its stale documentation were
+removed, because queue tests provision Apalis tables through
+`ApalisPostgresProvider::new()`.
 
 Deleted from `backend/tests/support/`: `atexit_cleanup.rs`, `cluster_skip.rs`,
 `er_snapshots_skip.rs`, `password_state.rs`, `password_state_fixture.rs`,
@@ -82,10 +111,23 @@ adoption's ExecPlan/postmortem narrative, and the vendored upstream guide
 retain the term or prefix; no live policy or test branch reads
 `SKIP_TEST_CLUSTER`.
 
+The deleted standalone tests (`atexit_cleanup_tests.rs`,
+`postgres_timezone_tests.rs`, and the password/timezone support tests)
+exercised the retired lock, password-repair, UTC probe, alias-repair, and
+retry-budget helpers; those helpers were mandatory removals, so their tests
+were removed with them. Replacement evidence is the real-cluster UTC acceptance
+checks (`shared_cluster_accepts_the_utc_timezone` and
+`diesel_connection_accepts_the_utc_timezone`), template isolation and guard
+cleanup, the missing-worker child tests, and the manual SIGKILL interruption
+probe. No deterministic local test recreates the deleted repair error paths
+because those local mechanisms no longer exist; library-internal failure paths
+are not reimplemented or retested as third-party behaviour. This replacement
+and gap disposition is recorded for review.
+
 The single shared async wrapper is `run_blocking_postgres()` in
-`backend/tests/support/embedded_postgres.rs`. It wraps the blocking `pgtestkit`
-helpers in `tokio::task::spawn_blocking` and converts a failed task into a
-`BootstrapError`; its documentation links it to upstream #515.
+`backend/tests/support/embedded_postgres_blocking.rs`. It wraps the blocking
+`pgtestkit` helpers in `tokio::task::spawn_blocking` and converts a failed task
+into a `BootstrapError`; its documentation links it to upstream #515.
 
 ### Worker provisioning and lanes
 
@@ -96,13 +138,19 @@ executable sibling `pg_worker`, and invokes fail-closed
 when the setup binary or sibling is missing or the setup version differs. It
 copies that sibling worker to `target/pg_worker` and exports it as
 `PG_EMBEDDED_WORKER` for `test-rust`. The check cannot verify the worker's
-version, so an older or foreign `pg_worker` placed beside a matching setup
-binary passes (upstream #522). The old manifest probe and unchecked `PATH`
+version or provenance, so an older or foreign `pg_worker` placed beside a
+matching setup binary passes (upstream #522). This unmet worker-alignment
+criterion is explicitly escalated and recorded in the ExecPlan and issue
+dispositions; the recipe verifies only the setup binary's version and the
+executable sibling's presence. The old manifest probe and unchecked `PATH`
 fallback were removed. The mutation-testing workflow now invokes
 `make prepare-pg-worker` in its setup commands and exports the copied
 `PG_EMBEDDED_WORKER`, so the same lockfile version check and fail-closed
-installation apply there too; the workflow contract tests pin that shape and
-the lockfile-derived pin.
+installation apply there too; the behavioural contract tests run the real
+recipe under stub `pgtestkit`, `pg_worker`, `cargo-binstall` and `cargo`
+executables, proving setup-version drift, missing/non-executable sibling and
+failed-install rejection, the verified copy, and the forced fail-closed
+binstall path. CI comments describe the setup-version/sibling check accurately.
 
 ### Nextest grouping and local defaults
 
@@ -117,11 +165,16 @@ the CI workflows were also corrected.
 
 `tools/architecture-lint` now forbids `pgtestkit` in the domain and inbound
 layers, with regression cases in `tools/architecture-lint/src/tests.rs`.
-ADR-0008 was added and ADR-0002 amended; the old users' guide, v0.5.0 migration
-guide, and mutex proposal were retired. The generated upstream guides and the
-provenance record live under `docs/pgtestkit-*.md`; `AGENTS.md`, the testing
-guide, developers' guide, backend architecture, and sample-data design were
-updated to the new dependency and fail-closed policy.
+ADR-0008 was added and ADR-0002 carries an amendments addendum; ADR-0002's
+accepted body text is preserved verbatim as the review required. The old users'
+guide, v0.5.0 migration guide, and mutex proposal were retired. The generated
+upstream guides and the provenance record live under `docs/pgtestkit-*.md`;
+`AGENTS.md`, the testing guide, developers' guide, backend architecture, and
+sample-data design were updated to the new dependency and fail-closed policy.
+Historical ExecPlans, this postmortem's narrative and the immutable vendored
+upstream guide retain literal `SKIP_TEST_CLUSTER`/`SKIP-TEST-CLUSTER` mentions;
+these are preserved records, not live policy, and live code, configuration,
+workflow and test paths contain none.
 
 ## Before-and-after examples
 
@@ -135,20 +188,17 @@ let cluster = bootstrap_shared_cluster()?;
 let database = provision_template_database(cluster)?;
 ```
 
-After the adoption, the library owns the lifecycle and the test support only
-provisions a template and clones it:
+After the adoption, the library owns the lifecycle. Callers obtain the shared
+handle from `pgtestkit::fixtures::shared_cluster_handle()`, and
+`backend/tests/support/embedded_postgres.rs` provisions a template and clones
+it:
 
 ```rust
 // backend/tests/support/embedded_postgres.rs
-let cluster = pgtestkit::fixtures::shared_cluster_handle()?;
 let template = template_database_name()?;
 cluster.ensure_template_exists(template.as_str(), |db_name| {
     let url = cluster.connection().database_url(db_name);
-    migrate_schema(&url).map_err(|error| {
-        pgtestkit::BootstrapError::from(eyre!(
-            "apply Diesel migrations to template database '{db_name}': {error}"
-        ))
-    })
+    migrate_schema(&url).map_err(|error| template_migration_error(db_name, error))
 })?;
 let database = cluster.temporary_database_from_template(
     new_test_database_name().as_str(),
@@ -156,7 +206,7 @@ let database = cluster.temporary_database_from_template(
 )?;
 ```
 
-In the async pagination test, blocking helpers now go through one
+In the async pagination test, blocking helpers now go through the shared
 `spawn_blocking` wrapper:
 
 ```rust
@@ -190,11 +240,21 @@ Local verification on the adoption branch recorded:
 - A focused nextest run over eleven PostgreSQL-backed binaries and their
   linkage tests passed `72 passed, 0 failed` in 14.150 s, using a fresh
   `PG_EMBED_ROOT` and a fresh extraction cache. The `er_snapshots_cli` binary
-  test generated the Mermaid snapshot from a live embedded database.
-- `backend/tests/pg_embed_isolation.rs` passed `5 passed, 0 failed` after the
-  Diesel UTC test was added. It covers template isolation, the raw `postgres`
+  test generated the Mermaid snapshot from a live embedded database. That
+  earlier CLI helper cleared the child environment without forwarding those two
+  path settings, so only its parent test process was guaranteed to use the
+  fresh paths; the repair round forwards them and records a fresh-cache CLI
+  rerun below.
+- `backend/tests/pg_embed_isolation.rs` initially passed `5 passed, 0 failed`
+  after the Diesel UTC test was added. The 2026-12-20 repair round expanded it
+  to cover the digest-named template and guard cleanup, helper/template error
+  mapping, blocking-helper return/error/panic propagation, the raw `postgres`
   client `UTC` check, a real Diesel `PgConnection` with `SET TIME ZONE 'UTC'`
-  and `SHOW TimeZone`, and helper linkage.
+  and `SHOW TimeZone`, and fixture-backed bootstrap. The new missing-worker
+  child tests execute a representative PostgreSQL test and a fixture test with
+  no worker override and an empty `PATH`, requiring a non-zero exit whose
+  diagnostic names `pg_worker` and `Test cluster setup failed` rather than a
+  skip.
 - The full `pg-embed` nextest group passed `266 passed, 0 failed` in 290.544 s
   at `max-threads = 4` with a fresh root and warm extraction cache; an earlier
   265-test run passed in 272.153 s. The same 265-test set took 1090.787 s at
@@ -203,40 +263,74 @@ Local verification on the adoption branch recorded:
   (sampler 280.729 s; peak tree RSS 291.5 MiB, peak PostgreSQL RSS 184.3 MiB,
   16 PostgreSQL processes).
 - A missing `PG_EMBEDDED_WORKER` failed a test with a panic naming the worker
-  path instead of skipping. With an isolated `HOME`, a drifted `pgtestkit`
-  (`0.8.0`) made `make prepare-pg-worker` exit non-zero without copying a
-  worker. A cold `make prepare-pg-worker` in an isolated `CARGO_HOME` installed
-  both binaries via `cargo binstall` in 2.245 s; a warm re-check took 0.056 s.
+  path instead of skipping; the automated child tests above now cover the
+  representative and fixture paths. Behavioural recipe tests run the real
+  `make prepare-pg-worker` under stub executables and verify setup-version
+  drift, missing/non-executable sibling, failed install, verified copy and the
+  forced fail-closed `cargo binstall` path. With an isolated `HOME`, a drifted
+  `pgtestkit` (`0.8.0`) made `make prepare-pg-worker` exit non-zero without
+  copying a worker. A cold `make prepare-pg-worker` in an isolated `CARGO_HOME`
+  installed both binaries via `cargo binstall` in 2.245 s; a warm re-check took
+  0.056 s.
 - `scripts/warm-pg-embedded-cache.sh` (left unchanged for #675) completed in
   1.018 s cold and 0.016 s warm against a temporary cache root, producing a 35
   MiB cache.
-- Repeated runs left no orphaned `postgres` processes, no `postmaster.pid`, and
-  only an empty `data/` directory under each fresh test root.
+- Repeated runs left no orphaned `postgres` processes and no `postmaster.pid`;
+  under a fresh test root, `data/` contained only zero-byte slot lock and
+  `.claim-guard` files plus small `.pgpass` metadata files, with no live
+  postmaster or retained database directory. The 2026-12-20 fresh-cache
+  targeted run confirmed the same after its 15 tests.
 - An interrupted-run probe paused the test process once the real postmaster was
   running, sent `SIGKILL` to that process (bypassing `atexit` and destructors),
   and observed the orphan watcher stop the postmaster and exit. No leftover
   processes or `postmaster.pid` remained, and restarting the same
   `PG_EMBED_ROOT` succeeded (`restart_after_interrupt=ok`); the scratch root
   was removed afterwards.
-- The final `make test` exited 0 on the completed tree: nextest reported
-  `1732 passed, 4 skipped` in 323.471 s; the `pg-embed` group kept its
-  `max-threads = 4` bound, with 266 PostgreSQL-backed tests observed and a
-  longest single test of 49.0 s. All four compile-fail binaries passed
+- An earlier completed milestone tree (2026-12-18) had `make test` exit 0:
+  nextest reported `1732 passed, 4 skipped` in 323.471 s; the `pg-embed` group
+  kept its `max-threads = 4` bound, with 266 PostgreSQL-backed tests observed
+  and a longest single test of 49.0 s. All four compile-fail binaries passed
   (`198.47 s`, `433.00 s`, `3932.40 s`, `140.82 s`); frontend reported
   `7 files, 92 tests`; workflow contracts `674 passed, 4 skipped` in 60.37 s;
   scripts `142 passed, 13 skipped` in 9.40 s; lint-actions `14 passed` in 5.95
   s. The preceding `make lint` also passed doc, clippy, both Whitaker
   invocations (with `smallvec 2.0.0-beta.4`), architecture, frontend, specs,
   Python, Makefile and action lint.
-- After the review-round repair, the deterministic gates were rerun and passed:
-  `make check-fmt`, `make markdownlint` (158 files, 0 errors), `make nixie`,
-  `make test-workflow-contracts` (`674 passed, 4 skipped`), `make lint` (doc,
-  clippy, Whitaker, architecture, frontend, specs, Python, Makefile, actions),
-  and `make test` exit 0 (`1732 passed, 4 skipped` in 282.117 s; compile-fail
-  binaries `2763.26 s`, `38.96 s`, `1893.78 s`, `47.66 s`; frontend
-  `7 files, 92 tests`; `bun test` `170 tests`; workflow contracts
-  `674 passed, 4 skipped` in 65.15 s; scripts `142 passed, 13 skipped` in 9.35
-  s; lint-actions `14 passed` in 6.18 s).
+- After the earlier review-round repair, the deterministic gates were rerun and
+  passed: `make check-fmt`, `make markdownlint` (158 files, 0 errors),
+  `make nixie`, `make test-workflow-contracts` (`674 passed, 4 skipped`),
+  `make lint` (doc, clippy, Whitaker, architecture, frontend, specs, Python,
+  Makefile, actions), and `make test` exit 0 (`1732 passed, 4 skipped` in
+  282.117 s; compile-fail binaries `2763.26 s`, `38.96 s`, `1893.78 s`,
+  `47.66 s`; frontend `7 files, 92 tests`; `bun test` `170 tests`; workflow
+  contracts `674 passed, 4 skipped` in 65.15 s; scripts
+  `142 passed, 13 skipped` in 9.35 s; lint-actions `14 passed` in 6.18 s).
+- On the repaired 2026-12-20 candidate, a focused nextest run over
+  `pg_embed_isolation` and `er_snapshots_cli` with fresh
+  `PG_BINARY_CACHE_DIR=/tmp/pr-677-fresh-cache-20261220` and
+  `PG_EMBED_ROOT=/tmp/pr-677-fresh-root-20261220` passed `15 passed, 0 skipped`
+  in 5.523 s. The run exercised the forwarding stub-worker test, both
+  missing-worker child tests, the digest template/migrated-schema assertion,
+  template isolation and guard cleanup, blocking-helper return/error/panic
+  tests, raw and Diesel UTC connections, and the CLI Mermaid snapshot. No
+  orphaned `postgres` process or `postmaster.pid` remained.
+- On the repaired 2026-12-20 candidate, `make lint` exited 0 in 447 s (rustdoc,
+  Clippy, both Whitaker invocations, architecture, frontend, specs, Python
+  100.0% docstring coverage and 10.00/10 Pylint, Makefile and actions; the only
+  lint diagnostic is the pre-existing `dependabot-automerge` actionlint truthy
+  warning), and `make test-rust` exited 0 in 1,567 s. Nextest reported
+  `1682 passed, 4 skipped` in `304.891 s`; the count is 60 lower than the
+  pre-repair run because removing the linkage-only `embedded_postgres` test
+  module eliminated two vacuous tests from each of 30 binaries, while 10 new
+  behavioural tests were added. All four compile-fail binaries reported
+  `1 passed` (`52.32 s`, `40.69 s`, `896.35 s`, `31.08 s` in make order:
+  declare, pagination, `retry_const_api_ui`, sha2). `make typecheck`,
+  `make test-frontend` (vitest `92 passed`; Bun `170 passed, 0 failed`; tokens
+  `3 passed`), `make test-workflow-contracts` (`679 passed, 4 skipped` in
+  `75.67 s`), `make test-scripts` (`142 passed, 13 skipped` in `9.92 s`) and
+  `make test-lint-actions` (`14 passed` in `5.18 s`) all exited 0.
+  `make check-fmt`, `make markdownlint` and `make nixie` were rerun after the
+  final documentation edits and exited 0.
 
 Full repository gate results are recorded in the ExecPlan and pull request; the
 hosted CI run was not used to derive the local benchmark numbers above.
@@ -325,11 +419,12 @@ Four-way concurrency gave approximately a 4.0× speedup on the 265-test set
 (272.153 s versus 1090.787 s), close to linear scaling, with no failed tests
 and no observed lock contention. Peak PostgreSQL RSS rose from 50.8 MiB to
 179.7 MiB because four independent clusters ran at once; the total root disk
-footprint was 35 MiB for the installed 16.10.0 tree and `data/` was empty after
-cleanup. A first `max-threads = 4` run took 272.153 s; the next run with the
-added test took 290.544 s (about 6% variability on the shared host), and the
-final 268-test rerun took 278.285 s. No process or directory leftovers were
-present after any configuration.
+footprint was 35 MiB for the installed 16.10.0 tree, and `data/` retained no
+database directory after cleanup (a later fresh-root check observed only small
+slot lock and `.pgpass` metadata). A first `max-threads = 4` run took 272.153
+s; the next run with the added test took 290.544 s (about 6% variability on the
+shared host), and the final 268-test rerun took 278.285 s. No process or
+retained slot data directory remained after any configuration.
 
 The serialized `max-threads = 1` result reflects the expected cost of
 per-process clusters: each nextest test process bootstraps its own cluster
@@ -354,8 +449,9 @@ table above. On PR #677's pre-rebase head `8dad5db`, hosted run `50450057917`
 passed the `coverage` job in 15m01s (`Generate Rust coverage` step 14m02s,
 05:41:11–05:55:13) and `pagination-image` in 5m37s. Its `build` job failed
 after 1m12s only in the unrelated front-end Audit step, which the prerequisite
-audit fix resolved; the final head re-runs CI after that prerequisite lands.
-The coverage step was shorter than the old harness's 21m39s step, but test
+audit fix resolved in prerequisite PR #678 (landed as `8dc5a49`), after which
+this branch was replayed and the full hosted CI passed on `645091ac`. The
+coverage step was shorter than the old harness's 21m39s step, but test
 membership and hosted cache state differ, so this is context rather than a
 controlled comparison.
 
@@ -367,13 +463,25 @@ downloading a 10.5 MiB archive into a 35 MiB cache. The `cargo binstall` output
 includes a harmless warning that the optional `pg_worker_hang` development
 binary is absent; both production binaries were installed and copied.
 
+The benchmark rows on code `8dad5db` were recorded before the prerequisite
+rebase from PR #678 (front-end/security changes), before the documentation
+commits through `645091ac`, and before the 2026-12-20 repair round that added
+test-only coverage and split opt-in test-support helpers. The measurements
+therefore describe the pre-repair harness layout rather than a matched
+equivalent-workload comparison against the final repaired tree; no such matched
+run exists, and that remains an explicitly unverified limitation. Hosted run
+`50517477077` on `645091ac` completed `build` in 57m20s, `coverage` in 8m53s and
+`pagination-image` in 6m16s; CodeScene Code Health Review and Gecko Security
+Review succeeded. Hosted hardware, cache state and instrumentation differ, so
+the hosted timings are context rather than a controlled comparison.
+
 ## Documentation assessment
 
 The vendored users' guide and v0.9.0 migration guide were sufficient to
 complete the migration once read alongside the source and the upstream issue
 tracker. The migration guide clearly documented the `pg-embed-setup-unpriv` to
-`pgtestkit` package/CLI rename, the `pgtestkit::fixtures` and
-`test_support::shared_cluster_handle` surface, template helpers,
+`pgtestkit` package/CLI rename, the
+`pgtestkit::fixtures::shared_cluster_handle` surface, template helpers,
 `TemporaryDatabase`, `PG_EMBED_ORPHAN_WATCHER`, `PG_EMBED_DURABLE`, the
 per-cluster data directory layout, and the `pg_worker` requirement. The users'
 guide examples for `shared_cluster_handle`, `ensure_template_exists` with
@@ -387,8 +495,10 @@ Gaps and ambiguities found during implementation:
   intermediate guides and source files (upstream #524).
 - The recommended content digest helper, `hash_directory`, is reachable only
   under the hidden `test_support` module and is not presented as a stable
-  public API (upstream #525). The repository kept it because the guide's
-  template example uses it and duplicating the digester would be worse.
+  public API (upstream #525). The repository keeps it as one explicit exception
+  to the documented-API criterion because the guide's template example uses it
+  and duplicating the digester would be worse; it imports no other hidden
+  helper.
 - The guide says `pg_worker` must match the library but does not provide a
   version query; the Makefile can only verify that `pgtestkit --version`
   matches the lockfile and that a sibling `pg_worker` exists (upstream #522).
@@ -439,14 +549,15 @@ ADR-0002 seam taxonomy, but the migration deliberately kept runner-composed
 `PG_*` settings and left explicit settings to issue #434.
 
 The only interim shim is `run_blocking_postgres` (linked to upstream #515).
-Other limitations are explicit rather than hidden: the Makefile's worker check
-cannot inspect `pg_worker`'s version (upstream #522); `hash_directory` is
-imported from a hidden module (upstream #525); the cache-warming script is
-retained untouched because the upstream helper does not yet exist (#675,
-blocked by #519); and per-process cluster independence leaves cross-process
-sharing to upstream #517. No site was blocked from migrating or left on the old
-harness, and the `er-snapshots` binary continues to own a normal `TestCluster`
-dependency under ADR-0008.
+Other limitations are explicit rather than hidden: the Makefile cannot inspect
+`pg_worker`'s version or provenance and worker-version alignment is escalated
+as an unmet criterion (upstream #522); `hash_directory` is imported from a
+hidden module under the single documented exception above (upstream #525); the
+cache-warming script is retained untouched because the upstream helper does not
+yet exist (#675, blocked by #519); and per-process cluster independence leaves
+cross-process sharing to upstream #517. No site was blocked from migrating or
+left on the old harness, and the `er-snapshots` binary continues to own a normal
+`TestCluster` dependency under ADR-0008.
 
 ## API ergonomics
 
@@ -481,15 +592,17 @@ Friction observed:
 
 ## Engineering outcomes
 
-Excluding generated guides, Cargo.lock, the ExecPlan, and this postmortem, the
-change touched 9 code/configuration files (+150/-118 lines) and 71 test files
-(+677/-4,322 lines), for a net reduction of 3,645 lines in tests plus a small
-configuration increase. The 13 authored documentation files changed +564/-1,664
-lines (net -1,100), retiring two old guides, the mutex proposal, and stale
-harness instructions. The two generated upstream guides add 2,517 lines and are
-recorded with their provenance; the lockfile changed +443/-270 lines. The
-ExecPlan (848 lines) and this postmortem (668 lines) are excluded from those
-totals.
+The completed diff over base `8dc5a49` touches 100 non-ExecPlan files, or 97
+after excluding the two generated upstream guides and `Cargo.lock` as the
+plan's budget note specifies (including the new behavioural provisioning test
+and two opt-in support modules added in the repair round); the backend diff is
+5,495 lines (1,138 added, 4,357 deleted), dominated by the deleted local
+harness, skip policy and duplicated support tests. The authored documentation
+files net -1,268 lines across 11 files after retiring two old guides, the mutex
+proposal and stale harness instructions, while the two generated upstream
+guides add 2,517 lines and the provenance record 159 lines. The lockfile
+changed +443/-270 lines. The ExecPlan and this postmortem are excluded from
+those totals.
 
 Mechanisms eliminated:
 
@@ -532,6 +645,11 @@ itself.
 
 ## Related work and retained debt
 
+- #674: implemented by PR #677; the ExecPlan and this postmortem are linked
+  from the pull request, and a postmortem link/comment and the related-issue
+  dispositions are recorded on the issue. #420, #482, #598, #502 and PR #417
+  are resolved or superseded by the adoption and sequenced for closure on
+  landing; #434 and #675 remain open with their next steps stated below.
 - #434: `pgtestkit` 0.9.0 exposes `TestCluster::new_with` and
   `TestBootstrapConfig`; explicit-settings migration remains available but was
   deliberately left out of this adoption.
@@ -685,9 +803,27 @@ itself.
 
 ## Remaining limitations
 
-- Hosted coverage lane duration was measured on the pre-rebase PR head;
-  mutation-testing runtime with `pgtestkit` 0.9.0 was not measured. Local
-  measurements exclude coverage instrumentation and hosted-runner hardware.
+- Hosted coverage lane duration was measured on the pre-rebase and pre-repair
+  candidates; mutation-testing runtime with `pgtestkit` 0.9.0 was not measured.
+  Local measurements exclude coverage instrumentation and hosted-runner
+  hardware. The full pre-repair `make test` target was stopped by the two-hour
+  background command limit after nextest completed; on the repaired candidate
+  `make test-rust` completed and the remaining `make test` components were run
+  individually with identical Makefile flags and passed.
+- A matched equivalent-workload local before/after benchmark was not completed.
+  Existing comparisons disclose that test membership and concurrency differ
+  (1080 duplicated support-module cases and 63 other old cases removed, 33
+  added), so the performance requirement for an isolated equivalent comparison
+  remains unverified.
+- Worker version/provenance alignment is an unmet criterion escalated under
+  upstream #522: `pg_worker` has no version query, so the recipe verifies only
+  the `pgtestkit` setup binary's version and an executable sibling's presence.
+- `pgtestkit::test_support::hash_directory` is imported from a hidden module
+  under the one documented exception (upstream #525); no other hidden API is
+  used.
+- Historical ExecPlans, this postmortem and the immutable upstream guide retain
+  literal `SKIP_TEST_CLUSTER`/`SKIP-TEST-CLUSTER` references as history; live
+  code, configuration, workflows and test branches contain none.
 - The SIGKILL probe exercised one Linux single-process interruption and clean
   restart; other signals, concurrent interruptions, and watcher timing under
   extreme load were not stress-tested.

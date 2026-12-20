@@ -27,9 +27,14 @@ use rstest_bdd_macros::{given, scenario, then, when};
 use serde_json::Value;
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres, flow_helpers);
-use crate::support::embedded_postgres::drop_users_table;
+declare_test_support!(
+    embedded_postgres,
+    embedded_postgres_schema,
+    flow_helpers,
+    postgres_error
+);
 use crate::support::embedded_postgres::provision_template_database;
+use crate::support::embedded_postgres_schema::drop_users_table;
 
 #[path = "user_state_startup_modes_bdd/flow_support.rs"]
 mod flow_support;

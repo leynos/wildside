@@ -11,9 +11,14 @@ use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres, table_helpers);
-use support::embedded_postgres::drop_users_table;
+declare_test_support!(
+    embedded_postgres,
+    embedded_postgres_schema,
+    table_helpers,
+    postgres_error
+);
 use support::embedded_postgres::provision_template_database;
+use support::embedded_postgres_schema::drop_users_table;
 use support::table_helpers::drop_table;
 
 #[derive(Debug)]

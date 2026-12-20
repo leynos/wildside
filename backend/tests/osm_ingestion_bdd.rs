@@ -23,7 +23,7 @@ include!("support/entrypoint.rs");
 // The macro keeps the `../support/` path prefix because these attributes are
 // expanded inside `mod support`; removing it makes rustc look under
 // `backend/tests/support/support`.
-declare_test_support!(embedded_postgres, table_helpers);
+declare_test_support!(embedded_postgres, table_helpers, postgres_error);
 
 const INPUT_DIGEST: &str = "2e7d2c03a9507ae265ecf5b5356885a53393a2029f7c98f0f8f9f8f2a5f1f7c6";
 const SOURCE_URL: &str = "https://example.test/launch.osm.pbf";

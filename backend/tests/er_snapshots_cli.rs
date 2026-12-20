@@ -7,12 +7,21 @@
 //! successful generation path against the binary's embedded PostgreSQL
 //! cluster and checks the written artefacts. The child environment is built
 //! explicitly from a cleared base, so no ambient `ER_SNAPSHOTS_*` value can
-//! decide an outcome.
+//! decide an outcome. The runner's PostgreSQL settings, including its binary
+//! cache and embedded root paths, are forwarded explicitly so the child uses
+//! the same verified environment as its parent.
 
+#[cfg(unix)]
+use std::collections::BTreeMap;
 use std::error::Error as StdError;
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::{Command, Output};
+
+#[cfg(unix)]
+use cap_std::ambient_authority;
+#[cfg(unix)]
+use cap_std::fs::{Dir, Permissions, PermissionsExt};
 
 mod support {
     //! Minimal view of the shared test helpers.
@@ -30,30 +39,52 @@ mod support {
 
 type TestResult<T = ()> = Result<T, Box<dyn StdError>>;
 
-/// Forward one variable from the test process to the child when it is set.
+/// PostgreSQL settings the embedded cluster reads from the runner.
 ///
-/// The embedded cluster is provisioned by the test runner, so the variables
-/// that select the worker, password and release source have to reach the
-/// binary; everything else is cleared.
-fn forward(command: &mut Command, name: &str) {
-    if let Some(value) = support::process_env(name) {
+/// The child environment is cleared, so every setting that selects the worker,
+/// password, version pin, release source, cache or data root has to cross the
+/// boundary explicitly. Forwarding the cache and root paths keeps a test run's
+/// fresh-cache or isolated-root configuration intact in the child.
+const FORWARDED_PG_ENVIRONMENT: &[&str] = &[
+    "PG_PASSWORD",
+    "PG_EMBEDDED_WORKER",
+    "PG_VERSION_REQ",
+    "POSTGRESQL_RELEASES_URL",
+    "PG_BINARY_CACHE_DIR",
+    "PG_EMBED_ROOT",
+    "PG_RUNTIME_DIR",
+    "PG_DATA_DIR",
+    "PG_SHUTDOWN_TIMEOUT_SECS",
+    "PG_EMBED_ORPHAN_WATCHER",
+    "PG_EMBED_DURABLE",
+    "PG_TEST_BACKEND",
+];
+
+/// Forward one variable from the injected reader to the child when it is set.
+fn forward(command: &mut Command, name: &str, read_env: &dyn Fn(&str) -> Option<String>) {
+    if let Some(value) = read_env(name) {
         command.env(name, value);
     }
 }
 
 /// Run the compiled binary with a cleared, hermetically configured
-/// environment.
+/// environment, reading forwarded values from `read_env`.
 ///
 /// `HOME` and the XDG variables point into `dir`, so configuration discovery
 /// cannot read the host. `args` and `envs` are supplied per case.
-fn run_binary(dir: &Path, args: &[&OsStr], envs: &[(&str, &OsStr)]) -> TestResult<Output> {
+fn run_binary_with_env(
+    dir: &Path,
+    args: &[&OsStr],
+    envs: &[(&str, &OsStr)],
+    read_env: &dyn Fn(&str) -> Option<String>,
+) -> TestResult<Output> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_er-snapshots"));
     command
         .current_dir(dir)
         .env_clear()
         .env(
             "PATH",
-            support::process_env("PATH").ok_or("PATH must be set for the child process")?,
+            read_env("PATH").ok_or("PATH must be set for the child process")?,
         )
         .env("HOME", dir.join("home"))
         .env("XDG_CONFIG_HOME", dir.join("xdg-config-home"))
@@ -62,15 +93,17 @@ fn run_binary(dir: &Path, args: &[&OsStr], envs: &[(&str, &OsStr)]) -> TestResul
     for (name, value) in envs {
         command.env(name, value);
     }
-    for name in [
-        "PG_PASSWORD",
-        "PG_EMBEDDED_WORKER",
-        "PG_VERSION_REQ",
-        "POSTGRESQL_RELEASES_URL",
-    ] {
-        forward(&mut command, name);
+    for name in FORWARDED_PG_ENVIRONMENT {
+        forward(&mut command, name, read_env);
     }
     Ok(command.output()?)
+}
+
+/// Run the compiled binary with the current process environment as the
+/// forwarded source.
+fn run_binary(dir: &Path, args: &[&OsStr], envs: &[(&str, &OsStr)]) -> TestResult<Output> {
+    let read_env = support::process_env;
+    run_binary_with_env(dir, args, envs, &read_env)
 }
 
 /// Scenario: a malformed `ER_SNAPSHOTS_SKIP_SVG` value reaches the loader.
@@ -187,4 +220,139 @@ fn the_binary_writes_a_mermaid_snapshot_for_an_embedded_database() -> TestResult
         &envs,
     )?;
     assert_svg_generation(&svg_output, &svg_dir)
+}
+
+/// Open the parent directory of `path` as a capability handle with its name.
+#[cfg(unix)]
+fn open_parent_directory(path: &Path) -> TestResult<(Dir, String)> {
+    let parent = path.parent().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "path must have a parent directory",
+        )
+    })?;
+    let name = path.file_name().and_then(OsStr::to_str).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "path must have a UTF-8 file name",
+        )
+    })?;
+    let dir = Dir::open_ambient_dir(parent, ambient_authority())?;
+    Ok((dir, name.to_owned()))
+}
+
+/// Write a stub worker that records its inherited PostgreSQL paths and exits.
+#[cfg(unix)]
+fn write_worker_stub(path: &Path) -> TestResult {
+    let script = concat!(
+        "#!/bin/sh\n",
+        "printf '%s\\n%s\\n' \"${PG_BINARY_CACHE_DIR-}\" ",
+        "\"${PG_EMBED_ROOT-}\" > \"${WILDSIDE_TEST_WORKER_LOG}\"\n",
+        "exit 42\n",
+    );
+    let (dir, name) = open_parent_directory(path)?;
+    dir.write(name.as_str(), script)?;
+    dir.set_permissions(name.as_str(), Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
+/// Build the minimal forwarded environment for the stub-worker child.
+#[cfg(unix)]
+fn forwarded_worker_env(
+    worker_stub: &Path,
+    cache_dir: &Path,
+    embed_root: &Path,
+) -> BTreeMap<String, String> {
+    let mut forwarded = BTreeMap::new();
+    if let Some(value) = support::process_env("PATH") {
+        forwarded.insert("PATH".to_owned(), value);
+    }
+    forwarded.insert(
+        "PG_PASSWORD".to_owned(),
+        support::process_env("PG_PASSWORD").unwrap_or_else(|| "wildside_embedded_test".to_owned()),
+    );
+    forwarded.insert(
+        "PG_EMBEDDED_WORKER".to_owned(),
+        worker_stub.to_string_lossy().into_owned(),
+    );
+    forwarded.insert("PG_VERSION_REQ".to_owned(), "=16.10.0".to_owned());
+    forwarded.insert(
+        "PG_BINARY_CACHE_DIR".to_owned(),
+        cache_dir.to_string_lossy().into_owned(),
+    );
+    forwarded.insert(
+        "PG_EMBED_ROOT".to_owned(),
+        embed_root.to_string_lossy().into_owned(),
+    );
+    forwarded
+}
+
+/// Assert the stub worker recorded both forwarded path settings.
+#[cfg(unix)]
+fn assert_worker_environment(worker_log: &Path, cache_dir: &Path, embed_root: &Path) -> TestResult {
+    let (dir, name) = open_parent_directory(worker_log)?;
+    let log = dir
+        .read_to_string(name.as_str())
+        .map_err(|error| format!("worker stub did not record its environment: {error}"))?;
+    let lines: Vec<&str> = log.lines().collect();
+    assert_eq!(
+        lines.len(),
+        2,
+        "the worker stub must record both forwarded paths, got: {log:?}"
+    );
+    let cache_line = lines
+        .first()
+        .expect("the worker stub must record PG_BINARY_CACHE_DIR");
+    let root_line = lines
+        .get(1)
+        .expect("the worker stub must record PG_EMBED_ROOT");
+    assert_eq!(
+        *cache_line,
+        cache_dir.to_string_lossy().as_ref(),
+        "PG_BINARY_CACHE_DIR must reach the child and its worker"
+    );
+    assert_eq!(
+        *root_line,
+        embed_root.to_string_lossy().as_ref(),
+        "PG_EMBED_ROOT must reach the child and its worker"
+    );
+    Ok(())
+}
+
+/// Scenario: the runner supplies binary cache and embedded root paths.
+///
+/// Invariant: both settings reach the child process. A stub worker writes the
+/// environment it inherits and exits, so the child fails quickly without
+/// starting PostgreSQL or downloading an archive; the parent asserts that the
+/// forwarded paths are present in the worker's environment.
+#[cfg(unix)]
+#[test]
+fn forwarded_pgtestkit_paths_reach_the_child_process() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let cache_dir = dir.path().join("binary-cache");
+    let embed_root = dir.path().join("embed-root");
+    let worker_stub = dir.path().join("pg_worker_stub");
+    write_worker_stub(&worker_stub)?;
+    let forwarded = forwarded_worker_env(&worker_stub, &cache_dir, &embed_root);
+    let worker_log = dir.path().join("pg_worker_stub.env");
+    let read_env = |name: &str| forwarded.get(name).cloned();
+    let output_dir = dir.path().join("er");
+    let envs = [("WILDSIDE_TEST_WORKER_LOG", worker_log.as_os_str())];
+    let output = run_binary_with_env(
+        dir.path(),
+        &[
+            OsStr::new("--output-dir"),
+            output_dir.as_os_str(),
+            OsStr::new("--skip-svg"),
+        ],
+        &envs,
+        &read_env,
+    )?;
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success(),
+        "a failing worker stub must fail the child, stderr: {stderr}"
+    );
+    assert_worker_environment(&worker_log, &cache_dir, &embed_root)
 }

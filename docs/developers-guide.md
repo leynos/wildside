@@ -257,7 +257,8 @@ one line in the job log, which the estate's CI collector reads.
 
 Three rules govern the workflow estate. Contract tests in
 `tests/workflow_contracts/cache_ownership_test.py`,
-`tests/workflow_contracts/tool_installation_test.py` and
+`tests/workflow_contracts/tool_installation_test.py`,
+`tests/workflow_contracts/pg_worker_provisioning_test.py` and
 `tests/workflow_contracts/runner_placement_test.py` enforce all three, and they
 run through `make test-workflow-contracts`.
 
@@ -688,10 +689,13 @@ subscriber.
 `backend/tests/er_snapshots_cli.rs` runs the compiled binary as a child
 process. It clears the child environment, points `HOME` and the XDG variables
 into a temporary directory, forwards only the runner variables the embedded
-cluster needs (`PG_PASSWORD`, `PG_EMBEDDED_WORKER`, `PG_VERSION_REQ` and
-`POSTGRESQL_RELEASES_URL`), and runs the two generations sequentially so one
-cluster starts at a time. Cluster setup failures fail the test; there is no
-skip policy. The SVG case requires the repository's `merman-cli` renderer.
+cluster needs (`FORWARDED_PG_ENVIRONMENT`: the password, worker, version and
+release settings plus `PG_BINARY_CACHE_DIR`, `PG_EMBED_ROOT` and the other
+path/lifecycle overrides), and runs the two generations sequentially so one
+cluster starts at a time. `forwarded_pgtestkit_paths_reach_the_child_process`
+uses a stub worker to prove the cache and root paths cross the child boundary.
+Cluster setup failures fail the test; there is no skip policy. The SVG case
+requires the repository's `merman-cli` renderer.
 
 The upstream user's guide, the four intervening migration guides, and their
 provenance record are indexed from `docs/contents.md`. Read
@@ -1285,8 +1289,8 @@ Backend integration and behavioural suites that require PostgreSQL use
   `temporary_database_from_template`. The template name embeds the first eight
   characters of `pgtestkit::test_support::hash_directory`'s digest of
   `backend/migrations`, so a migration change selects a new template.
-- `embedded_postgres::run_blocking_postgres()` is the one shared wrapper that
-  runs blocking database and template helpers through
+- `embedded_postgres_blocking::run_blocking_postgres()` is the one shared
+  wrapper that runs blocking database and template helpers through
   `tokio::task::spawn_blocking`. Async tests call blocking `pgtestkit` helpers
   only through it until upstream async equivalents land (upstream issue #515).
 
@@ -1504,13 +1508,15 @@ Three pieces cooperate here:
 
 - **Shared embedded-PostgreSQL helpers** live in
   `backend/tests/support/embedded_postgres.rs`. The module creates and migrates
-  the template through `pgtestkit::ClusterHandle::ensure_template_exists`,
-  clones a `TemporaryDatabase` per test, and exposes `run_blocking_postgres()`
-  as the shared `tokio::task::spawn_blocking` wrapper for blocking database and
-  template calls made from async tests. The retired `atexit_cleanup.rs`,
-  `stable_cluster_env.rs`, `password_state*.rs`, `postgres_timezone.rs` and
-  `cluster_skip.rs` modules are gone; their responsibilities belong to
-  `pgtestkit` 0.9.0 or failed closed.
+  the template through `pgtestkit::ClusterHandle::ensure_template_exists` and
+  clones a `TemporaryDatabase` per test. Suites that need to simulate schema
+  loss or call blocking helpers from async tests opt into
+  `embedded_postgres_schema::drop_users_table()` and
+  `embedded_postgres_blocking::run_blocking_postgres()` respectively, keeping
+  each helper out of binaries that do not use it. The retired
+  `atexit_cleanup.rs`, `stable_cluster_env.rs`, `password_state*.rs`,
+  `postgres_timezone.rs` and `cluster_skip.rs` modules are gone; their
+  responsibilities belong to `pgtestkit` 0.9.0 or failed closed.
 - **Embedded PostgreSQL settings are composed by the runner**, not by test
   code. `.cargo/config.toml` supplies non-forcing defaults for `PG_VERSION_REQ`
   and `POSTGRESQL_RELEASES_URL` on direct Cargo runs from the workspace root or
@@ -2810,7 +2816,6 @@ The hexagonal boundary is enforced via visibility:
 | `QueueProvider`                      | `pub(crate)`             | Test seam for provider abstraction              |
 | `test_helpers::FakeQueueProvider`    | `pub(crate)` (test-only) | In-memory test double                           |
 | `test_helpers::FailingQueueProvider` | `pub(crate)` (test-only) | Always-failing test double                      |
-| `setup_apalis_storage`               | `pub` (test support)     | BDD harness for Apalis schema provisioning      |
 
 Domain code depends only on the `RouteQueue` port trait. The Apalis adapter
 implements this port without exposing `apalis-postgres` or `sqlx` types in the
@@ -3285,31 +3290,11 @@ default cluster tree with unrelated projects.
 - Feature file: `backend/tests/features/route_queue_apalis.feature`
 - Step implementation: `backend/tests/route_queue_apalis_bdd.rs`
 - Use `pgtestkit` to provision an embedded PostgreSQL cluster
-- Apalis tables are created by `setup_apalis_storage` from
-  `backend/tests/support/embedded_postgres.rs`, which calls
+- Apalis tables are created by `ApalisPostgresProvider::new()` in
+  `backend/src/outbound/queue/apalis_route_queue.rs`, which calls
   `PostgresStorage::<(), (), ()>::setup(&pool)` after connecting a
   `sqlx::PgPool`
 - Run as part of `cargo test --test route_queue_apalis_bdd` / `make test`
-
-### `setup_apalis_storage` harness
-
-BDD tests use `setup_apalis_storage` from
-`backend/tests/support/embedded_postgres.rs`:
-
-```rust
-use backend::tests::support::embedded_postgres::setup_apalis_storage;
-
-// Provision Apalis schema on an embedded PostgreSQL URL
-let pool = runtime.block_on(setup_apalis_storage(&db_url))
-    .expect("Apalis storage setup");
-```
-
-The helper:
-
-- Connects a `sqlx::PgPool` to the supplied URL
-- Calls `PostgresStorage::<(), (), ()>::setup(&pool)` to run Apalis
-  schema migrations idempotently
-- Returns the pool for use in subsequent BDD steps
 
 ## Test timeouts: four tiers, outermost last
 

@@ -13,9 +13,9 @@ use rstest_bdd_macros::{given, then, when};
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres);
-use crate::support::embedded_postgres::drop_users_table;
+declare_test_support!(embedded_postgres, embedded_postgres_schema, postgres_error);
 use crate::support::embedded_postgres::provision_template_database;
+use crate::support::embedded_postgres_schema::drop_users_table;
 use crate::support::format_postgres_error;
 
 #[fixture]

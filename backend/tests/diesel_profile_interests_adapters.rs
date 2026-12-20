@@ -25,7 +25,8 @@ declare_test_support!(
     embedded_postgres,
     fixture_auth,
     profile_interests,
-    session_middleware
+    session_middleware,
+    postgres_error
 );
 use support::embedded_postgres::provision_template_database;
 use support::format_postgres_error;

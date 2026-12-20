@@ -18,7 +18,12 @@ use tokio::runtime::Runtime;
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres, seed_connection_helpers, seed_helpers);
+declare_test_support!(
+    embedded_postgres,
+    seed_connection_helpers,
+    seed_helpers,
+    postgres_error
+);
 use crate::support::embedded_postgres::provision_template_database;
 use crate::support::seed_connection_helpers::seed_user_and_route;
 

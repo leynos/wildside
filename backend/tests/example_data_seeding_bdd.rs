@@ -20,9 +20,6 @@ use support::example_data_seeding_world::{ExampleDataSeedingWorld, world};
 // their steps are defined inline rather than in a support submodule.
 mod support {
     //! Test-local view of shared support helpers.
-    #[path = "../support/mod.rs"]
-    mod shared;
-    pub use shared::*;
     #[path = "../support/embedded_postgres.rs"]
     pub mod embedded_postgres;
     #[path = "../support/example_data_seeding_world.rs"]

@@ -13,11 +13,13 @@ use uuid::Uuid;
 include!("support/entrypoint.rs");
 declare_test_support!(
     embedded_postgres,
+    embedded_postgres_schema,
     flow_helpers,
     fixture_auth,
+    postgres_error,
     session_middleware
 );
-use support::embedded_postgres::drop_users_table;
+use support::embedded_postgres_schema::drop_users_table;
 
 #[path = "startup_mode_composition_bdd/db_support.rs"]
 mod db_support;

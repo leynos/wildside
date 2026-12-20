@@ -113,8 +113,10 @@ jobs:
           # cluster. Test support never sets it in-process (issue #464), so the
           # runner composes it deterministically.
           PG_PASSWORD: wildside_embedded_test
-          # The pgtestkit lifecycle requires the matching worker binary for
-          # every cluster start; `make prepare-pg-worker` verifies its version.
+          # The pgtestkit lifecycle needs the provisioned worker for every
+          # cluster start; `make prepare-pg-worker` verifies the setup binary's
+          # version and requires an executable sibling `pg_worker`, which has no
+          # version query in 0.9.0 (upstream issue #522).
           PG_EMBEDDED_WORKER: ${{ github.workspace }}/target/pg_worker
         with:
           # Force Rust-only coverage: the repo's root pyproject.toml is

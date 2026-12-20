@@ -10,6 +10,7 @@ declare_test_support!(
     embedded_postgres,
     fixture_auth,
     flow_helpers,
+    postgres_error,
     session_middleware
 );
 

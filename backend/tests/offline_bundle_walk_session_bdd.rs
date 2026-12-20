@@ -13,7 +13,12 @@ mod offline_bundle_walk_session_bdd {
     pub mod walk_session_steps;
 }
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres, seed_helpers, table_helpers);
+declare_test_support!(
+    embedded_postgres,
+    seed_helpers,
+    table_helpers,
+    postgres_error
+);
 use offline_bundle_walk_session_bdd::steps_helpers::{SharedContext, setup_test_context};
 
 #[fixture]

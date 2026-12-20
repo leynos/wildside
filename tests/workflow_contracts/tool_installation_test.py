@@ -222,50 +222,6 @@ def test_the_pg_worker_install_cannot_fall_back_to_compiling() -> None:
     )
 
 
-def test_the_pgtestkit_pin_comes_from_the_lockfile() -> None:
-    """The helper version must match the library the tests link against.
-
-    Deriving the version from `Cargo.lock` removes a second hand-maintained
-    pin that would otherwise drift from the crate dependency.
-    """
-    makefile = inv.MAKEFILE_PATH.read_text(encoding="utf-8")
-    assert 'name = \\"pgtestkit\\"' in makefile, (
-        "the pgtestkit pin must be derived from Cargo.lock"
-    )
-    assert "PGTESTKIT_VERSION" in makefile, (
-        "the derived pgtestkit version must have a Make variable"
-    )
-
-
-def test_the_pgtestkit_setup_and_sibling_worker_are_checked() -> None:
-    """The recipe checks the setup version and an executable sibling worker.
-
-    `pg_worker` has no version flag in 0.9.0, so the recipe compares
-    `pgtestkit --version` with the locked version and requires an executable
-    sibling `pg_worker` before copying it. A worker from an older release beside
-    a matching setup binary passes that sibling check (upstream issue #522).
-    """
-    makefile = inv.MAKEFILE_PATH.read_text(encoding="utf-8")
-    assert "--version" in makefile, "the probe must invoke `pgtestkit --version`"
-    assert '"pgtestkit $$expected"' in makefile, (
-        "the probe must compare `pgtestkit --version` with the locked version"
-    )
-    assert 'dirname "$$setup_path")/pg_worker' in makefile, (
-        "the worker must be taken from beside the verified setup binary"
-    )
-    installs = [
-        line
-        for line in makefile.replace("\\\n", " ").splitlines()
-        if "cargo binstall" in line and not line.lstrip().startswith("#")
-    ]
-    assert installs, "the Makefile must invoke cargo binstall for pgtestkit"
-    unforced = [line for line in installs if "--force" not in line.split()]
-    assert unforced == [], (
-        "the reinstall must override the state the probe rejected; these "
-        f"invocations carry no bare --force argument: {unforced}"
-    )
-
-
 def test_the_cargo_install_manifest_travels_with_the_binaries() -> None:
     """cargo-binstall's install manifest must be cached with its binaries.
 

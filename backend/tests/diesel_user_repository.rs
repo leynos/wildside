@@ -26,9 +26,9 @@ use rstest_bdd_macros::{given, then, when};
 use tokio::runtime::Runtime;
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres);
-use support::embedded_postgres::drop_users_table;
+declare_test_support!(embedded_postgres, embedded_postgres_schema, postgres_error);
 use support::embedded_postgres::provision_template_database;
+use support::embedded_postgres_schema::drop_users_table;
 
 // -----------------------------------------------------------------------------
 // Fixtures

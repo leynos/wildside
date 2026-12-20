@@ -8,7 +8,12 @@ use rstest_bdd_macros::{given, scenario, then, when};
 use serial_test::serial;
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres, flow_helpers, session_middleware);
+declare_test_support!(
+    embedded_postgres,
+    flow_helpers,
+    postgres_error,
+    session_middleware
+);
 
 #[path = "users_list_pagination_bdd/flow_support.rs"]
 mod flow_support;

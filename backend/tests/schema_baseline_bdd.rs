@@ -8,7 +8,7 @@ use rstest_bdd_macros::{given, scenario, then, when};
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres);
+declare_test_support!(embedded_postgres, postgres_error);
 use crate::support::embedded_postgres::provision_template_database;
 use crate::support::format_postgres_error;
 

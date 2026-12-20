@@ -14,7 +14,7 @@ use tokio::runtime::Runtime;
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres);
+declare_test_support!(embedded_postgres, postgres_error);
 use support::embedded_postgres::provision_template_database;
 use support::format_postgres_error;
 

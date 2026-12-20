@@ -20,7 +20,11 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 use crate::flow_support::{DbContext, seed_users};
-use crate::support::embedded_postgres::{provision_template_database, run_blocking_postgres};
+use crate::support::embedded_postgres::provision_template_database;
+
+#[path = "../support/embedded_postgres_blocking.rs"]
+mod embedded_postgres_blocking;
+use embedded_postgres_blocking::run_blocking_postgres;
 
 const PAGES: &str = "wildside_pagination_pages_total";
 const ROWS: &str = "wildside_pagination_rows_returned_total";

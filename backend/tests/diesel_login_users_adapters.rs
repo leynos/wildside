@@ -22,9 +22,9 @@ use rstest::rstest;
 use serde_json::Value;
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres);
-use support::embedded_postgres::drop_users_table;
+declare_test_support!(embedded_postgres, embedded_postgres_schema, postgres_error);
 use support::embedded_postgres::provision_template_database;
+use support::embedded_postgres_schema::drop_users_table;
 use support::format_postgres_error;
 
 const FIXTURE_USERS_ID: &str = "3fa85f64-5717-4562-b3fc-2c963f66afa6";

@@ -8,18 +8,17 @@ purpose documentation is an *outer* doc comment (`/** */`) attached to the
 macro rather than an inner `//!` module doc: an inner doc comment at an
 `include!` site is rejected by rustc with E0753.
 
-`declare_test_support!` expands to a `support` submodule that re-exports the
-shared helpers in `../support/mod.rs` and conditionally wires in additional
-support submodules (for example `embedded_postgres`) by name, so each test
-binary only compiles the support code it actually uses.
+`declare_test_support!` expands to a `support` submodule that conditionally
+wires in support submodules (for example `embedded_postgres`) by name, so each
+test binary only compiles the support code it actually uses. The
+`postgres_error` marker opts into the shared error formatter in
+`../support/mod.rs`; binaries that never format a PostgreSQL error do not
+compile it.
 */
 macro_rules! declare_test_support {
     ($($module:ident),+ $(,)?) => {
         mod support {
             //! Test-local view of shared support helpers.
-            #[path = "../support/mod.rs"]
-            mod shared;
-            pub use shared::*;
             $(declare_test_support!(@module $module);)+
         }
     };
@@ -27,9 +26,22 @@ macro_rules! declare_test_support {
         #[path = "../support/apalis_job_id.rs"]
         pub mod apalis_job_id;
     };
+    (@module postgres_error) => {
+        #[path = "../support/mod.rs"]
+        mod shared;
+        pub use shared::format_postgres_error;
+    };
     (@module embedded_postgres) => {
         #[path = "../support/embedded_postgres.rs"]
         pub mod embedded_postgres;
+    };
+    (@module embedded_postgres_blocking) => {
+        #[path = "../support/embedded_postgres_blocking.rs"]
+        pub mod embedded_postgres_blocking;
+    };
+    (@module embedded_postgres_schema) => {
+        #[path = "../support/embedded_postgres_schema.rs"]
+        pub mod embedded_postgres_schema;
     };
     (@module example_data_seeding_world) => {
         #[path = "../support/example_data_seeding_world.rs"]
