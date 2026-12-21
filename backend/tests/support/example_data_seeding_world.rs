@@ -7,20 +7,34 @@ use super::embedded_postgres::provision_template_database;
 use backend::domain::ExampleDataSeedOutcome;
 use backend::domain::ports::SeedingResult;
 use backend::example_data::{ExampleDataSettings, seed_example_data_on_startup};
-use backend::outbound::persistence::{DbPool, PoolConfig};
+use backend::outbound::persistence::{DbPool, PoolConfig, PoolError};
 use cap_std::{ambient_authority, fs::Dir};
 use diesel::QueryableByName;
 use diesel::sql_query;
 use diesel::sql_types::BigInt;
 use diesel_async::RunQueryDsl;
 use example_data::SeedRegistry;
-use pgtestkit::TemporaryDatabase;
 use pgtestkit::fixtures::shared_cluster_handle;
+use pgtestkit::{BootstrapError, TemporaryDatabase};
 use rstest::fixture;
 use rstest_bdd::Slot;
 use rstest_bdd_macros::{ScenarioState, given, then, when};
 use tokio::runtime::Runtime;
 use uuid::Uuid;
+
+/// Failures while initializing the database required by a seeding scenario.
+#[derive(Debug, thiserror::Error)]
+enum SetupError {
+    /// The asynchronous runtime could not be created.
+    #[error("create seeding runtime: {0}")]
+    Runtime(#[from] std::io::Error),
+    /// The shared cluster or migration template could not be provisioned.
+    #[error("provision seeding database: {0}")]
+    Database(#[from] BootstrapError),
+    /// The scenario connection pool could not be built.
+    #[error("create seeding pool: {0}")]
+    Pool(#[from] PoolError),
+}
 
 /// Wrapper for non-Clone runtime handle.
 #[derive(Clone)]
@@ -59,25 +73,24 @@ pub struct ExampleDataSeedingWorld {
 }
 
 impl ExampleDataSeedingWorld {
-    fn setup_fresh_database(&self) {
-        let runtime = Runtime::new().expect("create runtime");
-        let cluster = shared_cluster_handle().expect("shared test cluster");
-        let temp_db = provision_template_database(cluster).expect("template database");
+    fn setup_fresh_database(&self) -> Result<(), SetupError> {
+        let runtime = Runtime::new()?;
+        let cluster = shared_cluster_handle()?;
+        let temp_db = provision_template_database(cluster)?;
 
         let database_url = temp_db.url().to_string();
         let config = PoolConfig::new(&database_url)
             .with_max_size(2)
             .with_min_idle(Some(1));
 
-        let pool = runtime
-            .block_on(async { DbPool::new(config).await })
-            .expect("create pool");
+        let pool = runtime.block_on(async { DbPool::new(config).await })?;
 
         self.runtime.set(RuntimeHandle(Arc::new(runtime)));
         self.pool.set(pool);
         self._database.set(DatabaseHandle {
             _database: Arc::new(temp_db),
         });
+        Ok(())
     }
 
     fn set_registry(&self, seed_key: &str) {
@@ -204,8 +217,8 @@ pub fn world() -> ExampleDataSeedingWorld {
 // -----------------------------------------------------------------------------
 
 #[given("a fresh database")]
-fn a_fresh_database(world: &ExampleDataSeedingWorld) {
-    world.setup_fresh_database();
+fn a_fresh_database(world: &ExampleDataSeedingWorld) -> Result<(), SetupError> {
+    world.setup_fresh_database()
 }
 
 #[given("a seed registry with seed {seed_key}")]

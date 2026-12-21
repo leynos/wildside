@@ -140,7 +140,9 @@ git -C "$PGTESTKIT_UPSTREAM_SRC" rev-parse HEAD
 git -C "$AGENT_HELPER_SCRIPTS" rev-parse HEAD
 # 170c087825e98aae753c671ecee79a262264aa64
 
+set -euo pipefail
 tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
 uv run --script \
     "$AGENT_HELPER_SCRIPTS/scripts/vendor_tagged_guides_cli.py" \
     --tag v0.9.0 \
@@ -153,7 +155,6 @@ sha256sum "$tmp"/*.md
 diff -q docs/pgtestkit-users-guide.md "$tmp/pgtestkit-users-guide.md"
 diff -q docs/pgtestkit-v0-9-0-migration-guide.md \
     "$tmp/pgtestkit-v0-9-0-migration-guide.md"
-rm -rf "$tmp"
 ```
 
 The committed files reproduced byte-for-byte on 2026-12-17.

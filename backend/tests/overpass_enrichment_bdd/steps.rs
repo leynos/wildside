@@ -104,30 +104,32 @@ fn a_diesel_backed_overpass_enrichment_worker_with_semaphore_blocking_source_res
 
 #[when("an enrichment job runs for launch-a bounds")]
 fn an_enrichment_job_runs_for_launch_a_bounds(world: &OverpassEnrichmentWorld) {
-    world.run_job();
+    world.run_job().expect("run enrichment job");
 }
 
 #[when("two enrichment jobs run for launch-a bounds")]
 fn two_enrichment_jobs_run_for_launch_a_bounds(world: &OverpassEnrichmentWorld) {
-    world.run_job();
-    world.run_job();
+    world.run_job().expect("run enrichment job");
+    world.run_job().expect("run enrichment job");
 }
 
 #[when("a third enrichment job runs for launch-a bounds")]
 fn a_third_enrichment_job_runs_for_launch_a_bounds(world: &OverpassEnrichmentWorld) {
-    world.run_job();
+    world.run_job().expect("run enrichment job");
 }
 
 #[when("one enrichment job fails for launch-a bounds")]
 fn one_enrichment_job_fails_for_launch_a_bounds(world: &OverpassEnrichmentWorld) {
-    world.run_job();
+    world.run_job().expect("run enrichment job");
     let result = world.last_result.get().expect("last result should exist");
     result.as_ref().expect_err("first job should fail");
 }
 
 #[when("the worker clock advances by 61 seconds")]
 fn the_worker_clock_advances_by_61_seconds(world: &OverpassEnrichmentWorld) {
-    world.advance_clock_seconds(61);
+    world
+        .advance_clock_seconds(61)
+        .expect("advance worker clock");
 }
 
 #[when("two enrichment jobs run concurrently for launch-a bounds")]
@@ -209,7 +211,7 @@ fn the_worker_reports_a_successful_enrichment_outcome(world: &OverpassEnrichment
 
 #[then("enrichment POIs are persisted")]
 fn enrichment_pois_are_persisted(world: &OverpassEnrichmentWorld) {
-    let poi_count = world.query_poi_count();
+    let poi_count = world.query_poi_count().expect("query persisted POI count");
     assert!(poi_count >= 1);
 }
 

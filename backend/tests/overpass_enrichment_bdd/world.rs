@@ -1,5 +1,6 @@
 //! Scenario-world methods for Overpass enrichment BDD tests.
 
+use color_eyre::eyre::{Result, WrapErr, eyre};
 use pgtestkit::fixtures::shared_cluster_handle;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -123,15 +124,24 @@ impl OverpassEnrichmentWorld {
     pub fn execute_async<T>(
         &self,
         operation: impl FnOnce(&Runtime, &Arc<OverpassEnrichmentWorker>, &str) -> T,
-    ) -> T {
-        let runtime = self.runtime.get().expect("runtime should be set");
-        let worker = self.worker.get().expect("worker should be set");
-        let database_url = self.database_url.get().expect("database URL should be set");
-        operation(&runtime.0, &worker, database_url.as_str())
+    ) -> Result<T> {
+        let runtime = self
+            .runtime
+            .get()
+            .ok_or_else(|| eyre!("runtime should be set"))?;
+        let worker = self
+            .worker
+            .get()
+            .ok_or_else(|| eyre!("worker should be set"))?;
+        let database_url = self
+            .database_url
+            .get()
+            .ok_or_else(|| eyre!("database URL should be set"))?;
+        Ok(operation(&runtime.0, &worker, database_url.as_str()))
     }
 
     /// Execute one enrichment job for the Launch-A bounds fixture.
-    pub fn run_job(&self) {
+    pub fn run_job(&self) -> Result<()> {
         let result = self.execute_async(|runtime, worker, _database_url| {
             runtime.block_on(async {
                 let request = EnrichmentRequest {
@@ -141,25 +151,26 @@ impl OverpassEnrichmentWorld {
                 };
                 worker.process_job(request).await
             })
-        });
+        })?;
         self.last_result.set(result);
+        Ok(())
     }
 
     /// Generic helper for querying the row count of a single table.
-    fn query_table_count(&self, table: CountTable, description: &str) -> i64 {
-        let database_url = self.database_url.get().expect("database URL should be set");
-        let mut client =
-            postgres::Client::connect(database_url.as_str(), NoTls).expect("connect postgres");
+    fn query_table_count(&self, table: CountTable) -> Result<i64> {
+        let database_url = self
+            .database_url
+            .get()
+            .ok_or_else(|| eyre!("database URL should be set"))?;
+        let mut client = postgres::Client::connect(database_url.as_str(), NoTls)
+            .wrap_err("connect to scenario database")?;
         let query = match table {
             CountTable::Pois => "SELECT COUNT(*) FROM pois",
             CountTable::OverpassEnrichmentProvenance => {
                 "SELECT COUNT(*) FROM overpass_enrichment_provenance"
             }
         };
-        client
-            .query_one(query, &[])
-            .expect(description)
-            .get::<_, i64>(0)
+        Ok(client.query_one(query, &[])?.get::<_, i64>(0))
     }
 
     /// Query the persisted POI count from the scenario database.
@@ -167,12 +178,12 @@ impl OverpassEnrichmentWorld {
     /// # Examples
     ///
     /// ```ignore
-    /// world.run_job();
+    /// world.run_job().expect("run enrichment job");
     ///
-    /// assert_eq!(world.query_poi_count(), 2);
+    /// assert_eq!(world.query_poi_count().expect("query POIs"), 2, "expected two POIs");
     /// ```
-    pub fn query_poi_count(&self) -> i64 {
-        self.query_table_count(CountTable::Pois, "poi count query")
+    pub fn query_poi_count(&self) -> Result<i64> {
+        self.query_table_count(CountTable::Pois)
     }
 
     /// Query the persisted enrichment provenance row count.
@@ -180,15 +191,12 @@ impl OverpassEnrichmentWorld {
     /// # Examples
     ///
     /// ```ignore
-    /// world.run_job();
+    /// world.run_job().expect("run enrichment job");
     ///
-    /// assert_eq!(world.query_provenance_count(), 1);
+    /// assert_eq!(world.query_provenance_count().expect("query provenance"), 1, "expected one record");
     /// ```
-    pub fn query_provenance_count(&self) -> i64 {
-        self.query_table_count(
-            CountTable::OverpassEnrichmentProvenance,
-            "provenance count query",
-        )
+    pub fn query_provenance_count(&self) -> Result<i64> {
+        self.query_table_count(CountTable::OverpassEnrichmentProvenance)
     }
 
     /// Query the latest persisted enrichment provenance row.
@@ -196,36 +204,38 @@ impl OverpassEnrichmentWorld {
     /// # Examples
     ///
     /// ```ignore
-    /// world.run_job();
+    /// world.run_job().expect("run enrichment job");
     ///
     /// let latest = world
     ///     .query_latest_provenance()
+    ///     .expect("query provenance")
     ///     .expect("one provenance row");
     ///
     /// assert_eq!(latest.0, "https://overpass.example/api/interpreter");
     /// assert_eq!(latest.1, "2026-02-26T12:00:00Z");
     /// ```
-    pub fn query_latest_provenance(&self) -> Option<(String, String, [f64; 4])> {
-        let database_url = self.database_url.get().expect("database URL should be set");
-        let mut client =
-            postgres::Client::connect(database_url.as_str(), NoTls).expect("connect postgres");
+    pub fn query_latest_provenance(&self) -> Result<Option<(String, String, [f64; 4])>> {
+        let database_url = self
+            .database_url
+            .get()
+            .ok_or_else(|| eyre!("database URL should be set"))?;
+        let mut client = postgres::Client::connect(database_url.as_str(), NoTls)
+            .wrap_err("connect to scenario database")?;
 
-        let row = client
-            .query_opt(
-                concat!(
-                    "SELECT source_url, ",
-                    "to_char(imported_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), ",
-                    "bounds_min_lng, bounds_min_lat, ",
-                    "bounds_max_lng, bounds_max_lat ",
-                    "FROM overpass_enrichment_provenance ",
-                    "ORDER BY imported_at DESC, id DESC ",
-                    "LIMIT 1"
-                ),
-                &[],
-            )
-            .expect("latest provenance query");
+        let row = client.query_opt(
+            concat!(
+                "SELECT source_url, ",
+                "to_char(imported_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), ",
+                "bounds_min_lng, bounds_min_lat, ",
+                "bounds_max_lng, bounds_max_lat ",
+                "FROM overpass_enrichment_provenance ",
+                "ORDER BY imported_at DESC, id DESC ",
+                "LIMIT 1"
+            ),
+            &[],
+        )?;
 
-        row.map(|row| {
+        Ok(row.map(|row| {
             let source_url = row.get::<_, String>(0);
             let imported_at = row.get::<_, String>(1);
             let bounding_box = [
@@ -235,7 +245,7 @@ impl OverpassEnrichmentWorld {
                 row.get::<_, f64>(5),
             ];
             (source_url, imported_at, bounding_box)
-        })
+        }))
     }
 
     /// Drop the provenance table to force persistence failures.
@@ -243,22 +253,28 @@ impl OverpassEnrichmentWorld {
     /// # Examples
     ///
     /// ```ignore
-    /// world.drop_provenance_table();
-    /// world.run_job();
+    /// world.drop_provenance_table().expect("drop provenance table");
+    /// world.run_job().expect("run enrichment job");
     /// // A subsequent job now fails during provenance persistence.
     /// ```
-    pub fn drop_provenance_table(&self) {
-        let database_url = self.database_url.get().expect("database URL should be set");
-        let mut client =
-            postgres::Client::connect(database_url.as_str(), NoTls).expect("connect postgres");
-        client
-            .batch_execute("DROP TABLE IF EXISTS overpass_enrichment_provenance")
-            .expect("drop provenance table");
+    pub fn drop_provenance_table(&self) -> Result<()> {
+        let database_url = self
+            .database_url
+            .get()
+            .ok_or_else(|| eyre!("database URL should be set"))?;
+        let mut client = postgres::Client::connect(database_url.as_str(), NoTls)
+            .wrap_err("connect to scenario database")?;
+        client.batch_execute("DROP TABLE IF EXISTS overpass_enrichment_provenance")?;
+        Ok(())
     }
 
     /// Advance the fixture clock by the provided number of seconds.
-    pub fn advance_clock_seconds(&self, seconds: i64) {
-        let clock = self.clock.get().expect("clock should be set");
+    pub fn advance_clock_seconds(&self, seconds: i64) -> Result<()> {
+        let clock = self
+            .clock
+            .get()
+            .ok_or_else(|| eyre!("clock should be set"))?;
         clock.advance_seconds(seconds);
+        Ok(())
     }
 }

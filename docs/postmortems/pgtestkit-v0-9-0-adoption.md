@@ -398,10 +398,11 @@ gives 1114.697 s: 183 functional cases took 1081.610 s and 1126 duplicated
 support-module cases took 33.087 s. Because the old configuration serialized
 the entire suite, that sum closely tracks the group's elapsed share of the
 1251.318 s whole-run wall time. The new harness's serialized `max-threads = 1`
-row below gives 1090.787 s for 265 cases: within about 2% of the old group
-total despite different test membership, so per-process cluster bootstrap did
-not impose a material serialized regression; the throughput gain comes from the
-four-way bound.
+row below gives 1090.787 s for 265 cases. Because the old and new workloads
+differ in test membership, this comparison is inconclusive and cannot establish
+whether per-process cluster bootstrap caused a serialized regression. The
+four-way run reduces elapsed time for the new workload, with higher measured
+peak memory.
 
 | Configuration                 | Tests | nextest wall time | Peak tree RSS | Peak PostgreSQL RSS | Peak PG processes |
 | ----------------------------- | ----- | ----------------- | ------------- | ------------------- | ----------------- |
@@ -667,8 +668,9 @@ itself.
   not a Rocky Linux 10 incompatibility. Once that state was moved aside, the
   retired harness completed the full local suite (`2842 passed, 4 skipped` in
   `1251.318 s` nextest) and the `pg-embed` group unprivileged. The adoption
-  removes the shared `/var/tmp` state entirely; root/privileged and hosted
-  mutation runs remain unverified.
+  gives each cluster its own data directory while retaining the shared default
+  `/var/tmp/pg-embed-{uid}` root and installation tree; root/privileged and
+  hosted mutation runs remain unverified.
 - #417 (Dependabot): superseded; the direct `postgresql_embedded` 0.20.2
   requirement is gone and `pgtestkit` carries 0.22.0 transitively.
 - `smallvec` 2.0.0-beta.4 is a deliberate lockfile pin to keep the Whitaker
@@ -708,7 +710,7 @@ itself.
    s at `max-threads = 4` on the adoption host. Boundary: the safe per-process
    default must stay; sharing must be opt-in and preserve the existing orphan
    watcher and lock ownership. Minimal reproduction: run the `pg-embed` group
-   serialized and observe one bootstrap per test binary. Impact/priority: high
+   serialized and observe one bootstrap per test process. Impact/priority: high
    for teams with constrained runners; medium for suites that can run four
    processes concurrently. Proposed direction: an opt-in cross-process cluster
    ownership protocol rather than changing the default. Existing issue:

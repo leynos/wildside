@@ -132,6 +132,15 @@ def _add_binstall_guard(bin_dir: Path) -> None:
     )
 
 
+def _add_noop_cargo_binstall(bin_dir: Path) -> None:
+    """Shadow host installers while leaving the recipe's post-check active."""
+    _write_executable(
+        bin_dir / "cargo",
+        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CARGO_LOG"\nexit 0\n',
+    )
+    _write_executable(bin_dir / "cargo-binstall", "#!/bin/sh\nexit 0\n")
+
+
 def _add_installing_cargo(bin_dir: Path, expected: str) -> None:
     """Create a cargo stub that simulates a successful pgtestkit install."""
     _write_executable(
@@ -190,6 +199,7 @@ def test_drifted_setup_version_fails_without_copying(tmp_path: Path) -> None:
     expected = _lockfile_version()
     drifted = "0.0.0-test"
     tools = _stub_tools(tmp_path, setup_version=drifted)
+    _add_noop_cargo_binstall(tools.bin_dir)
     _add_sibling_worker(tools.bin_dir)
     completed = _run_make(tools, "prepare-pg-worker")
     assert completed.returncode != 0, "a drifted setup version must fail closed"
@@ -199,6 +209,9 @@ def test_drifted_setup_version_fails_without_copying(tmp_path: Path) -> None:
         f"got: {completed.stderr}"
     )
     assert expected in completed.stderr, message
+    assert "binstall" in tools.cargo_log.read_text(encoding="utf-8"), (
+        "the isolated no-op installer must handle the rejected pair"
+    )
 
 
 @pytest.mark.parametrize("worker_kind", ["missing", "not-executable"])
@@ -208,6 +221,7 @@ def test_missing_or_non_executable_sibling_worker_fails(
     """A setup binary without an executable sibling worker is not usable."""
     expected = _lockfile_version()
     tools = _stub_tools(tmp_path, setup_version=expected)
+    _add_noop_cargo_binstall(tools.bin_dir)
     if worker_kind == "not-executable":
         worker = tools.bin_dir / "pg_worker"
         worker.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
@@ -217,6 +231,9 @@ def test_missing_or_non_executable_sibling_worker_fails(
     assert not tools.worker_path.exists(), "a rejected setup must not copy a worker"
     assert "pg_worker" in completed.stderr, (
         f"the failure must name the missing worker, got: {completed.stderr}"
+    )
+    assert "binstall" in tools.cargo_log.read_text(encoding="utf-8"), (
+        "the isolated no-op installer must handle the rejected pair"
     )
 
 

@@ -1314,15 +1314,15 @@ be used synchronously or on one task.
 per-cluster lock, and an orphan watcher. Dead-slot sweeping and password reuse
 replace the retired local code for `atexit`, cross-process file locks,
 `postmaster.pid` parsing, password repair and time-zone alias repair. The
-library also needs a matching `pg_worker` in every lifecycle; the cluster fails
-rather than continuing without it. Test support never mutates the process
+library also needs an executable `pg_worker` in every lifecycle; the cluster
+fails rather than continuing without it. Test support never mutates the process
 environment.
 
 ### pgtestkit 0.9.0 usage rules
 
 - Keep the `pgtestkit` requirement pinned to the lockfile version and let
-  `make prepare-pg-worker` supply a matching `pg_worker`. Do not pass a worker
-  from a different release.
+  `make prepare-pg-worker` supply an executable sibling `pg_worker`. The recipe
+  cannot verify that the worker matches the setup binary's version.
 - Keep `PG_TEST_BACKEND` at `postgresql_embedded` or unset. Other values are
   rejected by `pgtestkit` rather than silently falling back.
 - Prefer `shared_cluster_handle()` plus template cloning for test isolation.

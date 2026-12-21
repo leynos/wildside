@@ -2,6 +2,8 @@
 
 ## Status
 
+Amended by ADR-0008 (2026-12-17).
+
 Accepted — 2026-09-06: prohibit ambient process-environment access with Clippy
 and inject every environment-dependent boundary through one of four seam
 shapes, with a direct read allowed only at a documented composition root.

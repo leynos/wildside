@@ -21,7 +21,9 @@ fn a_diesel_backed_overpass_enrichment_worker_with_unavailable_provenance_persis
     let source_data = vec![Ok(world.make_response(1, 256))];
     world.setup_with_config_and_data(|_config| {}, source_data);
 
-    world.drop_provenance_table();
+    world
+        .drop_provenance_table()
+        .expect("drop provenance table");
 }
 
 #[given(
@@ -40,6 +42,7 @@ fn enrichment_provenance_is_persisted_with_source_url_timestamp_and_bounding_box
 ) {
     let record = world
         .query_latest_provenance()
+        .expect("query latest provenance")
         .expect("one provenance row should exist");
     assert_eq!(record.0, "https://overpass.example/api/interpreter");
     assert_eq!(
@@ -61,12 +64,14 @@ fn enrichment_provenance_entries_are_written_even_when_zero_pois_are_returned(
     world: &OverpassEnrichmentWorld,
 ) {
     assert_eq!(
-        world.query_poi_count(),
+        world.query_poi_count().expect("query persisted POI count"),
         0,
         "zero-POI enrichment must not persist POI rows"
     );
     assert_eq!(
-        world.query_provenance_count(),
+        world
+            .query_provenance_count()
+            .expect("query persisted provenance count"),
         1,
         "zero-POI enrichment must still persist provenance"
     );

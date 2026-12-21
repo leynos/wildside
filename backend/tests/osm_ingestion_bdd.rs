@@ -100,7 +100,7 @@ fn a_diesel_backed_osm_ingestion_command_service(world: &OsmIngestionWorld) {
 
 #[when("an ingest run executes for geofence launch-a")]
 fn an_ingest_run_executes_for_geofence_launch_a(world: &OsmIngestionWorld) {
-    world.run_ingest("launch-a");
+    world.run_ingest("launch-a").expect("run OSM ingestion");
 }
 
 #[then("the command reports an executed ingest outcome")]
@@ -117,18 +117,20 @@ fn the_command_reports_an_executed_ingest_outcome(world: &OsmIngestionWorld) {
 
 #[then("geofenced POIs and provenance are persisted")]
 fn geofenced_pois_and_provenance_are_persisted(world: &OsmIngestionWorld) {
-    let (poi_count, provenance_count) = world.query_counts();
+    let (poi_count, provenance_count) = world.query_counts().expect("query persisted row counts");
     assert_eq!(poi_count, 2);
     assert_eq!(provenance_count, 1);
-    world.assert_poi_rows();
-    world.assert_provenance_row();
+    world.assert_poi_rows().expect("query persisted POI rows");
+    world
+        .assert_provenance_row()
+        .expect("query persisted provenance row");
     world.baseline_poi_count.set(poi_count);
     world.baseline_provenance_count.set(provenance_count);
 }
 
 #[when("the same ingest reruns for geofence launch-a and digest")]
 fn the_same_ingest_reruns_for_geofence_launch_a_and_digest(world: &OsmIngestionWorld) {
-    world.run_ingest("launch-a");
+    world.run_ingest("launch-a").expect("run OSM ingestion");
 }
 
 #[then("the command reports a replayed ingest outcome")]
@@ -142,7 +144,7 @@ fn the_command_reports_a_replayed_ingest_outcome(world: &OsmIngestionWorld) {
 
 #[then("persisted row counts stay unchanged")]
 fn persisted_row_counts_stay_unchanged(world: &OsmIngestionWorld) {
-    let (poi_count, provenance_count) = world.query_counts();
+    let (poi_count, provenance_count) = world.query_counts().expect("query persisted row counts");
     assert_eq!(
         poi_count,
         world.baseline_poi_count.get().expect("baseline POI count"),
@@ -160,12 +162,14 @@ fn persisted_row_counts_stay_unchanged(world: &OsmIngestionWorld) {
 
 #[when("the provenance table is dropped")]
 fn the_provenance_table_is_dropped(world: &OsmIngestionWorld) {
-    world.drop_provenance_table();
+    world
+        .drop_provenance_table()
+        .expect("drop provenance table");
 }
 
 #[when("an ingest run executes for geofence launch-b")]
 fn an_ingest_run_executes_for_geofence_launch_b(world: &OsmIngestionWorld) {
-    world.run_ingest("launch-b");
+    world.run_ingest("launch-b").expect("run OSM ingestion");
 }
 
 #[then("the command fails with service unavailable")]
@@ -173,7 +177,7 @@ fn the_command_fails_with_service_unavailable(world: &OsmIngestionWorld) {
     let result = world.last_result.get().expect("result should be set");
     let error = result.as_ref().expect_err("run should fail");
     assert_eq!(error.code(), ErrorCode::ServiceUnavailable);
-    let poi_count = world.query_poi_count();
+    let poi_count = world.query_poi_count().expect("query persisted POI count");
     assert_eq!(
         poi_count, 0,
         "atomic ingest persistence should roll back POI writes on failure"

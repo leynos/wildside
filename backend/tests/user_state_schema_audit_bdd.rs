@@ -5,8 +5,8 @@ use backend::domain::{
     UserStateSchemaAuditReport, audit_user_state_schema_coverage,
 };
 use backend::outbound::persistence::PostgresSchemaSnapshotRepository;
-use pgtestkit::TemporaryDatabase;
 use pgtestkit::fixtures::shared_cluster_handle;
+use pgtestkit::{BootstrapError, TemporaryDatabase};
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 
@@ -21,20 +21,13 @@ use support::embedded_postgres::provision_template_database;
 use support::embedded_postgres_schema::drop_users_table;
 use support::table_helpers::drop_table;
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct UserStateSchemaAuditWorld {
     database: Option<TemporaryDatabase>,
     report: Option<UserStateSchemaAuditReport>,
 }
 
 impl UserStateSchemaAuditWorld {
-    fn ready(database: TemporaryDatabase) -> Self {
-        Self {
-            database: Some(database),
-            report: None,
-        }
-    }
-
     fn database_url(&self) -> &str {
         self.database
             .as_ref()
@@ -89,13 +82,15 @@ fn assert_users_and_profile_state(
 
 #[fixture]
 fn world() -> UserStateSchemaAuditWorld {
-    let cluster = shared_cluster_handle().expect("shared test cluster");
-    let database = provision_template_database(cluster).expect("template database");
-    UserStateSchemaAuditWorld::ready(database)
+    UserStateSchemaAuditWorld::default()
 }
 
 #[given("a migrated schema baseline")]
-fn a_migrated_schema_baseline(#[from(world)] _world: &mut UserStateSchemaAuditWorld) {}
+fn a_migrated_schema_baseline(world: &mut UserStateSchemaAuditWorld) -> Result<(), BootstrapError> {
+    let cluster = shared_cluster_handle()?;
+    world.database = Some(provision_template_database(cluster)?);
+    Ok(())
+}
 
 #[given("the users table is missing")]
 fn the_users_table_is_missing(world: &mut UserStateSchemaAuditWorld) {

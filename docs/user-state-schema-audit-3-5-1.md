@@ -80,7 +80,14 @@ behavioural suites[^1][^2][^3].
 The following suites validate audit behaviour:
 
 - Unit: `cargo test -p backend user_state_schema_audit --lib`
-- Behavioural: `cargo test -p backend --test user_state_schema_audit_bdd`
+- Behavioural, after preparing the worker as described in the developers’ guide:
+
+  ```bash
+  make prepare-pg-worker
+  PG_PASSWORD="${PG_PASSWORD:-wildside_embedded_test}" \
+    PG_EMBEDDED_WORKER="$PWD/target/pg_worker" \
+    cargo test -p backend --test user_state_schema_audit_bdd
+  ```
 
 These tests cover happy, unhappy, and edge paths:
 
