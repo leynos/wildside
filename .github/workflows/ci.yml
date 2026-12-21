@@ -239,9 +239,6 @@ jobs:
         with:
           path: |
             ~/.cargo/bin
-            # cargo-binstall records installs in this manifest; keeping it
-            # beside the binaries lets a warm job detect the cached pgtestkit
-            # pair without re-downloading on every run.
             ~/.cargo/.crates2.json
             ~/.cache/cargo-binstall
             ~/.cache/merman
@@ -654,9 +651,6 @@ jobs:
         with:
           path: |
             ~/.cargo/bin
-            # cargo-binstall records installs in this manifest; keeping it
-            # beside the binaries lets a warm job detect the cached pgtestkit
-            # pair without re-downloading on every run.
             ~/.cargo/.crates2.json
             ~/.cache/cargo-binstall
             ~/.cache/merman
@@ -794,9 +788,6 @@ jobs:
         with:
           path: |
             ~/.cargo/bin
-            # cargo-binstall records installs in this manifest; keeping it
-            # beside the binaries lets a warm job detect the cached pgtestkit
-            # pair without re-downloading on every run.
             ~/.cargo/.crates2.json
             ~/.cache/uv
             ~/.local/bin

@@ -522,13 +522,15 @@ The archives above cover these paths:
 - Embedded PostgreSQL binaries: `~/.theseus/postgresql` and
   `~/.cache/pg-embedded/binaries`.
 
-`~/.cargo/.crates2.json` travels with `~/.cargo/bin` in both archives because
-the `pg_worker` probe reads it. An archive that restored the binary without the
-record of its version would reinstall on every warm run. The two archives carry
-the same paths because they serve different jobs with different tool sets; each
-job restores exactly one of them, so each path still has one owner per job, and
-both keys now carry the `Makefile` digest, so the pin cannot move in one
-without moving in the other.
+Both archives keep the cargo-binstall installation records in
+`~/.cargo/.crates2.json` alongside `~/.cargo/bin`. The `prepare-pg-worker`
+recipe checks `pgtestkit --version` against `Cargo.lock` and requires an
+executable sibling `pg_worker`. It does not read the manifest or verify the
+worker version independently.
+
+The archives serve different jobs with different tool sets. Each job restores
+only one archive, so each path has one owner per job. Both keys include the
+`Makefile` digest so a pin change invalidates both archives.
 
 Every key also carries the runner operating system, architecture, environment,
 and image line. The image line decides which glibc is available, so a prebuilt
