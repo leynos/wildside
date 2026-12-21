@@ -2,6 +2,7 @@
 
 use super::*;
 use backend::domain::ErrorCode;
+use color_eyre::eyre::Result;
 use rstest_bdd_macros::{given, then};
 
 #[given(
@@ -9,21 +10,22 @@ use rstest_bdd_macros::{given, then};
 )]
 fn a_diesel_backed_overpass_enrichment_worker_with_successful_source_data_and_provenance_capture(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![Ok(world.make_response(2, 768))];
-    world.setup_with_config_and_data(|_config| {}, source_data);
+    world.setup_with_config_and_data(|_config| {}, source_data)
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with unavailable provenance persistence")]
 fn a_diesel_backed_overpass_enrichment_worker_with_unavailable_provenance_persistence(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![Ok(world.make_response(1, 256))];
-    world.setup_with_config_and_data(|_config| {}, source_data);
+    world.setup_with_config_and_data(|_config| {}, source_data)?;
 
     world
         .drop_provenance_table()
         .expect("drop provenance table");
+    Ok(())
 }
 
 #[given(
@@ -31,9 +33,9 @@ fn a_diesel_backed_overpass_enrichment_worker_with_unavailable_provenance_persis
 )]
 fn a_diesel_backed_overpass_enrichment_worker_with_successful_zero_poi_source_data_and_provenance_capture(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![Ok(world.make_response(0, 64))];
-    world.setup_with_config_and_data(|_config| {}, source_data);
+    world.setup_with_config_and_data(|_config| {}, source_data)
 }
 
 #[then("enrichment provenance is persisted with source URL timestamp and bounding box")]

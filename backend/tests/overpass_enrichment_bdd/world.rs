@@ -36,23 +36,24 @@ impl OverpassEnrichmentWorld {
         &self,
         config: OverpassEnrichmentWorkerConfig,
         source_data: Vec<Result<EnrichmentResponse, EnrichmentSourceError>>,
-    ) {
-        let runtime = Runtime::new().expect("create runtime");
+    ) -> Result<()> {
+        let runtime = Runtime::new().wrap_err("create scenario runtime")?;
 
-        let cluster = shared_cluster_handle().expect("shared test cluster");
-        let temp_db = provision_template_database(cluster).expect("template database");
+        let cluster = shared_cluster_handle().wrap_err("acquire shared test cluster")?;
+        let temp_db = provision_template_database(cluster)
+            .wrap_err("provision scenario template database")?;
 
         let database_url = temp_db.url().to_string();
         let pool = runtime
             .block_on(DbPool::new(PoolConfig::new(&database_url)))
-            .expect("create pool");
+            .wrap_err("create scenario database pool")?;
 
         let source = Arc::new(ScriptedOverpassSource::new(source_data));
         let metrics = Arc::new(RecordingEnrichmentMetrics::default());
         let clock = Arc::new(MutableClock::new(
             Utc.with_ymd_and_hms(2026, 2, 26, 12, 0, 0)
                 .single()
-                .expect("valid fixed time"),
+                .ok_or_else(|| eyre!("fixed scenario time must be valid"))?,
         ));
         let worker = Arc::new(OverpassEnrichmentWorker::with_runtime(
             OverpassEnrichmentWorkerPorts::new(
@@ -76,6 +77,7 @@ impl OverpassEnrichmentWorld {
         self.metrics.set(metrics);
         self.clock.set(clock);
         self._database.set(DatabaseHandle(Arc::new(temp_db)));
+        Ok(())
     }
 
     /// Start from default config, apply a mutation closure, and set up a worker.
@@ -83,10 +85,10 @@ impl OverpassEnrichmentWorld {
         &self,
         configure: impl FnOnce(&mut OverpassEnrichmentWorkerConfig),
         source_data: Vec<Result<EnrichmentResponse, EnrichmentSourceError>>,
-    ) {
+    ) -> Result<()> {
         let mut config = self.default_config();
         configure(&mut config);
-        self.setup_worker(config, source_data);
+        self.setup_worker(config, source_data)
     }
 
     /// Return the default worker configuration used by BDD scenarios.

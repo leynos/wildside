@@ -2,6 +2,7 @@
 
 use super::*;
 use backend::domain::ErrorCode;
+use color_eyre::eyre::Result;
 use rstest_bdd_macros::{given, then, when};
 use std::time::Duration;
 use tokio::time::timeout;
@@ -9,28 +10,28 @@ use tokio::time::timeout;
 #[given("a Diesel-backed Overpass enrichment worker with successful source data")]
 fn a_diesel_backed_overpass_enrichment_worker_with_successful_source_data(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![Ok(world.make_response(2, 768))];
-    world.setup_with_config_and_data(|_config| {}, source_data);
+    world.setup_with_config_and_data(|_config| {}, source_data)
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with exhausted request quota")]
 fn a_diesel_backed_overpass_enrichment_worker_with_exhausted_request_quota(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![Ok(world.make_response(1, 128))];
     world.setup_with_config_and_data(
         |config| {
             config.max_daily_requests = 0;
         },
         source_data,
-    );
+    )
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with failing source responses")]
 fn a_diesel_backed_overpass_enrichment_worker_with_failing_source_responses(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![
         Err(EnrichmentSourceError::transport("boom-1")),
         Err(EnrichmentSourceError::transport("boom-2")),
@@ -42,13 +43,13 @@ fn a_diesel_backed_overpass_enrichment_worker_with_failing_source_responses(
             config.circuit_open_cooldown = Duration::from_secs(300);
         },
         source_data,
-    );
+    )
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with recovery source responses")]
 fn a_diesel_backed_overpass_enrichment_worker_with_recovery_source_responses(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![
         Err(EnrichmentSourceError::transport("boom-once")),
         Ok(world.make_response(1, 256)),
@@ -60,13 +61,13 @@ fn a_diesel_backed_overpass_enrichment_worker_with_recovery_source_responses(
             config.circuit_open_cooldown = Duration::from_secs(60);
         },
         source_data,
-    );
+    )
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with retry-exhaustion source responses")]
 fn a_diesel_backed_overpass_enrichment_worker_with_retry_exhaustion_source_responses(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![
         Err(EnrichmentSourceError::timeout("timeout-1")),
         Err(EnrichmentSourceError::transport("timeout-2")),
@@ -77,13 +78,13 @@ fn a_diesel_backed_overpass_enrichment_worker_with_retry_exhaustion_source_respo
             config.circuit_failure_threshold = 3;
         },
         source_data,
-    );
+    )
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with semaphore-blocking source responses")]
 fn a_diesel_backed_overpass_enrichment_worker_with_semaphore_blocking_source_responses(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![
         Ok(world.make_response(1, 128)),
         Ok(world.make_response(1, 128)),
@@ -94,12 +95,13 @@ fn a_diesel_backed_overpass_enrichment_worker_with_semaphore_blocking_source_res
             config.max_concurrent_calls = 1;
         },
         source_data,
-    );
+    )?;
 
     let source = world.source.get().expect("source should be set");
     let (entered_rx, release_notify) = source.enable_blocking();
     world.entered_rx.set(Arc::new(AsyncMutex::new(entered_rx)));
     world.release_notify.set(release_notify);
+    Ok(())
 }
 
 #[when("an enrichment job runs for launch-a bounds")]

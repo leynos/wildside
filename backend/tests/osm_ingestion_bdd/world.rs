@@ -19,16 +19,17 @@ use postgres::NoTls;
 use tokio::runtime::Runtime;
 
 impl OsmIngestionWorld {
-    pub fn setup_command(&self) {
-        let runtime = Runtime::new().expect("create runtime");
+    pub fn setup_command(&self) -> Result<()> {
+        let runtime = Runtime::new().wrap_err("create scenario runtime")?;
 
-        let cluster = shared_cluster_handle().expect("shared test cluster");
-        let temp_db = provision_template_database(cluster).expect("template database");
+        let cluster = shared_cluster_handle().wrap_err("acquire shared test cluster")?;
+        let temp_db = provision_template_database(cluster)
+            .wrap_err("provision scenario template database")?;
 
         let database_url = temp_db.url().to_string();
         let pool = runtime
             .block_on(DbPool::new(PoolConfig::new(&database_url)))
-            .expect("create pool");
+            .wrap_err("create scenario database pool")?;
 
         let command = OsmIngestionCommandService::new(
             Arc::new(FixtureOsmSource),
@@ -40,6 +41,7 @@ impl OsmIngestionWorld {
         self.command.set(command);
         self.database_url.set(database_url);
         self._database.set(DatabaseHandle(Arc::new(temp_db)));
+        Ok(())
     }
 
     pub fn execute_async<T>(

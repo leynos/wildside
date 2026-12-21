@@ -1,5 +1,6 @@
 //! Behaviour-driven tests for OSM ingestion command orchestration.
 
+use color_eyre::eyre::Result;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -94,8 +95,8 @@ fn world() -> OsmIngestionWorld {
 }
 
 #[given("a Diesel-backed OSM ingestion command service")]
-fn a_diesel_backed_osm_ingestion_command_service(world: &OsmIngestionWorld) {
-    world.setup_command();
+fn a_diesel_backed_osm_ingestion_command_service(world: &OsmIngestionWorld) -> Result<()> {
+    world.setup_command()
 }
 
 #[when("an ingest run executes for geofence launch-a")]
