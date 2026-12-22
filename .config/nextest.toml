@@ -6,11 +6,11 @@ slow-timeout = { period = "60s", terminate-after = 1, grace-period = "5s" }
 # Put a hard ceiling on the whole run.
 global-timeout = "60m"
 
-# Embedded Postgres test binaries each bootstrap their own cluster, and
-# pgtestkit 0.9.0 gives every bootstrap its own cluster data directory and
-# serializes shared setup. Bound concurrency to four test processes at a time
-# so the suite keeps parallel speed without exhausting file descriptors or
-# memory on cold starts; v0.9.0 adoption measurements confirmed this value.
+# Four concurrent PostgreSQL test processes balanced throughput and resource
+# use on the Linux adoption host. Linux derives a root by default. On macOS
+# and Windows, set PG_EMBED_ROOT or configure embed_root before running in
+# parallel. Leave PG_DATA_DIR and data_dir unset on all platforms so pgtestkit
+# can allocate a separate data directory for each test process.
 
 [test-groups.pg-embed]
 max-threads = 4

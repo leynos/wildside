@@ -386,8 +386,9 @@ PG_WORKER_PATH ?= $(CURDIR)/target/pg_worker
 # query in 0.9.0, so the recipe checks only that an executable sibling exists.
 PGTESTKIT_VERSION := $(shell awk '$$0 == "name = \"pgtestkit\"" { found = 1; next } found && /^version = / { gsub(/"/, "", $$3); print $$3; exit }' Cargo.lock)
 # `NEXTEST_TEST_THREADS` is intentionally not given a Makefile default.
-# pgtestkit 0.9.0 gives every test process its own cluster data directory, so
-# parallel processes no longer race on the retired shared-cluster directory.
+# Linux derives a cluster root by default. For concurrent tests on macOS
+# and Windows, set PG_EMBED_ROOT or configure embed_root. On all platforms,
+# leave PG_DATA_DIR and data_dir unset so each process gets its own slot.
 # The `pg-embed` nextest group bounds PostgreSQL concurrency at four test
 # processes; a whole-run Makefile default would serialize every suite and
 # defeat that grouping. Callers can still set `NEXTEST_TEST_THREADS` to cap the

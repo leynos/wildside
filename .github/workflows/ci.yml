@@ -869,7 +869,7 @@ jobs:
           format: lcov
           # nextest is required: .config/nextest.toml bounds the embedded-Postgres
           # test group so concurrent test processes do not exhaust host resources;
-          # pgtestkit gives each test process its own cluster data directory.
+          # the Linux defaults give each process a separate cluster directory.
           use-cargo-nextest: 'true'
           # Mirror ci.yml's --all-features except pagination's
           # trybuild-tests: trybuild scratch compiles under coverage
