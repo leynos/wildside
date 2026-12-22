@@ -196,7 +196,7 @@ jobs:
       contents: read
     steps:
       - name: Start CI telemetry
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@0eabb6bc07148981de5da395e30cd78d83f5c7c2
 
       - name: Publish the ratchet baseline
         uses: leynos/shared-actions/.github/actions/publish-coverage-baseline@f84a7def5646a6fc7ba77c1f486906f66a0fed96
@@ -205,7 +205,7 @@ jobs:
 
       - name: Report CI telemetry
         if: always()
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@0eabb6bc07148981de5da395e30cd78d83f5c7c2
 
   # Compiles the instrumented tests the pull-request lane builds, without
   # running them, so that lane's compiler-cache reads hit. It depends on
@@ -226,7 +226,7 @@ jobs:
 
 
       - name: Start CI telemetry
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@0eabb6bc07148981de5da395e30cd78d83f5c7c2
 
       - name: Set cache keys
         shell: bash
@@ -431,6 +431,6 @@ jobs:
 
       - name: Report CI telemetry
         if: always()
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@0eabb6bc07148981de5da395e30cd78d83f5c7c2
         with:
           sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}

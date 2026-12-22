@@ -95,7 +95,7 @@ jobs:
           fetch-depth: 0
 
       - name: Start CI telemetry
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@0eabb6bc07148981de5da395e30cd78d83f5c7c2
 
       # v4.1.0
       - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271
@@ -699,7 +699,7 @@ jobs:
 
       - name: Report CI telemetry
         if: always()
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@0eabb6bc07148981de5da395e30cd78d83f5c7c2
         with:
           sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
 
@@ -747,7 +747,7 @@ jobs:
 
 
       - name: Start CI telemetry
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@0eabb6bc07148981de5da395e30cd78d83f5c7c2
 
       - name: Set cache keys
         shell: bash
@@ -940,7 +940,7 @@ jobs:
 
       - name: Report CI telemetry
         if: always()
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@0eabb6bc07148981de5da395e30cd78d83f5c7c2
         with:
           sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
 
