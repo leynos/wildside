@@ -1,10 +1,10 @@
-//! A support module without the marker must omit the PostgreSQL formatter.
+//! Trybuild fixture for `declare_test_support_compile_fail.rs`. Omitting the
+//! `postgres_error` marker must leave `support::format_postgres_error` out of
+//! scope (E0425), even when another valid support module is selected.
 
-// Resolve the macro's support paths from the integration-test root.
 #[path = "../../"]
 mod harness {
     //! Exercise the same module layout as a test binary.
-
     include!("../entrypoint.rs");
 
     declare_test_support!(apalis_job_id);
