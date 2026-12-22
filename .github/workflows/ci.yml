@@ -94,6 +94,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Start CI telemetry
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+
       # v4.1.0
       - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271
       # `cache: 'pnpm'` makes this action the sole owner of the pnpm store.
@@ -694,6 +697,12 @@ jobs:
               "${PG_EMBEDDED_CACHE_KEY:-}" "${PG_EMBEDDED_HIT:-}"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Report CI telemetry
+        if: always()
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        with:
+          sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
+
   # Rust coverage. This lane generates coverage and ratchets it against the
   # baseline; it talks to CodeScene not at all. A pull-request lane that ran
   # the CodeScene changed-line gate needed the CLI, a secret and a parse step
@@ -736,6 +745,9 @@ jobs:
         with:
           persist-credentials: false
 
+
+      - name: Start CI telemetry
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
 
       - name: Set cache keys
         shell: bash
@@ -925,6 +937,12 @@ jobs:
             printf -- "- pg-embedded key: \`%s\` hit: \`%s\`\n" \
               "${PG_EMBEDDED_CACHE_KEY:-}" "${PG_EMBEDDED_HIT:-}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report CI telemetry
+        if: always()
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        with:
+          sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
 
   pagination-image:
     runs-on: ubuntu-latest
