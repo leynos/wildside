@@ -1309,13 +1309,20 @@ lifecycle-specific assertions): `pgtestkit::TestCluster::new()` or
 `TestCluster::new_split()` gives a cluster whose guard is not `Send`, so it can
 be used synchronously or on one task.
 
-By default, `pgtestkit` 0.9.0 gives each bootstrap its own data directory
-(`<root>/data/<pid>-<nanos>-<counter>/`), password file, lock and orphan
-watcher. An explicit `PG_DATA_DIR` selects a fixed directory instead and uses
-`<install>/.pgpass`. Dead-slot sweeping and password reuse replace the local
-code for `atexit`, cross-process file locks, `postmaster.pid` parsing and
-password repair. Each lifecycle requires an executable `pg_worker`. Test
-support never mutates the process environment.
+With a derived root and no explicit data directory, `pgtestkit` 0.9.0 gives
+each test cluster its own directory (`<root>/data/<pid>-<nanos>-<counter>/`),
+password file and lock. Linux derives a root by default. On macOS and Windows,
+tests without a configured root use the upstream default data directory. For
+concurrent tests, set `PG_EMBED_ROOT` or configure `embed_root` and leave both
+`PG_DATA_DIR` and `data_dir` unset. An explicit data directory selects a fixed
+path and uses `<install>/.pgpass`.
+
+On Linux, the orphan watcher uses `setsid` and `flock` to stop a server after
+its owner dies. If either tool is missing, as on macOS, the library skips the
+watcher. An orphan can survive until a later bootstrap sweeps the same root.
+Explicit data directories do not participate in this sweep. Each lifecycle
+requires an executable `pg_worker`. Test support never mutates the process
+environment.
 
 There is no runtime repair for missing time-zone aliases. Fresh extractions use
 `postgresql_archive` 0.22.0 to restore archive hard links. If a cached
@@ -1373,7 +1380,7 @@ The warm-up step pins:
 
 Keep PostgreSQL-backed nextest binaries in the `pg-embed` test group in
 `.config/nextest.toml`. The group bounds concurrency (`max-threads = 4`) rather
-than serializing; `pgtestkit` 0.9.0's per-cluster data directories and
+than serializing. With the per-cluster layout described above, locks and
 serialized shared setup let several test processes run in parallel without
 sharing a mutable cluster directory. On the adoption host, the full `pg-embed`
 group took 290.5 s for 266 tests with `max-threads = 4` (272.2 s for the
@@ -1563,10 +1570,11 @@ Three pieces cooperate here:
   supplies the pinned test-server version and release mirror before launching
   test processes, including scratch integration targets and Nextest. Run
   `make prepare-pg-worker` once, then launch the desired target with the
-  disposable test-cluster password. `pgtestkit` 0.9.0 derives a per-cluster
-  data directory (`<root>/data/<pid>-<nanos>-<counter>/`) with its own lock and
-  password file, so separate test processes can share one root without racing
-  on a single cluster directory:
+  disposable test-cluster password. With the root below and no explicit data
+  directory, `pgtestkit` 0.9.0 derives a per-cluster data directory
+  (`<root>/data/<pid>-<nanos>-<counter>/`) with its own lock and password file,
+  so separate test processes can share one root without racing on a single
+  cluster directory:
 
   ```sh
   pg_test_root="$(mktemp -d /var/tmp/wildside-pg.XXXXXX)"

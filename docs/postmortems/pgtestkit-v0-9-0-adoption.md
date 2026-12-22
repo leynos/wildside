@@ -668,7 +668,7 @@ itself.
   not a Rocky Linux 10 incompatibility. Once that state was moved aside, the
   retired harness completed the full local suite (`2842 passed, 4 skipped` in
   `1251.318 s` nextest) and the `pg-embed` group unprivileged. The adoption
-  isolates cluster data by default while retaining the shared
+  isolates cluster data by default on Linux while retaining the shared
   `/var/tmp/pg-embed-{uid}` root and installation tree. An explicit
   `PG_DATA_DIR` fixes the data directory at that path. Clusters using the same
   path share data, and those using the same installation with explicit data
