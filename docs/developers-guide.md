@@ -249,6 +249,12 @@ as a test assertion on the SHA string.
 
 ## CI runners, installers, and cache ownership
 
+The Ubicloud jobs (`build` and `coverage` in `ci.yml`, `coverage-baseline` and
+`coverage-warmup` in `coverage-main.yml`) run the shared `ci-telemetry-start`
+action first and `ci-telemetry-finish` last. The pair prints busy cores, peak
+memory, least free disk and, where the job starts `sccache`, its statistics as
+one line in the job log, which the estate's CI collector reads.
+
 Three rules govern the workflow estate. Contract tests in
 `tests/workflow_contracts/cache_ownership_test.py`,
 `tests/workflow_contracts/tool_installation_test.py` and
