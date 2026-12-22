@@ -1309,14 +1309,21 @@ lifecycle-specific assertions): `pgtestkit::TestCluster::new()` or
 `TestCluster::new_split()` gives a cluster whose guard is not `Send`, so it can
 be used synchronously or on one task.
 
-`pgtestkit` 0.9.0 gives each bootstrap its own per-cluster data directory
-(`<root>/data/<pid>-<nanos>-<counter>/`), a per-cluster password file, a
-per-cluster lock, and an orphan watcher. Dead-slot sweeping and password reuse
-replace the retired local code for `atexit`, cross-process file locks,
-`postmaster.pid` parsing, password repair and time-zone alias repair. The
-library also needs an executable `pg_worker` in every lifecycle; the cluster
-fails rather than continuing without it. Test support never mutates the process
-environment.
+By default, `pgtestkit` 0.9.0 gives each bootstrap its own data directory
+(`<root>/data/<pid>-<nanos>-<counter>/`), password file, lock and orphan
+watcher. An explicit `PG_DATA_DIR` selects a fixed directory instead and uses
+`<install>/.pgpass`. Dead-slot sweeping and password reuse replace the local
+code for `atexit`, cross-process file locks, `postmaster.pid` parsing and
+password repair. Each lifecycle requires an executable `pg_worker`. Test
+support never mutates the process environment.
+
+There is no runtime repair for missing time-zone aliases. Fresh extractions use
+`postgresql_archive` 0.22.0 to restore archive hard links. If a cached
+installation from an older extractor lacks `share/timezone/UTC` and the UTC
+session check fails, stop users of that installation and remove only the
+affected PostgreSQL version's binary cache entry once. Invalidate any CI cache
+that restores that entry. The next bootstrap extracts a fresh copy. Preserve
+cluster data directories.
 
 ### pgtestkit 0.9.0 usage rules
 

@@ -668,9 +668,12 @@ itself.
   not a Rocky Linux 10 incompatibility. Once that state was moved aside, the
   retired harness completed the full local suite (`2842 passed, 4 skipped` in
   `1251.318 s` nextest) and the `pg-embed` group unprivileged. The adoption
-  gives each cluster its own data directory while retaining the shared default
-  `/var/tmp/pg-embed-{uid}` root and installation tree; root/privileged and
-  hosted mutation runs remain unverified.
+  isolates cluster data by default while retaining the shared
+  `/var/tmp/pg-embed-{uid}` root and installation tree. An explicit
+  `PG_DATA_DIR` fixes the data directory at that path. Clusters using the same
+  path share data, and those using the same installation with explicit data
+  directories share `<install>/.pgpass`. Privileged and hosted mutation runs
+  remain unverified.
 - #417 (Dependabot): superseded; the direct `postgresql_embedded` 0.20.2
   requirement is gone and `pgtestkit` carries 0.22.0 transitively.
 - `smallvec` 2.0.0-beta.4 is a deliberate lockfile pin to keep the Whitaker
