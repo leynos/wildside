@@ -16,8 +16,11 @@ import tomllib
 import typing as typ
 from pathlib import Path
 from shutil import which
+from tempfile import TemporaryDirectory
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 MAKEFILE = REPOSITORY_ROOT / "Makefile"
@@ -172,6 +175,36 @@ def test_print_pgtestkit_version_matches_the_lockfile(tmp_path: Path) -> None:
     assert completed.stdout.strip() == expected, (
         f"expected lockfile version {expected}, got {completed.stdout!r}"
     )
+
+
+@settings(max_examples=30, deadline=None)
+@given(
+    packages=st.permutations(("pgtestkit", "pgtestkit-extra", "other-pgtestkit")),
+    version=st.lists(st.integers(0, 999), min_size=3, max_size=3),
+    suffix=st.sampled_from(("", "-rc.1", "+build.2", "-beta.3+build.4")),
+)
+def test_version_reader_selects_the_exact_package(
+    packages: list[str], version: list[int], suffix: str
+) -> None:
+    """The real Make target selects the locked release in any package order."""
+    expected = ".".join(map(str, version)) + suffix
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        tools = _stub_tools(root, setup_version=None)
+        versions = dict.fromkeys(packages, "9999.0.0")
+        versions["pgtestkit"] = expected
+        entries = [
+            f'[[package]]\nname = "{name}"\nversion = "{versions[name]}"\n'
+            for name in packages
+        ]
+        (root / "Cargo.lock").write_text(
+            "version = 4\n\n" + "\n".join(entries), encoding="utf-8"
+        )
+        result = _run_make(tools, "print-pgtestkit-version", "-C", directory)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == expected, (
+            f"expected {expected} for pgtestkit in {packages}, got {result.stdout!r}"
+        )
 
 
 def test_matching_setup_and_executable_sibling_are_copied_without_binstall(
