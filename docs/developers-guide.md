@@ -2037,27 +2037,6 @@ The harness spawns a real `redis-server` process with:
 - Temporary working directory (automatically cleaned up on drop)
 - Process termination on drop (via `Drop` impl)
 
-### Build requirements
-
-The cache adapter requires:
-
-#### Test infrastructure
-
-- `pgtestkit` – Embedded PostgreSQL cluster for BDD tests
-- No feature flags required; BDD tests are in the `tests/` integration
-  harness and run unconditionally with `cargo test`
-
-To run the PostgreSQL-backed integration BDD tests locally, prepare `pgtestkit`
-and its sibling `pg_worker` with `make prepare-pg-worker`, then run the target
-with the disposable test password:
-
-```bash
-make prepare-pg-worker
-PG_PASSWORD="${PG_PASSWORD:-wildside_embedded_test}" \
-  PG_EMBEDDED_WORKER="$PWD/target/pg_worker" \
-  cargo test -p backend --test TEST_TARGET
-```
-
 ### Adapter boundaries
 
 The hexagonal boundary is enforced via visibility:
