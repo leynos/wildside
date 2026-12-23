@@ -83,4 +83,5 @@ to explicit settings is now possible and remains tracked by issue #434.
 - Issue #434: replace environment-driven embedded PostgreSQL test support with
   explicit settings.
 - [ADR-0002: Environment seam taxonomy](adr-0002-environment-seam-taxonomy.md).
-- [pgtestkit users' guide](../pgtestkit-users-guide.md).
+- [pgtestkit v0.9.0 users' guide](../pgtestkit-users-guide.md).
+- [pgtestkit v0.9.1 upgrade note](https://github.com/leynos/pg-embed-setup-unpriv/blob/v0.9.1/docs/v0-9-1-migration-guide.md).

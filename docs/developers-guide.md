@@ -1328,15 +1328,16 @@ shutdown.
 Each lifecycle requires an executable `pg_worker`. Test support never mutates
 the process environment.
 
-There is no repository-side time-zone repair. `pgtestkit` 0.9.1 skips and
-repairs a binary-cache entry written by releases 0.4.0–0.6.3 that lacks
-`share/timezone/UTC` or `Etc/UTC` when a good cache entry can replace it. An
-installation directory in that state with no good cache entry to overwrite it
-is refused with an error naming the directory; follow the 0.9.1 upgrade note's
-precautions before deleting it: stop any server using the directory, move out
-retained data and update `PG_DATA_DIR`, and preserve any password in
-`<install>/.pgpass` or supply `PG_PASSWORD`. An unreadable tree reports an I/O
-error and should not be deleted. Preserve cluster data directories.
+There is no repository-side time-zone repair. `pgtestkit` 0.9.1 skips with a
+warning and repairs a binary-cache entry written by releases 0.4.0–0.6.3 that
+lacks `share/timezone/UTC` or `Etc/UTC`, without any action. An installation
+directory in that state with no good cache entry to overwrite it is refused
+with an error naming the directory; follow the 0.9.1 upgrade note's precautions
+before deleting it: stop any server using the directory, move out retained data
+and update `PG_DATA_DIR`, and preserve any password in `<install>/.pgpass` or
+supply `PG_PASSWORD`. A tree that cannot be read is not called stale; the
+bootstrap reports the I/O error, and the remedy is to fix access to it rather
+than delete it. Preserve cluster data directories.
 
 ### pgtestkit 0.9.1 usage rules
 
@@ -1597,8 +1598,8 @@ Three pieces cooperate here:
   assumes the workspace root. Keep the task-owned root until its test and
   PostgreSQL processes have exited, then remove it if it is no longer needed.
   Use this test-only password only for disposable embedded test clusters; the
-  [pgtestkit users' guide](pgtestkit-users-guide.md) requires a strong secret
-  for non-test use. Explicit `PG_PASSWORD`, `PG_VERSION_REQ`, and
+  [pgtestkit v0.9.0 users' guide](pgtestkit-users-guide.md) requires a strong
+  secret for non-test use. Explicit `PG_PASSWORD`, `PG_VERSION_REQ`, and
   `POSTGRESQL_RELEASES_URL` values remain supported. Cargo discovers workspace
   configuration from the current directory and its ancestors; invoking it from
   elsewhere with `--manifest-path` alone does not load the version and mirror
@@ -1918,6 +1919,11 @@ transport-agnostic:
   use static base64url tokens via `concat!` when the request helper expects a
   `'static` path. This keeps the behaviour explicit without adding test-only
   dependencies to an adapter crate.
+- **Embedded PostgreSQL harness:** `pgtestkit` is a normal `backend` dependency
+  for the `er-snapshots` binary and test support. It is forbidden in Domain and
+  Inbound layers, and `tools/architecture-lint` rejects its imports there.
+  [ADR-0008](adrs/adr-0008-embedded-postgres-harness-as-a-normal-dependency.md)
+  records the decision.
 
 ### Documentation invariant testing
 
@@ -2835,7 +2841,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   - [rstest-bdd users' guide](rstest-bdd-users-guide.md)
   - [rstest-bdd v0.5.0 migration guide](rstest-bdd-v0-5-0-migration-guide.md)
 - For embedded PostgreSQL API details and migration notes:
-  - [pgtestkit users' guide](pgtestkit-users-guide.md)
+  - [pgtestkit v0.9.0 users' guide](pgtestkit-users-guide.md)
   - [pgtestkit v0.9.1 upgrade note](https://github.com/leynos/pg-embed-setup-unpriv/blob/v0.9.1/docs/v0-9-1-migration-guide.md)
   - [pgtestkit v0.9.0 migration guide](pgtestkit-v0-9-0-migration-guide.md)
   - [pgtestkit v0.9.0 provenance](pgtestkit-v0-9-0-provenance.md)

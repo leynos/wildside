@@ -381,6 +381,14 @@ adoption work.
   pin, updated current version references and cache-repair guidance, and added
   the postmortem version note. The full local gate set was run on this head and
   its results are recorded on PR #677.
+- [x] (2026-12-23) Assessment and pre-merge review corrections: clarified that
+  `pgtestkit` 0.9.1 repairs a stale binary-cache entry without action while the
+  good-cache condition applies to overwriting a stale installation directory;
+  labelled the immutable imported users' guide as v0.9.0 in `docs/contents.md`,
+  the developers' guide and ADR-0008 and pointed readers to the v0.9.1 upgrade
+  note; and documented the `pgtestkit` hexagonal boundary and architecture-lint
+  rule in the developers' guide and backend architecture guide. Docs-only gates
+  passed; hosted CI and renewed assessments follow.
 
 ## Surprises & discoveries
 
@@ -530,8 +538,9 @@ adoption work.
   `serde-saphyr`, `saphyr-parser`, `arraydeque`, `nohash-hasher`, `smallvec`
   2.0.0-beta.4 and `smallvec-macro` left `Cargo.lock` with the patch bump and
   the 0.9.0 `smallvec` pin is no longer needed. The upgrade note also documents
-  automatic repair or refusal of stale binary-cache entries lacking time-zone
-  files.
+  automatic repair of stale binary-cache entries lacking time-zone files and
+  refusal of a stale installation directory with no good cache entry to
+  overwrite it.
 
 ## Decision log
 
@@ -1170,4 +1179,9 @@ Lessons learned:
   version references, cache-repair guidance and the postmortem version note;
   historical 0.9.0 measurements remain. The full local gate set passed on this
   head, and its results are recorded on PR #677. The worker pair was
-  reinstalled from the matching 0.9.1 release archive.
+  reinstalled from the matching 0.9.1 release archive. Assessment and pre-merge
+  review corrections then clarified the 0.9.1 cache-repair condition, labelled
+  the imported users' guide as v0.9.0 with a link to the 0.9.1 upgrade note at
+  its entry points, and added the `pgtestkit` hexagonal boundary rule to the
+  developers' guide and backend architecture guide; docs-only gates
+  (`make check-fmt`, `make markdownlint`, `make nixie`) passed.

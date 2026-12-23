@@ -132,9 +132,12 @@
   patterns for maintainable doctests. _Audience: Rust developers._
 - [Mastering test fixtures in Rust with `rstest`](rust-testing-with-rstest-fixtures.md)
   – fixture and parameterized testing techniques. _Audience: Rust developers._
-- [pgtestkit users' guide](pgtestkit-users-guide.md) – upstream guide to
-  embedded PostgreSQL clusters, fixtures, configuration, templates and
-  troubleshooting. _Audience: backend developers._
+- [pgtestkit v0.9.0 users' guide](pgtestkit-users-guide.md) – historical
+  upstream v0.9.0 guide to embedded PostgreSQL clusters, fixtures,
+  configuration, templates and troubleshooting. That immutable guide recommends
+  `pgtestkit@0.9.0` and YAML configuration support that 0.9.1 removed; see the
+  [pgtestkit v0.9.1 upgrade note](https://github.com/leynos/pg-embed-setup-unpriv/blob/v0.9.1/docs/v0-9-1-migration-guide.md)
+  for current behaviour. _Audience: backend developers._
 - [pgtestkit v0.9.0 migration guide](pgtestkit-v0-9-0-migration-guide.md) –
   changes from v0.8.0 and the package rename from `pg-embed-setup-unpriv` to
   `pgtestkit`. _Audience: backend developers._

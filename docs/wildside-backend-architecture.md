@@ -1587,6 +1587,8 @@ spec)(
 > [ADR-0008](adrs/adr-0008-embedded-postgres-harness-as-a-normal-dependency.md)
 > records why `pgtestkit` is a normal `backend` dependency: the production
 > `er-snapshots` binary also starts an embedded cluster for schema snapshots.
+> Architecture-lint rejects `pgtestkit` imports in the domain and inbound
+> layers, keeping the harness out of those hexagonal boundaries.
 
 #### Domain Models and Invariants
 
