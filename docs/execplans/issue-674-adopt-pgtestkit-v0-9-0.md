@@ -150,15 +150,18 @@ deletions, the workflow/contract updates and the living documentation.
   the affected test. `SKIP_TEST_CLUSTER` and the skip plumbing are deleted from
   live code, configuration and documentation. No environment variable or helper
   converts a set-up failure into a pass or skip.
-- Hard invariant `INV-3` (worker provisioning): every cluster lifecycle gets an
-  executable sibling `pg_worker` through the Makefile. The Makefile derives the
-  `pgtestkit` version from `Cargo.lock` (no second hand-maintained version
-  constant), verifies `pgtestkit --version` against it, and fails rather than
-  using an unchecked worker found only on `PATH`. `pg_worker` 0.9.1 has no
-  version query, so this does not verify worker-version alignment. Upstream
-  issue #522 blocks that verification; follow-up issue #679 tracks it. The
-  limitation is documented in the testing guide, developers' guide and
-  postmortem.
+- Hard invariant `INV-3` (worker provisioning): `make test-rust` and the CI
+  test, coverage and mutation lanes use `make prepare-pg-worker` to provision
+  an executable sibling `pg_worker`. Direct callers of
+  `generate_from_migrations` must make the worker discoverable by `pgtestkit`,
+  for example by setting `PG_EMBEDDED_WORKER` to its absolute path. The
+  Makefile derives the `pgtestkit` version from `Cargo.lock` (no second
+  hand-maintained version constant), verifies `pgtestkit --version` against it,
+  and fails rather than using an unchecked worker found only on `PATH`.
+  `pg_worker` 0.9.1 has no version query, so this does not verify
+  worker-version alignment. Upstream issue #522 blocks that verification;
+  follow-up issue #679 tracks it. The limitation is documented in the testing
+  guide, developers' guide and postmortem.
 - Hard invariant `INV-4` (PostgreSQL pin): `PG_VERSION_REQ` stays `=16.10.0`
   through `.cargo/config.toml`; CI and mutation testing keep the 16.10.0 pin.
 - Hard invariant `INV-5` (no environment mutation): no process-environment
@@ -404,6 +407,9 @@ adoption work.
   documents the platform default and directs concurrent runs to use a dedicated
   `PG_EMBED_ROOT` with `PG_DATA_DIR` unset. EP-M6 remains in progress until PR
   #677 is merged and post-merge verification is complete.
+
+- 2026-12-23: Scoped worker provisioning to the Makefile and CI lanes after
+  checking the direct `generate_from_migrations` call to `TestCluster::new`.
 
 ## Surprises & discoveries
 
@@ -1043,9 +1049,10 @@ progress until PR #677 is merged and post-merge verification is complete:
   and `SKIP_TEST_CLUSTER` mechanisms were deleted. Tests use the library's
   shared handle, template API and temporary database guards, with one shared
   async `spawn_blocking` wrapper for blocking helpers.
-- Every cluster lifecycle is provisioned through `make prepare-pg-worker`
-  (including the mutation workflow) with a lockfile-matched `pgtestkit` setup
-  binary and an executable sibling `pg_worker`. The worker itself has no
+- The Makefile test target and CI test, coverage and mutation workflows use
+  `make prepare-pg-worker` to check the setup version against the lockfile and
+  require an executable sibling `pg_worker`. Direct ER snapshot generation
+  bypasses Make and requires a discoverable worker. The worker itself has no
   version query in 0.9.1, so worker-version drift remains an upstream
   limitation (issue #522), tracked in follow-up issue #679. The architecture
   lint forbids `pgtestkit` in domain and inbound layers; `er-snapshots` keeps
