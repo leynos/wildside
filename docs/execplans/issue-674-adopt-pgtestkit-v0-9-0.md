@@ -410,6 +410,8 @@ adoption work.
 
 - 2026-12-23: Scoped worker provisioning to the Makefile and CI lanes after
   checking the direct `generate_from_migrations` call to `TestCluster::new`.
+  The acceptance checklist distinguishes the original requirements from the
+  checks those lanes perform and the responsibilities of direct callers.
 
 ## Surprises & discoveries
 
@@ -637,7 +639,8 @@ adoption work.
 - D13 (2026-12-18): Made the mutation-testing workflow call
   `make prepare-pg-worker` and export `target/pg_worker`, instead of keeping a
   second handwritten binstall command. This reuses the lockfile-derived
-  `pgtestkit --version` check and executable-sibling worker check in every lane.
+  `pgtestkit --version` check and executable-sibling worker check in the CI
+  test, coverage and mutation lanes.
 - D14 (2026-12-19): Corrected the pre-adoption performance baseline after
   issue #420's root cause (stale cross-project `/var/tmp/pg-embed-1000` state)
   was cleared; the retired harness then completed the full local suite. The
@@ -782,7 +785,7 @@ Invariants, obligations, methods and discharge evidence:
   and require `Test cluster setup failed` naming `pg_worker` while the named
   test executes. Run the full PostgreSQL suites and record test counts from
   nextest output proving tests executed.
-- `INV-3` worker alignment: establish real provisioning behaviour with
+- `INV-3` worker provisioning: establish real provisioning behaviour with
   `tests/workflow_contracts/pg_worker_provisioning_test.py`, which runs the real
   `make prepare-pg-worker` recipe under stub `pgtestkit`, `pg_worker`,
   `cargo-binstall` and `cargo` executables in an isolated `HOME`/`CARGO_HOME`:
@@ -953,22 +956,32 @@ From the repository root on branch `issue-674-adopt-pgtestkit-v0-9-0`:
 
 ## Validation and acceptance
 
-Acceptance is the issue #674 checklist: `pgtestkit` 0.9.1 pinned/verified with
-no old dependency; both upstream guides vendored from the exact commit with
-provenance and valid links and old guides retired; repository-specific scope
-and harness assessment documented; agreed sites use documented APIs; every
-cluster lifecycle is provisioned with `pg_worker`, with `pgtestkit --version`
-checked against the lockfile and the worker checked as an executable sibling
-(worker-version drift remains limited by upstream #522); all mandatory removals
-and `SKIP_TEST_CLUSTER` deleted from the repository's live content (historical
-ExecPlans stay as records); behavioural/resource invariants preserved;
-`er-snapshots` decision recorded and binary works; nextest grouping
-re-evaluated against measurements; all applicable gates pass with PostgreSQL
-tests proven to have run; representative performance measurements recorded with
-limitations; superseded dependencies/workarounds removed; postmortem covers
-documentation, performance, API flexibility and ergonomics; actionable upstream
-findings linked; related issues closed/updated/sequenced; no undocumented
-workaround or material unresolved regression concealed.
+Issue #674 originally required worker-version alignment for every cluster
+lifecycle and a matched performance comparison. The maintainer deferred both in
+[the scope decision](https://github.com/leynos/wildside/issues/674#issuecomment-7932795587).
+Worker verification remains unmet in #679, blocked by upstream #522. The
+matched benchmark remains unverified.
+
+Every cluster lifecycle requires a discoverable `pg_worker`. The Makefile test
+target and CI test, coverage and mutation lanes use `make prepare-pg-worker` to
+check `pgtestkit --version` against the lockfile and require an executable
+sibling. Direct callers of `generate_from_migrations` must supply a
+discoverable worker independently. They do not automatically run those checks.
+
+The remaining acceptance criteria are as follows: `pgtestkit` 0.9.1
+pinned/verified with no old dependency; both upstream guides vendored from the
+exact commit with provenance and valid links and old guides retired;
+repository-specific scope and harness assessment documented; agreed sites use
+documented APIs; all mandatory removals and `SKIP_TEST_CLUSTER` deleted from
+the repository's live content (historical ExecPlans stay as records);
+behavioural/resource invariants preserved; `er-snapshots` decision recorded and
+binary works; nextest grouping re-evaluated against measurements; all
+applicable gates pass with PostgreSQL tests proven to have run; representative
+performance measurements recorded with limitations; superseded
+dependencies/workarounds removed; postmortem covers documentation, performance,
+API flexibility and ergonomics; actionable upstream findings linked; related
+issues closed/updated/sequenced; no undocumented workaround or material
+unresolved regression concealed.
 
 Observable checks include: `make check-fmt`, `make lint`, `make test` (or their
 repository-defined equivalents and logs), workflow contract pytest suites,
