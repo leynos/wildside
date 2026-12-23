@@ -1999,21 +1999,15 @@ Related domain helpers:
 
 #### Test infrastructure
 
-- `pgtestkit` – Embedded PostgreSQL cluster for BDD tests
-- No feature flags required; BDD tests are in the `tests/` integration
-  harness and run unconditionally with `cargo test`
-
-To run the PostgreSQL-backed BDD tests locally, prepare `pgtestkit` and its
-sibling `pg_worker` with `make prepare-pg-worker`, then run the target with the
-disposable test password (see
-[embedded PostgreSQL integration tests](#embedded-postgresql-integration-tests)):
+Run the Redis route-cache behavioural tests with:
 
 ```bash
-make prepare-pg-worker
-PG_PASSWORD="${PG_PASSWORD:-wildside_embedded_test}" \
-  PG_EMBEDDED_WORKER="$PWD/target/pg_worker" \
-  cargo test -p backend --test route_queue_apalis_bdd
+cargo test -p backend --test route_cache_redis_bdd
 ```
+
+Live Redis scenarios require `redis-server` on `PATH` and skip when
+`SKIP_REDIS_TESTS=1` or the binary is missing. The unreachable-backend scenario
+still runs. This suite does not require PostgreSQL.
 
 ### RedisTestServer harness
 

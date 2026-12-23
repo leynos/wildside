@@ -67,15 +67,20 @@ database-level isolation. The template name includes the first eight characters
 of `hash_directory`'s digest of `backend/migrations`, so changing a migration
 creates a new template name.
 
-`pgtestkit` gives each bootstrap its own per-cluster data directory and
-serializes shared setup, so concurrent test processes do not share a mutable
-cluster directory. Nextest bounds the `pg-embed` group to four concurrent test
-processes in `.config/nextest.toml`; `make test-rust` leaves global
-`NEXTEST_TEST_THREADS` unset so that bound applies, and callers can still set
-`NEXTEST_TEST_THREADS` to cap the whole run. Test clusters use
-`initdb --no-sync` by default; set `PG_EMBED_DURABLE=1` only when a durable
-test cluster is required. Cluster setup failures fail the test directly; no
-skip opt-out exists.
+When the test bootstrap derives its data directory from `PG_EMBED_ROOT`, each
+bootstrap gets its own per-cluster directory and concurrent test processes do
+not share a mutable cluster directory. On Linux, an unset root uses the per-user
+`/var/tmp/pg-embed-<uid>` root. On macOS and Windows, an unset root uses the
+upstream default data directory, so concurrent runs need a dedicated
+`PG_EMBED_ROOT`. An explicit `PG_DATA_DIR` selects one fixed directory on every
+platform and removes this per-cluster isolation. For concurrent runs, set
+`PG_EMBED_ROOT` to a unique writable root and leave `PG_DATA_DIR` unset.
+Nextest bounds the `pg-embed` group to four concurrent test processes in
+`.config/nextest.toml`; `make test-rust` leaves global `NEXTEST_TEST_THREADS`
+unset so that bound applies, and callers can still set `NEXTEST_TEST_THREADS`
+to cap the whole run. Test clusters use `initdb --no-sync` by default; set
+`PG_EMBED_DURABLE=1` only when a durable test cluster is required. Cluster
+setup failures fail the test directly; no skip opt-out exists.
 
 The test harness consults `PG_TEST_BACKEND` according to `pgtestkit`'s backend
 selection; `postgresql_embedded` is the supported value. The runner supplies
@@ -89,15 +94,19 @@ settings), use the per-test `pgtestkit::TestCluster` helper
 cluster path.
 
 A migration change selects a new template name automatically. Old template
-databases stay in the test clusters that created them. `pgtestkit` gives each
-test bootstrap a per-cluster slot under the shared root's `data` directory:
-`<root>/data/<pid>-<nanos>-<counter>/` with sibling `<name>.pgpass` and
-`<name>.lock` files. The next bootstrap sweeps dead slots whose owning process
-has exited: it stops any `postgres` server a dead owner orphaned and then
-removes the slot's data directory, password file and lock file. If the server
-cannot be stopped or confirmed stopped, the sweep retains the slot and logs a
-warning. `TemporaryDatabase` guards drop their databases when tests finish, and
-the shared cluster shutdown hook stops the server on process exit.
+databases stay in the test clusters that created them. With a derived data
+directory, `pgtestkit` allocates a slot under the shared root's `data`
+directory: `<root>/data/<pid>-<nanos>-<counter>/` with sibling `<name>.pgpass`
+and `<name>.lock` files. The next bootstrap sweeps dead slots whose owning
+process has exited: it stops any `postgres` server a dead owner orphaned and
+then removes the slot's data directory, password file and lock file. If the
+server cannot be stopped or confirmed stopped, the sweep retains the slot and
+logs a warning. `TemporaryDatabase` guards drop their databases when tests
+finish, and the shared cluster shutdown hook stops the server on process exit.
+
+An explicit `PG_DATA_DIR` bypasses slot allocation, the orphan watcher and
+automatic sweeping. If the owner dies, verify that the server belongs to that
+test directory and stop it manually before reusing the path.
 
 To clear dead test slots manually, stop the test processes that own them, then
 either let a test bootstrap run (it performs the sweep above) or stop any

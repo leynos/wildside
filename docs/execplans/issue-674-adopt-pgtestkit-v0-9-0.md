@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: COMPLETE
+Status: IN PROGRESS — EP-M6 merge and post-merge verification remain pending.
 
 Branch: `issue-674-adopt-pgtestkit-v0-9-0`
 
@@ -34,12 +34,15 @@ cluster start-up failures masquerade as skipped tests.
 
 `pgtestkit` v0.9.0, followed by the v0.9.1 patch release, is the renamed
 successor package from the same project. After this change a maintainer can run
-the same embedded-PostgreSQL suites against `pgtestkit` 0.9.1 with a matching
-`pg_worker`, with the local workarounds deleted, with a failing cluster
-start-up failing the affected tests, with a single `ortho_config` 0.12.0 in the
-lockfile, and with the `er-snapshots` binary still generating snapshots from
-migrations. The work also records measured before-and-after evidence and candid
-upstream findings in a post-adoption postmortem.
+the same embedded-PostgreSQL suites against `pgtestkit` 0.9.1 with an
+executable sibling `pg_worker`. The setup binary version is checked against the
+lockfile, but worker-version verification remains blocked on upstream #522 and
+is tracked in follow-up issue #679. The local workarounds are deleted, with a
+failing cluster start-up failing the affected tests, with a single
+`ortho_config` 0.12.0 in the lockfile, and with the `er-snapshots` binary still
+generating snapshots from migrations. The work also records measured
+before-and-after evidence and candid upstream findings in a post-adoption
+postmortem.
 
 ## Context and orientation
 
@@ -147,15 +150,15 @@ deletions, the workflow/contract updates and the living documentation.
   the affected test. `SKIP_TEST_CLUSTER` and the skip plumbing are deleted from
   live code, configuration and documentation. No environment variable or helper
   converts a set-up failure into a pass or skip.
-- Hard invariant `INV-3` (worker alignment): every cluster lifecycle has a
-  `pg_worker` sibling from the same `pgtestkit` installation. The Makefile
-  derives the `pgtestkit` version from `Cargo.lock` (no second hand-maintained
-  version constant), verifies `pgtestkit --version` against it, and requires an
-  executable sibling `pg_worker`; it fails rather than using an unchecked
-  worker found only on `PATH`. `pg_worker` 0.9.1 has no version query, so the
-  recipe cannot detect a worker from another release placed beside a matching
-  setup binary (upstream issue #522); this limitation is documented in the
-  testing guide, developers' guide and postmortem.
+- Hard invariant `INV-3` (worker provisioning): every cluster lifecycle gets an
+  executable sibling `pg_worker` through the Makefile. The Makefile derives the
+  `pgtestkit` version from `Cargo.lock` (no second hand-maintained version
+  constant), verifies `pgtestkit --version` against it, and fails rather than
+  using an unchecked worker found only on `PATH`. `pg_worker` 0.9.1 has no
+  version query, so this does not verify worker-version alignment. Upstream
+  issue #522 blocks that verification; follow-up issue #679 tracks it. The
+  limitation is documented in the testing guide, developers' guide and
+  postmortem.
 - Hard invariant `INV-4` (PostgreSQL pin): `PG_VERSION_REQ` stays `=16.10.0`
   through `.cargo/config.toml`; CI and mutation testing keep the 16.10.0 pin.
 - Hard invariant `INV-5` (no environment mutation): no process-environment
@@ -171,11 +174,15 @@ deletions, the workflow/contract updates and the living documentation.
   `ClusterHandle::ensure_template_exists` and
   `temporary_database_from_template` APIs, with drop-on-failure and without
   local retry loops or mutexes.
-- Hard invariant `INV-8` (cleanup): interrupted and repeated runs leave no
-  orphaned postmaster and no unusable data directory. Library shutdown hooks,
-  per-cluster data directories and the orphan watcher replace the local
-  `atexit`, `flock`, `postmaster.pid`, password-repair and UTC-repair code.
-  Those mechanisms are deleted, not retained as compatibility shims.
+- Hard invariant `INV-8` (cleanup): interrupted runs using library-allocated
+  slots are covered by dead-slot sweeping. On Linux, an orphan watcher also
+  monitors allocated slots when its prerequisites are available. An explicit
+  `PG_DATA_DIR` bypasses slot allocation and sweeping; if its owner process
+  dies, its server may require manual shutdown. Repeated runs must not leave
+  unusable library-allocated slots. Library shutdown hooks, per-cluster data
+  directories and the orphan watcher replace the local `atexit`, `flock`,
+  `postmaster.pid`, password-repair and UTC-repair code. Those mechanisms are
+  deleted, not retained as compatibility shims.
 - Hard invariant `INV-9` (async boundary): until upstream issue #515 lands,
   blocking database/template helpers are called from async tests only through
   one shared `spawn_blocking` helper in test support.
@@ -362,12 +369,12 @@ adoption work.
   postmaster and exited, no leftover process or `postmaster.pid` remained, and
   restarting the same `PG_EMBED_ROOT` passed. Privileged/root and non-Linux
   modes remain unverified as recorded in the postmortem.
-- [x] (2026-12-20) Milestone 6 (`EP-M6`): performance comparison, postmortem,
-  upstream and related issue updates, draft PR, and CodeRabbit remediation. The
-  postmortem and local measurements are recorded; hosted run `50517477077` on
-  `645091ac` passed `build` (57m20s), `coverage` (8m53s), and
-  `pagination-image` (6m16s), with CodeScene and Gecko success. PR #677 is open
-  in draft with the issue, postmortem and Lody session links. Both pre-ready
+- [ ] (in progress, 2026-12-20 onward) Milestone 6 (`EP-M6`): performance
+  comparison, postmortem, upstream and related issue updates, PR merge, and
+  CodeRabbit remediation. The postmortem and local measurements are recorded;
+  hosted run `50517477077` on `645091ac` passed `build` (57m20s), `coverage`
+  (8m53s), and `pagination-image` (6m16s), with CodeScene and Gecko success. PR
+  #677 carries the issue, postmortem and Lody session links. Both pre-ready
   assessments and the pre-merge review findings were answered in the repair
   round recorded below; hosted run `50593849231` on `22ddcb3` passed `build`,
   `coverage`, `pagination-image`, CodeScene and Gecko. The final guard-cleanup
@@ -389,6 +396,14 @@ adoption work.
   note; and documented the `pgtestkit` hexagonal boundary and architecture-lint
   rule in the developers' guide and backend architecture guide. Docs-only gates
   passed; hosted CI and renewed assessments follow.
+
+- 2026-12-23: CodeRabbit review clarified the cleanup boundary and path
+  isolation conditions. The orphan watcher and dead-slot sweep cover
+  library-allocated slots; explicit `PG_DATA_DIR` bypasses that lifecycle and
+  may require manual server shutdown after process death. The testing guide now
+  documents the platform default and directs concurrent runs to use a dedicated
+  `PG_EMBED_ROOT` with `PG_DATA_DIR` unset. EP-M6 remains in progress until PR
+  #677 is merged and post-merge verification is complete.
 
 ## Surprises & discoveries
 
@@ -966,9 +981,16 @@ architecture lint tests, `make markdownlint`, `make nixie` where relevant,
 - Deleting test harness files is safe once all call sites are migrated and
   `cargo check --all-targets --all-features` succeeds; use git commits as
   rollback points.
-- Embedded cluster state lives in per-process/per-cluster data directories and
-  the library's orphan watcher; if a stale process is found, inspect and stop
-  only processes created by this work, never other agents' processes.
+- For concurrent runs, leave `PG_DATA_DIR` unset and use a writable
+  `PG_EMBED_ROOT`. Linux supplies a per-user root by default. On macOS and
+  Windows, set the root explicitly to avoid sharing the default directory.
+  Clusters using the same explicit `PG_DATA_DIR` share one fixed directory.
+- Library-allocated test slots use per-cluster data directories and dead-slot
+  sweeping. On Linux, an orphan watcher also monitors allocated slots when its
+  prerequisites are available. An explicit `PG_DATA_DIR` bypasses slot
+  allocation and sweeping, so a server left by a dead process may require
+  manual shutdown. Inspect and stop only processes created by this work, never
+  other agents' processes.
 - If compile admission is unhealthy, report `build-limits-status` and continue
   non-Rust work; do not bypass admission or kill other builds.
 
@@ -1003,7 +1025,8 @@ architecture lint tests, `make markdownlint`, `make nixie` where relevant,
 
 ## Outcomes & retrospective
 
-The implementation delivered the issue #674 scope on the adoption branch:
+The adoption implementation is on the branch; EP-M6 delivery remains in
+progress until PR #677 is merged and post-merge verification is complete:
 
 - `pgtestkit` 0.9.1 is the direct harness dependency; the old
   `pg-embed-setup-unpriv` package, direct `postgresql_embedded` dependency and
@@ -1022,11 +1045,11 @@ The implementation delivered the issue #674 scope on the adoption branch:
   async `spawn_blocking` wrapper for blocking helpers.
 - Every cluster lifecycle is provisioned through `make prepare-pg-worker`
   (including the mutation workflow) with a lockfile-matched `pgtestkit` setup
-  binary and its executable sibling `pg_worker`; the worker itself has no
+  binary and an executable sibling `pg_worker`. The worker itself has no
   version query in 0.9.1, so worker-version drift remains an upstream
-  limitation (issue #522). The architecture lint forbids `pgtestkit` in domain
-  and inbound layers; `er-snapshots` keeps the normal-dependency decision
-  recorded in ADR-0008.
+  limitation (issue #522), tracked in follow-up issue #679. The architecture
+  lint forbids `pgtestkit` in domain and inbound layers; `er-snapshots` keeps
+  the normal-dependency decision recorded in ADR-0008.
 - The postmortem records local verification, measured performance and its
   limitations, documentation/API findings, and upstream recommendations.
 - Final candidate `645091ac` gates: `make check-fmt`, `make markdownlint`,
