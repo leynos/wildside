@@ -1,6 +1,6 @@
 //! Async wrapper for blocking embedded PostgreSQL helpers.
 //!
-//! `pgtestkit` 0.9.0's database and template helpers are blocking. Async tests
+//! `pgtestkit` 0.9.1's database and template helpers are blocking. Async tests
 //! must not call them directly on an executor thread; this module keeps the
 //! one shared `spawn_blocking` wrapper available to the binaries that need it
 //! without compiling it into suites that never make async calls.
@@ -11,7 +11,7 @@ use pgtestkit::{BootstrapError, BootstrapResult};
 /// Runs a blocking embedded-PostgreSQL database or template helper off the
 /// async runtime.
 ///
-/// `pgtestkit` 0.9.0's database and template helpers are blocking. Async tests
+/// `pgtestkit` 0.9.1's database and template helpers are blocking. Async tests
 /// must not call them directly on an executor thread; upstream issue #515
 /// tracks async equivalents, and this is the single shared wrapper until they
 /// land.

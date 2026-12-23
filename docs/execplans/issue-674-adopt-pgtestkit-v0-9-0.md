@@ -1,4 +1,4 @@
-# Adopt pgtestkit v0.9.0 as the embedded-PostgreSQL harness
+# Adopt pgtestkit v0.9.1 as the embedded-PostgreSQL harness
 
 This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
@@ -12,6 +12,14 @@ Branch: `issue-674-adopt-pgtestkit-v0-9-0`
 Issue: [#674](https://github.com/leynos/wildside/issues/674). Lody session:
 [404f15a6-8a3f-4d69-9c64-c66051add782](https://lody.ai/leynos/sessions/404f15a6-8a3f-4d69-9c64-c66051add782).
 
+Version note (2026-12-23): originally planned against `pgtestkit` 0.9.0, this
+branch now ships `pgtestkit` 0.9.1 (crates.io checksum
+`a0e2146f1d2713adade4e4b5a48afdfd24f661a797d946d46b3300432870d009`). The patch
+release removes YAML configuration support, dropping `serde-saphyr` and
+`smallvec` 2.x from the lockfile, and repairs stale binary-cache entries that
+lack time-zone files. Historical 0.9.0 measurements and decision records below
+remain as history.
+
 ## Purpose / big picture
 
 Wildside's integration tests and its `er-snapshots` binary boot an embedded
@@ -24,14 +32,14 @@ workarounds: a `libc::atexit` postmaster kill, a cross-process `flock`, a
 template-provisioning retries, and a `SKIP_TEST_CLUSTER` escape hatch that lets
 cluster start-up failures masquerade as skipped tests.
 
-`pgtestkit` v0.9.0 is the renamed successor package from the same project.
-After this change a maintainer can run the same embedded-PostgreSQL suites
-against `pgtestkit` 0.9.0 with a matching `pg_worker`, with the local
-workarounds deleted, with a failing cluster start-up failing the affected
-tests, with a single `ortho_config` 0.12.0 in the lockfile, and with the
-`er-snapshots` binary still generating snapshots from migrations. The work also
-records measured before-and-after evidence and candid upstream findings in a
-post-adoption postmortem.
+`pgtestkit` v0.9.0, followed by the v0.9.1 patch release, is the renamed
+successor package from the same project. After this change a maintainer can run
+the same embedded-PostgreSQL suites against `pgtestkit` 0.9.1 with a matching
+`pg_worker`, with the local workarounds deleted, with a failing cluster
+start-up failing the affected tests, with a single `ortho_config` 0.12.0 in the
+lockfile, and with the `er-snapshots` binary still generating snapshots from
+migrations. The work also records measured before-and-after evidence and candid
+upstream findings in a post-adoption postmortem.
 
 ## Context and orientation
 
@@ -95,6 +103,10 @@ Upstream references, already verified during reconnaissance:
   contains both `pgtestkit` and `pg_worker`.
 - A verified checkout is available at `/tmp/pgtestkit-upstream-src` at commit
   `30f421f5ffa9647fd730bff33cf708223d4b7815`.
+- Patch update (2026-12-23): `pgtestkit` 0.9.1 is published on crates.io with
+  checksum `a0e2146f1d2713adade4e4b5a48afdfd24f661a797d946d46b3300432870d009`;
+  its upgrade note removes YAML configuration support and repairs stale
+  binary-cache entries that lack time-zone files.
 
 Baseline recorded before implementation:
 
@@ -128,9 +140,9 @@ deletions, the workflow/contract updates and the living documentation.
 ## Constraints
 
 - Hard invariant `INV-1` (dependency identity): the workspace resolves
-  `pgtestkit` 0.9.0 only; no `pg-embed-setup-unpriv` dependency, package,
+  `pgtestkit` 0.9.1 only; no `pg-embed-setup-unpriv` dependency, package,
   binary name or lockfile entry remains. `pgtestkit` uses a SemVer caret
-  requirement (`"0.9.0"`).
+  requirement (`"0.9.1"`).
 - Hard invariant `INV-2` (fail-closed tests): a cluster set-up failure fails
   the affected test. `SKIP_TEST_CLUSTER` and the skip plumbing are deleted from
   live code, configuration and documentation. No environment variable or helper
@@ -140,7 +152,7 @@ deletions, the workflow/contract updates and the living documentation.
   derives the `pgtestkit` version from `Cargo.lock` (no second hand-maintained
   version constant), verifies `pgtestkit --version` against it, and requires an
   executable sibling `pg_worker`; it fails rather than using an unchecked
-  worker found only on `PATH`. `pg_worker` 0.9.0 has no version query, so the
+  worker found only on `PATH`. `pg_worker` 0.9.1 has no version query, so the
   recipe cannot detect a worker from another release placed beside a matching
   setup binary (upstream issue #522); this limitation is documented in the
   testing guide, developers' guide and postmortem.
@@ -205,7 +217,7 @@ separately.
 - Documentation: more than 1,500 net lines of repository-authored prose
   requires escalation, excluding the generated upstream guides and the
   postmortem (which is expected to be substantial).
-- Dependencies: adding a direct dependency other than `pgtestkit = "0.9.0"` or
+- Dependencies: adding a direct dependency other than `pgtestkit = "0.9.1"` or
   failing to remove `pg-embed-setup-unpriv`, `libc`, and unused direct
   dependencies requires escalation. Resolver-selected transitive version
   changes are recorded, not treated as escalation unless they require a new
@@ -241,7 +253,7 @@ adoption work.
 
 ## Risks
 
-- Risk: `pgtestkit` 0.9.0 requires `pg_worker` for every lifecycle, including
+- Risk: `pgtestkit` 0.9.1 requires `pg_worker` for every lifecycle, including
   the `er-snapshots` CLI and every test binary; missing worker provisioning
   turns passing tests into failures. Mitigation: Makefile fail-closed
   provisioning, mutation-workflow provisioning, negative tests for missing
@@ -256,17 +268,17 @@ adoption work.
   Mitigation: measure the `pg-embed` group with the re-evaluated nextest
   configuration, inspect processes and `/var/tmp/pg-embed-*`, and test
   interrupted runs.
-- Risk: `Cargo.lock` resolves a dependency that needs a newer Rust than the
-  dated nightly pin (for example the upstream `smallvec` release-candidate
-  issue). Mitigation: inspect the resolved graph after update, keep the pin,
-  and choose a compatible resolution without changing toolchain unless a gate
-  proves it necessary.
+- Risk (retired by 0.9.1): `Cargo.lock` resolved a dependency that needed a
+  newer Rust than the dated nightly pin (the 0.9.0 YAML feature pulled in
+  `serde-saphyr` and `smallvec` 2.x). `pgtestkit` 0.9.1 removes YAML support, so
+  `serde-saphyr` and `smallvec` 2.x leave the lockfile and no `smallvec` pin
+  remains; the lockfile keeps `smallvec` 1.15.1 only.
 - Risk: `er_snapshots_cli` clears the child environment and may not pass the
-  variables the 0.9.0 library needs. Mitigation: explicitly forward the pinned
+  variables the 0.9.1 library needs. Mitigation: explicitly forward the pinned
   version, password, worker and cache variables required for reproducibility;
   keep the test hermetic.
 - Risk: `POSTGRESQL_RELEASES_URL`, `POSTGRESQL_VERSION` and `PG_PASSWORD` may
-  be retained by CI but unused by `pgtestkit` 0.9.0 at runtime. Mitigation:
+  be retained by CI but unused by `pgtestkit` 0.9.1 at runtime. Mitigation:
   verify what each library actually reads, keep what the warm-cache script and
   environment-policy contract require, update documentation honestly, and
   record leftover redundancy as debt rather than silently deleting unrelated
@@ -362,6 +374,13 @@ adoption work.
   and documentation repairs passed the full local gate set; hosted CI on that
   head, renewed assessments and merge are the remaining lifecycle steps tracked
   on the pull request.
+- [x] (2026-12-23) Patch release bump: updated `backend/Cargo.toml` to
+  `pgtestkit = "0.9.1"`, refreshed only `pgtestkit` in `Cargo.lock` (checksum
+  `a0e2146f1d2713adade4e4b5a48afdfd24f661a797d946d46b3300432870d009`), removed
+  the YAML/`serde-saphyr`/`smallvec` 2.x dependency chain and the `smallvec`
+  pin, updated current version references and cache-repair guidance, and added
+  the postmortem version note. The full local gate set was run on this head and
+  its results are recorded on PR #677.
 
 ## Surprises & discoveries
 
@@ -507,6 +526,12 @@ adoption work.
   `format_postgres_error` through an explicit `postgres_error` marker, so only
   binaries that use the formatter compile `support/mod.rs`; the full workspace
   check then completed with no warnings.
+- (2026-12-23) `pgtestkit` 0.9.1 removed YAML configuration support, so
+  `serde-saphyr`, `saphyr-parser`, `arraydeque`, `nohash-hasher`, `smallvec`
+  2.0.0-beta.4 and `smallvec-macro` left `Cargo.lock` with the patch bump and
+  the 0.9.0 `smallvec` pin is no longer needed. The upgrade note also documents
+  automatic repair or refusal of stale binary-cache entries lacking time-zone
+  files.
 
 ## Decision log
 
@@ -577,7 +602,8 @@ adoption work.
   the resolver-selected 2.0.0-rc.2. Whitaker's `nightly-2026-05-28` (rustc
   1.98) gate toolchain rejected rc.2's `rust-version = "1.100"`; beta.4
   declares 1.86 and satisfies `serde-saphyr`'s requirement. Recorded upstream
-  #523 rather than changing repository or gate toolchain pins.
+  #523 rather than changing repository or gate toolchain pins. Superseded by
+  D19 after `pgtestkit` 0.9.1 removed the YAML/`serde-saphyr` chain.
 - D13 (2026-12-18): Made the mutation-testing workflow call
   `make prepare-pg-worker` and export `target/pg_worker`, instead of keeping a
   second handwritten binstall command. This reuses the lockfile-derived
@@ -633,6 +659,18 @@ adoption work.
   `docs/developers-guide.md`, resolving the pre-merge Developer Documentation
   warning without lint suppressions. The targeted fresh-cache
   `pg_embed_isolation` run passed `13 passed, 0 skipped` in 4.619 s.
+- D19 (2026-12-23): Bumped `pgtestkit` to 0.9.1 before merge (crates.io
+  checksum `a0e2146f1d2713adade4e4b5a48afdfd24f661a797d946d46b3300432870d009`).
+  `cargo update -p pgtestkit --precise 0.9.1` updated only `pgtestkit` in
+  `Cargo.lock` and pruned the YAML-only packages (`serde-saphyr`,
+  `saphyr-parser`, `arraydeque`, `nohash-hasher`, `smallvec` 2.x and
+  `smallvec-macro`); D12's `smallvec` pin and its notes are retired. The patch
+  release keeps the public API used here, so current comments and guidance were
+  version-updated without taking up the new injected-environment APIs. The
+  worker is installed from the same 0.9.1 release archive by
+  `make prepare-pg-worker`; `pg_worker` still lacks a version query (#522).
+  Historical 0.9.0 measurements and postmortem evidence stay unchanged, with a
+  version note recording that the branch ships 0.9.1.
 
 ## Harness assessment
 
@@ -667,6 +705,9 @@ Upstream artefacts and revisions:
 - Upstream tag `v0.9.0`, commit
   `30f421f5ffa9647fd730bff33cf708223d4b7815` (users' guide,
   v0-6-0/v0-7-0/v0-8-0/v0-9-0 migration guides, release archive).
+- Patch update (2026-12-23): `pgtestkit` crates.io 0.9.1, checksum
+  `a0e2146f1d2713adade4e4b5a48afdfd24f661a797d946d46b3300432870d009`; upgrade
+  note `v0-9-1-migration-guide.md` (YAML removal and stale-cache repair).
 - Agent-helper-scripts `vendor_tagged_guides_cli.py` at recorded revision
   (recorded in provenance once the import runs).
 - Repository ADR-0002 (environment seam taxonomy), ADR-0008 (new decision for
@@ -721,7 +762,7 @@ Invariants, obligations, methods and discharge evidence:
   `cargo binstall --no-confirm --force`
   `--strategies crate-meta-data,quick-install pgtestkit@<locked version>`.
   `make print-pgtestkit-version` is compared with `Cargo.lock`. `pg_worker` has
-  no version or provenance query in 0.9.0 (upstream #522), so worker-version
+  no version or provenance query in 0.9.1 (upstream #522), so worker-version
   alignment is explicitly escalated as an unmet criterion; the recipe verifies
   only the setup binary version and executable sibling presence.
 - `INV-4` PostgreSQL pin: environment policy contract tests assert
@@ -805,7 +846,7 @@ root-mode execution and non-Linux platforms).
    provenance record with tool revision/invocation and source digests, retire
    old vendored guides, and update the documentation index.
 2. `EP-M2` Dependency and naming: switch `backend/Cargo.toml` to
-   `pgtestkit = "0.9.0"`, remove `pg_embed_setup_unpriv`, `postgresql_embedded`,
+   `pgtestkit = "0.9.1"`, remove `pg_embed_setup_unpriv`, `postgresql_embedded`,
    `libc` and unused `color-eyre` if no remaining user, regenerate
    `Cargo.lock`, rename crate/binary references in source, tests, lint,
    Makefile, workflows, scripts, contract tests and living docs. Rework
@@ -832,7 +873,7 @@ root-mode execution and non-Linux platforms).
    links, update related issues, commit checkpoints with `[skip ci]`, run full
    gates on milestones, run `coderabbit review --agent` after milestones and
    address findings, push via SSH with clean env, open draft PR titled
-   `Adopt pgtestkit v0.9.0 (#674)` with `Closes #674` and a `## References`
+   `Adopt pgtestkit v0.9.1 (#674)` with `Closes #674` and a `## References`
    section linking the Lody session, then `$pr-babysitting merge` until merged
    or an intractable impasse.
 
@@ -841,7 +882,7 @@ root-mode execution and non-Linux platforms).
 - `EP-M1` plateau: generated guides and provenance committed; old guides
   removed; docs index updated; docs gates green. Recovery: if the vendoring
   tool fails, stop and record the invocation/revision; do not hand-copy.
-- `EP-M2` plateau: workspace compiles with `pgtestkit` 0.9.0 and lockfile is
+- `EP-M2` plateau: workspace compiles with `pgtestkit` 0.9.1 and lockfile is
   clean; old crate name absent from live config; Makefile can provision worker.
   This is not yet a working test suite; commit as a checkpoint.
 - `EP-M3` plateau: all mandatory removals and skip policy deleted; all tests
@@ -882,7 +923,7 @@ From the repository root on branch `issue-674-adopt-pgtestkit-v0-9-0`:
 
 ## Validation and acceptance
 
-Acceptance is the issue #674 checklist: `pgtestkit` 0.9.0 pinned/verified with
+Acceptance is the issue #674 checklist: `pgtestkit` 0.9.1 pinned/verified with
 no old dependency; both upstream guides vendored from the exact commit with
 provenance and valid links and old guides retired; repository-specific scope
 and harness assessment documented; agreed sites use documented APIs; every
@@ -934,7 +975,8 @@ architecture lint tests, `make markdownlint`, `make nixie` where relevant,
 
 ## Interfaces and dependencies
 
-- New direct dependency: `pgtestkit = "0.9.0"` (caret). Removed: direct
+- New direct dependency: `pgtestkit = "0.9.1"` (caret; originally 0.9.0,
+  patch-bumped before merge). Removed: direct
   `pg-embed-setup-unpriv`/`pg_embedded_setup_unpriv`, direct
   `postgresql_embedded` 0.20.2, dev `libc = "0.2"`, and `color-eyre` if it has
   no remaining user after harness deletion. Keep `postgres`, `diesel`,
@@ -954,12 +996,14 @@ architecture lint tests, `make markdownlint`, `make nixie` where relevant,
 
 The implementation delivered the issue #674 scope on the adoption branch:
 
-- `pgtestkit` 0.9.0 is the direct harness dependency; the old
+- `pgtestkit` 0.9.1 is the direct harness dependency; the old
   `pg-embed-setup-unpriv` package, direct `postgresql_embedded` dependency and
   `libc` dev-dependency are gone, and `Cargo.lock` resolves one `ortho_config`
-  0.12.0. `smallvec` 2.0.0-rc.2 was replaced with 2.0.0-beta.4 in the lockfile
-  to keep the Whitaker Dylint gate's `nightly-2026-05-28` (rustc 1.98)
-  toolchain compatible; upstream #523 tracks the resolver/MSRV issue.
+  0.12.0. The 0.9.1 patch release removed YAML support, so `serde-saphyr`,
+  `saphyr-parser`, `arraydeque`, `nohash-hasher`, `smallvec` 2.x and
+  `smallvec-macro` left the lockfile and the earlier `smallvec` 2.0.0-beta.4
+  pin is gone; `smallvec` 1.15.1 remains only as another dependency's
+  transitive use. Upstream #523 tracks the resolver/MSRV issue.
 - The upstream users' and v0.9.0 migration guides were vendored from tag
   `v0.9.0` with recorded provenance, and the superseded guides and mutex
   proposal were retired.
@@ -970,7 +1014,7 @@ The implementation delivered the issue #674 scope on the adoption branch:
 - Every cluster lifecycle is provisioned through `make prepare-pg-worker`
   (including the mutation workflow) with a lockfile-matched `pgtestkit` setup
   binary and its executable sibling `pg_worker`; the worker itself has no
-  version query in 0.9.0, so worker-version drift remains an upstream
+  version query in 0.9.1, so worker-version drift remains an upstream
   limitation (issue #522). The architecture lint forbids `pgtestkit` in domain
   and inbound layers; `er-snapshots` keeps the normal-dependency decision
   recorded in ADR-0008.
@@ -1117,3 +1161,13 @@ Lessons learned:
   frontend 15 s (vitest `92 passed`, Bun `170 passed, 0 failed`, tokens
   `3 passed`). Targeted fresh-cache `pg_embed_isolation` passed
   `13 passed, 0 skipped` in 4.619 s.
+- 2026-12-23: Moved the requirement to `pgtestkit` 0.9.1 (published
+  2026-12-23; crates.io checksum
+  `a0e2146f1d2713adade4e4b5a48afdfd24f661a797d946d46b3300432870d009`) and
+  refreshed only `pgtestkit` in `Cargo.lock`; the YAML removal dropped
+  `serde-saphyr`, `saphyr-parser`, `arraydeque`, `nohash-hasher`, `smallvec`
+  2.x and `smallvec-macro`, retiring the `smallvec` pin. Updated current
+  version references, cache-repair guidance and the postmortem version note;
+  historical 0.9.0 measurements remain. The full local gate set passed on this
+  head, and its results are recorded on PR #677. The worker pair was
+  reinstalled from the matching 0.9.1 release archive.

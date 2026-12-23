@@ -383,7 +383,7 @@ lint-actions:
 PG_WORKER_PATH ?= $(CURDIR)/target/pg_worker
 # Derive the pgtestkit setup-binary version from the lockfile so it cannot
 # drift from the library the tests link against. `pg_worker` has no version
-# query in 0.9.0, so the recipe checks only that an executable sibling exists.
+# query in 0.9.1, so the recipe checks only that an executable sibling exists.
 PGTESTKIT_VERSION := $(shell awk '$$0 == "name = \"pgtestkit\"" { found = 1; next } found && /^version = / { gsub(/"/, "", $$3); print $$3; exit }' Cargo.lock)
 # `NEXTEST_TEST_THREADS` is intentionally not given a Makefile default.
 # Linux derives a cluster root by default. For concurrent tests on macOS

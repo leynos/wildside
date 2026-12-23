@@ -39,7 +39,7 @@ library the tests link against.
 - If no matching `pgtestkit` and executable sibling `pg_worker` can be found or
   installed, the target fails. It does not fall back to an unchecked
   `pg_worker` on `PATH`.
-- `pg_worker` has no `--version` flag in 0.9.0 (upstream issue #522), so the
+- `pg_worker` has no `--version` flag in 0.9.1 (upstream issue #522), so the
   check verifies only the executable-sibling relationship, not the worker's
   version. An older or foreign `pg_worker` placed beside a matching `pgtestkit`
   passes the check, so worker-version drift remains possible; reinstall from
@@ -57,7 +57,7 @@ library the tests link against.
 
 ## Embedded Postgres test strategy
 
-Backend integration tests use `pgtestkit` 0.9.0.
+Backend integration tests use `pgtestkit` 0.9.1.
 `pgtestkit::fixtures::shared_cluster_handle()` provisions one shared cluster
 handle per test process, and `backend/tests/support/embedded_postgres.rs`
 creates a migration-backed template through

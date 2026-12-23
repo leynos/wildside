@@ -249,9 +249,10 @@ async fn run_blocking_postgres_maps_a_panic_to_a_bootstrap_error() {
 
 /// The shared cluster accepts `UTC` on a fresh connection.
 ///
-/// `pgtestkit` 0.9.0 relies on a clean archive extraction that carries the
-/// timezone database. Later suites rely on SQLx connecting with the `UTC`
-/// timezone, so this smoke test exercises it against a live cluster.
+/// `pgtestkit` 0.9.1 relies on an archive extraction that carries the timezone
+/// database, repairing stale binary-cache entries that lack time-zone files.
+/// Later suites rely on SQLx connecting with the `UTC` timezone, so this smoke
+/// test exercises it against a live cluster.
 #[test]
 fn shared_cluster_accepts_the_utc_timezone() {
     let cluster = shared_cluster_or_panic();

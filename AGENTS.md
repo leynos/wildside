@@ -261,7 +261,7 @@ project:
   - `make test` runs `make test-rust`, which first runs
     `make prepare-pg-worker`. That target derives the `pgtestkit` version from
     `Cargo.lock`, verifies `pgtestkit --version` and requires an executable
-    sibling `pg_worker` (which has no version query in 0.9.0), and either
+    sibling `pg_worker` (which has no version query in 0.9.1), and either
     copies that sibling to `target/pg_worker` or reinstalls the matching
     release archive with fail-closed `cargo-binstall`; it fails rather than
     using an unchecked binary. `test-rust` then runs

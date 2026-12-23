@@ -74,7 +74,7 @@ EXPECTED_WITH = {
         # Test support never sets PG_PASSWORD in-process (issue 464), so this
         # run composes the disposable cluster password like every other lane.
         'echo "PG_PASSWORD=wildside_embedded_test" >> "$GITHUB_ENV"\n'
-        # pgtestkit 0.9.0 requires its sibling pg_worker for every lifecycle.
+        # pgtestkit 0.9.1 requires its sibling pg_worker for every lifecycle.
         # Reuse the lockfile-derived, fail-closed Makefile provisioning and
         # export the copied worker path to the test processes.
         'GITHUB_TOKEN="${{ github.token }}" make prepare-pg-worker\n'

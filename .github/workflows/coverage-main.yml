@@ -116,7 +116,7 @@ jobs:
           # The pgtestkit lifecycle needs the provisioned worker for every
           # cluster start; `make prepare-pg-worker` verifies the setup binary's
           # version and requires an executable sibling `pg_worker`, which has no
-          # version query in 0.9.0 (upstream issue #522).
+          # version query in 0.9.1 (upstream issue #522).
           PG_EMBEDDED_WORKER: ${{ github.workspace }}/target/pg_worker
         with:
           # Force Rust-only coverage: the repo's root pyproject.toml is

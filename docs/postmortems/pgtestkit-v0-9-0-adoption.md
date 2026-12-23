@@ -7,6 +7,14 @@ outcome, documentation and API findings, measured performance, and the upstream
 follow-up work. Baseline revision: `7671ae9`; adoption branch:
 `issue-674-adopt-pgtestkit-v0-9-0`.
 
+Version note (2026-12-23): the branch now ships `pgtestkit` 0.9.1 (crates.io
+checksum `a0e2146f1d2713adade4e4b5a48afdfd24f661a797d946d46b3300432870d009`), a
+patch release that removes YAML configuration support and with it
+`serde-saphyr` and `smallvec` 2.x, so the 0.9.0 `smallvec` pin is gone. It also
+repairs stale binary-cache entries that lack time-zone files and refuses an
+unrecoverable stale installation directory. The 0.9.0 measurements and evidence
+below remain as a historical record of the original adoption.
+
 ## Executive summary
 
 - The adoption removed the local shutdown, lock, password-repair, timezone,
@@ -676,9 +684,6 @@ itself.
   remain unverified.
 - #417 (Dependabot): superseded; the direct `postgresql_embedded` 0.20.2
   requirement is gone and `pgtestkit` carries 0.22.0 transitively.
-- `smallvec` 2.0.0-beta.4 is a deliberate lockfile pin to keep the Whitaker
-  gate toolchain compatible until upstream #523 resolves the resolver/MSRV
-  issue.
 - #675: blocked by upstream #519; `scripts/warm-pg-embedded-cache.sh` is
   intentionally unchanged and remains interim debt. The legacy
   `POSTGRESQL_VERSION`/`POSTGRESQL_RELEASES_URL` plumbing that the warm script

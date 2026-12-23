@@ -130,16 +130,17 @@ per-step defaults so an existing value still wins.
 
 ## Amendments
 
-- ADR-0008 (2026-12-17): adopted `pgtestkit` 0.9.0. The example sites named
-  in the Decision above (`repair_password_state_serialized`,
-  `should_skip_test_cluster_with` and `PasswordStatePaths::resolve`) were
-  retired with their local harness, skip-policy and password-repair modules;
-  this record keeps the accepted text as history. Live test support now fails
-  closed through `pgtestkit`'s shared handle, template and temporary-database
-  APIs and still writes nothing to the process environment. `pgtestkit` 0.9.0
-  exposes `TestCluster::new_with` and `TestBootstrapConfig`, so explicit
-  cluster settings are available for issue #434; this adoption continues to use
-  runner-composed `PG_*` settings and `.cargo/config.toml` defaults.
+- ADR-0008 (2026-12-17; version requirement amended 2026-12-23): adopted
+  `pgtestkit`, now 0.9.1. The example sites named in the Decision above
+  (`repair_password_state_serialized`, `should_skip_test_cluster_with` and
+  `PasswordStatePaths::resolve`) were retired with their local harness,
+  skip-policy and password-repair modules; this record keeps the accepted text
+  as history. Live test support now fails closed through `pgtestkit`'s shared
+  handle, template and temporary-database APIs and still writes nothing to the
+  process environment. `pgtestkit` 0.9.1 exposes `TestCluster::new_with` and
+  `TestBootstrapConfig`, so explicit cluster settings are available for issue
+  #434; this adoption continues to use runner-composed `PG_*` settings and
+  `.cargo/config.toml` defaults.
 
 ## References
 

@@ -3,7 +3,8 @@
 ## Status
 
 Accepted — 2026-12-17: keep `pgtestkit` as a normal dependency of the `backend`
-crate rather than a development-only dependency.
+crate rather than a development-only dependency. The version requirement was
+amended on 2026-12-23 to `pgtestkit` 0.9.1.
 
 ## Date
 
@@ -18,7 +19,7 @@ introspects the schema, and drops the cluster. The `er-snapshots` binary is
 built from the `backend` crate and calls that function, so the embedded
 PostgreSQL harness is needed by a production binary target, not only by tests.
 
-`pgtestkit` 0.9.0 is the embedded PostgreSQL test harness. Its `TestCluster` and
+`pgtestkit` 0.9.1 is the embedded PostgreSQL test harness. Its `TestCluster` and
 `ClusterHandle` API is the documented way to create and manage an embedded
 cluster, and its `pg_worker` helper is required for every cluster lifecycle
 operation. The question is whether the harness belongs in `[dependencies]` or in
@@ -39,7 +40,7 @@ operation. The question is whether the harness belongs in `[dependencies]` or in
 
 ### Option A: Keep `pgtestkit` as a normal dependency
 
-Declare `pgtestkit = "0.9.0"` in `[dependencies]` of `backend/Cargo.toml`.
+Declare `pgtestkit = "0.9.1"` in `[dependencies]` of `backend/Cargo.toml`.
 `er_snapshots` imports `pgtestkit::TestCluster` directly; tests use the shared
 fixtures and cluster handle from the same crate. Extend the architecture lint
 to forbid `pgtestkit` in the domain and inbound layers.
@@ -59,11 +60,11 @@ and binary surfaces that start an embedded cluster. The harness is still
 forbidden from domain and inbound layers: `tools/architecture-lint` rejects
 `pgtestkit` imports in those layers, so the dependency cannot leak across the
 hexagonal boundary. This replaces the earlier `pg-embed-setup-unpriv` version
-of the same decision in the v0.9.0 adoption.
+of the same decision.
 
 The adoption keeps the repository's runner-composed `PG_*` environment
 configuration described in [ADR-0002](adr-0002-environment-seam-taxonomy.md).
-`pgtestkit` 0.9.0 exposes explicit cluster configuration
+`pgtestkit` 0.9.1 exposes explicit cluster configuration
 (`TestCluster::new_with` and `TestBootstrapConfig`), so migrating test support
 to explicit settings is now possible and remains tracked by issue #434.
 
@@ -78,7 +79,7 @@ to explicit settings is now possible and remains tracked by issue #434.
 
 ## References
 
-- Issue #674: adopt `pgtestkit` v0.9.0 as the embedded-PostgreSQL harness.
+- Issue #674: adopt `pgtestkit` v0.9.1 as the embedded-PostgreSQL harness.
 - Issue #434: replace environment-driven embedded PostgreSQL test support with
   explicit settings.
 - [ADR-0002: Environment seam taxonomy](adr-0002-environment-seam-taxonomy.md).

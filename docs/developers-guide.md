@@ -428,7 +428,7 @@ of their own and `target/pg-worker-root` is gone.
 The Makefile derives the expected `pgtestkit` version from `Cargo.lock` (the
 `PGTESTKIT_VERSION` variable; `make -s print-pgtestkit-version` prints it).
 `pgtestkit --version` reports `pgtestkit <version>`, which the recipe compares
-with that locked version. `pg_worker` has no `--version` flag in 0.9.0, so the
+with that locked version. `pg_worker` has no `--version` flag in 0.9.1, so the
 recipe cannot verify its version: it checks only that an executable sibling
 `pg_worker` exists beside the version-matched setup binary before copying it to
 `target/pg_worker`. An older or foreign `pg_worker` placed beside a matching
@@ -646,7 +646,7 @@ parser and implements the `ExampleDataSettings` layered loader by hand. Keep
 the direct requirement and any `ortho_config_macros` requirement on the same
 release.
 
-`pgtestkit` 0.9.0 is the embedded PostgreSQL harness and uses the same
+`pgtestkit` 0.9.1 is the embedded PostgreSQL harness and uses the same
 `ortho_config` 0.12.0 as the application, so `Cargo.lock` contains a single
 `ortho_config` release. Keep the harness aligned with the application's
 configuration library when either requirement moves.
@@ -1275,7 +1275,7 @@ behaviour.
 ## Embedded PostgreSQL integration tests
 
 Backend integration and behavioural suites that require PostgreSQL use
-`pgtestkit` 0.9.0 and the shared helpers under `backend/tests/support/`:
+`pgtestkit` 0.9.1 and the shared helpers under `backend/tests/support/`:
 
 - `pgtestkit::fixtures::shared_cluster_handle()` provisions one shared
   embedded PostgreSQL cluster handle per test process. The library registers
@@ -1309,7 +1309,7 @@ lifecycle-specific assertions): `pgtestkit::TestCluster::new()` or
 `TestCluster::new_split()` gives a cluster whose guard is not `Send`, so it can
 be used synchronously or on one task.
 
-With a derived root and no explicit data directory, `pgtestkit` 0.9.0 gives
+With a derived root and no explicit data directory, `pgtestkit` 0.9.1 gives
 each test cluster its own directory (`<root>/data/<pid>-<nanos>-<counter>/`),
 password file and lock. Linux derives a root by default. On macOS and Windows,
 tests without a configured root use the upstream default data directory. For
@@ -1328,15 +1328,17 @@ shutdown.
 Each lifecycle requires an executable `pg_worker`. Test support never mutates
 the process environment.
 
-There is no runtime repair for missing time-zone aliases. Fresh extractions use
-`postgresql_archive` 0.22.0 to restore archive hard links. If a cached
-installation from an older extractor lacks `share/timezone/UTC` and the UTC
-session check fails, stop users of that installation and remove only the
-affected PostgreSQL version's binary cache entry once. Invalidate any CI cache
-that restores that entry. The next bootstrap extracts a fresh copy. Preserve
-cluster data directories.
+There is no repository-side time-zone repair. `pgtestkit` 0.9.1 skips and
+repairs a binary-cache entry written by releases 0.4.0–0.6.3 that lacks
+`share/timezone/UTC` or `Etc/UTC` when a good cache entry can replace it. An
+installation directory in that state with no good cache entry to overwrite it
+is refused with an error naming the directory; follow the 0.9.1 upgrade note's
+precautions before deleting it: stop any server using the directory, move out
+retained data and update `PG_DATA_DIR`, and preserve any password in
+`<install>/.pgpass` or supply `PG_PASSWORD`. An unreadable tree reports an I/O
+error and should not be deleted. Preserve cluster data directories.
 
-### pgtestkit 0.9.0 usage rules
+### pgtestkit 0.9.1 usage rules
 
 - Keep the `pgtestkit` requirement pinned to the lockfile version and let
   `make prepare-pg-worker` supply an executable sibling `pg_worker`. The recipe
@@ -1549,7 +1551,7 @@ Three pieces cooperate here:
   each helper out of binaries that do not use it. The retired
   `atexit_cleanup.rs`, `stable_cluster_env.rs`, `password_state*.rs`,
   `postgres_timezone.rs` and `cluster_skip.rs` modules are gone; their
-  responsibilities belong to `pgtestkit` 0.9.0 or failed closed.
+  responsibilities belong to `pgtestkit` 0.9.1 or failed closed.
 - **Embedded PostgreSQL settings are composed by the runner**, not by test
   code. `.cargo/config.toml` supplies non-forcing defaults for `PG_VERSION_REQ`
   and `POSTGRESQL_RELEASES_URL` on direct Cargo runs from the workspace root or
@@ -1575,7 +1577,7 @@ Three pieces cooperate here:
   test processes, including scratch integration targets and Nextest. Run
   `make prepare-pg-worker` once, then launch the desired target with the
   disposable test-cluster password. With the root below and no explicit data
-  directory, `pgtestkit` 0.9.0 derives a per-cluster data directory
+  directory, `pgtestkit` 0.9.1 derives a per-cluster data directory
   (`<root>/data/<pid>-<nanos>-<counter>/`) with its own lock and password file,
   so separate test processes can share one root without racing on a single
   cluster directory:
@@ -2834,6 +2836,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   - [rstest-bdd v0.5.0 migration guide](rstest-bdd-v0-5-0-migration-guide.md)
 - For embedded PostgreSQL API details and migration notes:
   - [pgtestkit users' guide](pgtestkit-users-guide.md)
+  - [pgtestkit v0.9.1 upgrade note](https://github.com/leynos/pg-embed-setup-unpriv/blob/v0.9.1/docs/v0-9-1-migration-guide.md)
   - [pgtestkit v0.9.0 migration guide](pgtestkit-v0-9-0-migration-guide.md)
   - [pgtestkit v0.9.0 provenance](pgtestkit-v0-9-0-provenance.md)
 
