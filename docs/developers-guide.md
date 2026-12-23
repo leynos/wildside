@@ -1317,12 +1317,16 @@ concurrent tests, set `PG_EMBED_ROOT` or configure `embed_root` and leave both
 `PG_DATA_DIR` and `data_dir` unset. An explicit data directory selects a fixed
 path and uses `<install>/.pgpass`.
 
-On Linux, the orphan watcher uses `setsid` and `flock` to stop a server after
-its owner dies. If either tool is missing, as on macOS, the library skips the
-watcher. An orphan can survive until a later bootstrap sweeps the same root.
-Explicit data directories do not participate in this sweep. Each lifecycle
-requires an executable `pg_worker`. Test support never mutates the process
-environment.
+For a test cluster with a library-allocated slot on Linux, the orphan watcher
+uses `setsid` and `flock` to stop the server after its owner dies. If either
+tool is missing (as on macOS) or `PG_EMBED_ORPHAN_WATCHER=off` is set, the
+watcher does not start. An orphan can survive until a later bootstrap sweeps
+the same root. An explicit `PG_DATA_DIR` or `data_dir` bypasses both the slot
+watcher and the sweep. If the owner dies, the server may require a manual
+shutdown.
+
+Each lifecycle requires an executable `pg_worker`. Test support never mutates
+the process environment.
 
 There is no runtime repair for missing time-zone aliases. Fresh extractions use
 `postgresql_archive` 0.22.0 to restore archive hard links. If a cached
