@@ -15,18 +15,16 @@ use backend::inbound::http::state::HttpState;
 use backend::inbound::http::users::{LoginRequest, list_users, login};
 use backend::outbound::persistence::{DbPool, PoolConfig};
 use backend::test_support::server::{ServerConfig, build_http_state};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use rstest::rstest;
 use serde_json::Value;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use support::cluster_skip::handle_cluster_setup_failure;
-use support::embedded_postgres::drop_users_table;
+declare_test_support!(embedded_postgres, embedded_postgres_schema, postgres_error);
 use support::embedded_postgres::provision_template_database;
+use support::embedded_postgres_schema::drop_users_table;
 use support::format_postgres_error;
 
 const FIXTURE_USERS_ID: &str = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
@@ -229,40 +227,21 @@ async fn run_flow(
     )
 }
 
-fn setup_db_context() -> Option<DbContext> {
-    ensure_stable_cluster_environment()
-        .expect("reconcile stable cluster environment before cluster access");
-    let cluster = match bootstrap_shared_cluster() {
-        Ok(cluster) => cluster,
-        Err(error) => {
-            let _: Option<()> = handle_cluster_setup_failure(error);
-            return None;
-        }
-    };
-    let database = match provision_template_database(cluster) {
-        Ok(database) => database,
-        Err(error) => {
-            let _: Option<()> = handle_cluster_setup_failure(error);
-            return None;
-        }
-    };
+fn setup_db_context() -> DbContext {
+    let cluster = shared_cluster_handle().expect("shared test cluster");
+    let database = provision_template_database(cluster).expect("template database");
     let database_url = database.url().to_owned();
-    let pool = match run_async(DbPool::new(
+    let pool = run_async(DbPool::new(
         PoolConfig::new(database_url.as_str())
             .with_max_size(2)
             .with_min_idle(Some(1)),
-    )) {
-        Ok(pool) => pool,
-        Err(error) => {
-            let _: Option<()> = handle_cluster_setup_failure(error);
-            return None;
-        }
-    };
-    Some(DbContext {
+    ))
+    .expect("create database pool");
+    DbContext {
         database_url,
         pool,
         _database: database,
-    })
+    }
 }
 
 fn seed_user(url: &str, id: &str, display_name: &str) -> Result<(), String> {
@@ -293,12 +272,7 @@ fn fixture_fallback_mode_uses_fixture_ports_for_login_and_users() {
 
 #[rstest]
 fn db_present_mode_supports_login_and_users_with_stable_contracts() {
-    let Some(db) = setup_db_context() else {
-        eprintln!(
-            "SKIP-TEST-CLUSTER: db_present_mode_supports_login_and_users_with_stable_contracts"
-        );
-        return;
-    };
+    let db = setup_db_context();
     seed_user(
         db.database_url.as_str(),
         FIXTURE_AUTH_ID,
@@ -328,12 +302,7 @@ fn db_present_mode_supports_login_and_users_with_stable_contracts() {
 #[case(true)]
 fn startup_modes_reject_invalid_credentials_with_unauthorized_envelope(#[case] db_present: bool) {
     let pool = if db_present {
-        let Some(db) = setup_db_context() else {
-            eprintln!(
-                "SKIP-TEST-CLUSTER: startup_modes_reject_invalid_credentials_with_unauthorized_envelope"
-            );
-            return;
-        };
+        let db = setup_db_context();
         Some(db.pool)
     } else {
         None
@@ -349,12 +318,7 @@ fn startup_modes_reject_invalid_credentials_with_unauthorized_envelope(#[case] d
 
 #[rstest]
 fn db_present_mode_handles_users_table_loss_with_stable_outcomes() {
-    let Some(db) = setup_db_context() else {
-        eprintln!(
-            "SKIP-TEST-CLUSTER: db_present_mode_handles_users_table_loss_with_stable_outcomes"
-        );
-        return;
-    };
+    let db = setup_db_context();
     seed_user(
         db.database_url.as_str(),
         FIXTURE_AUTH_ID,

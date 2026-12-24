@@ -2,7 +2,7 @@
 //!
 //! These tests verify that the Diesel-backed user repository correctly
 //! implements the `UserRepository` port contract against a real PostgreSQL
-//! database. Tests use `pg-embedded-setup-unpriv` for isolated database
+//! database. Tests use the shared `pgtestkit` cluster fixture for isolated database
 //! instances.
 //!
 //! # Runtime Strategy
@@ -19,18 +19,16 @@ use backend::domain::{DisplayName, User, UserCursorKey, UserId};
 use backend::outbound::persistence::{DbPool, DieselUserRepository, PoolConfig};
 use chrono::{DateTime, Utc};
 use pagination::{Cursor, Direction};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::{fixture, rstest};
 use rstest_bdd_macros::{given, then, when};
 use tokio::runtime::Runtime;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use support::cluster_skip::handle_cluster_setup_failure;
-use support::embedded_postgres::drop_users_table;
+declare_test_support!(embedded_postgres, embedded_postgres_schema, postgres_error);
 use support::embedded_postgres::provision_template_database;
+use support::embedded_postgres_schema::drop_users_table;
 
 // -----------------------------------------------------------------------------
 // Fixtures
@@ -109,10 +107,8 @@ fn with_context_async<F, R, U>(
 }
 
 fn setup_test_context() -> Result<TestContext, String> {
-    // Repair stale shared-cluster password state before acquiring the cluster.
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let runtime = Runtime::new().map_err(|err| err.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|e| e.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|e| e.to_string())?;
     let temp_db = provision_template_database(cluster).map_err(|err| err.to_string())?;
 
     let database_url = temp_db.url().to_string();
@@ -140,10 +136,10 @@ fn setup_test_context() -> Result<TestContext, String> {
 }
 
 #[fixture]
-fn diesel_world() -> Option<SharedContext> {
+fn diesel_world() -> SharedContext {
     match setup_test_context() {
-        Ok(ctx) => Some(Arc::new(Mutex::new(ctx))),
-        Err(reason) => handle_cluster_setup_failure(reason),
+        Ok(ctx) => Arc::new(Mutex::new(ctx)),
+        Err(reason) => panic!("Test cluster setup failed: {reason}"),
     }
 }
 
@@ -235,12 +231,8 @@ fn persistence_fails_with_a_query_error(world: SharedContext) {
 // -----------------------------------------------------------------------------
 
 #[rstest]
-fn diesel_user_repository_round_trip(diesel_world: Option<SharedContext>, sample_user: User) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: diesel_user_repository_round_trip skipped");
-        return;
-    };
-
+fn diesel_user_repository_round_trip(diesel_world: SharedContext, sample_user: User) {
+    let world = diesel_world;
     a_diesel_backed_user_repository(world.clone());
     the_repository_upserts_the_user(world.clone(), sample_user.clone());
     the_repository_fetches_the_user_by_id(world.clone());
@@ -248,12 +240,8 @@ fn diesel_user_repository_round_trip(diesel_world: Option<SharedContext>, sample
 }
 
 #[rstest]
-fn diesel_upsert_updates_existing_user(diesel_world: Option<SharedContext>) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: diesel_upsert_updates_existing_user skipped");
-        return;
-    };
-
+fn diesel_upsert_updates_existing_user(diesel_world: SharedContext) {
+    let world = diesel_world;
     let user_v1 = User::try_from_strings("22222222-2222-2222-2222-222222222222", "Original Name")
         .expect("valid user");
 
@@ -278,12 +266,8 @@ fn diesel_upsert_updates_existing_user(diesel_world: Option<SharedContext>) {
 }
 
 #[rstest]
-fn diesel_find_nonexistent_returns_none(diesel_world: Option<SharedContext>) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: diesel_find_nonexistent_returns_none skipped");
-        return;
-    };
-
+fn diesel_find_nonexistent_returns_none(diesel_world: SharedContext) {
+    let world = diesel_world;
     let nonexistent_id = UserId::new("99999999-9999-9999-9999-999999999999").expect("valid UUID");
 
     let mut result = None;
@@ -304,12 +288,8 @@ fn diesel_find_nonexistent_returns_none(diesel_world: Option<SharedContext>) {
 }
 
 #[rstest]
-fn diesel_list_page_uses_created_at_id_keyset_order(diesel_world: Option<SharedContext>) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: diesel_list_page_uses_created_at_id_keyset_order skipped");
-        return;
-    };
-
+fn diesel_list_page_uses_created_at_id_keyset_order(diesel_world: SharedContext) {
+    let world = diesel_world;
     let users = vec![
         paginated_user(
             "11111111-1111-1111-1111-111111111111",
@@ -371,15 +351,8 @@ fn diesel_list_page_uses_created_at_id_keyset_order(diesel_world: Option<SharedC
 }
 
 #[rstest]
-fn diesel_reports_errors_when_schema_missing(
-    diesel_world: Option<SharedContext>,
-    sample_user: User,
-) {
-    let Some(world) = diesel_world else {
-        eprintln!("SKIP-TEST-CLUSTER: diesel_reports_errors_when_schema_missing skipped");
-        return;
-    };
-
+fn diesel_reports_errors_when_schema_missing(diesel_world: SharedContext, sample_user: User) {
+    let world = diesel_world;
     a_diesel_backed_user_repository(world.clone());
     the_users_table_is_dropped(world.clone());
     the_repository_upserts_the_user(world.clone(), sample_user);

@@ -59,6 +59,11 @@
   delivery](adrs/adr-0007-protected-route-tile-delivery.md) – proposed backend
   authorization boundary for private Martin sources. _Audience: backend
   developers and platform engineers._
+- [Architecture Decision Record (ADR) 008: Embedded PostgreSQL harness as a
+  normal
+  dependency](adrs/adr-0008-embedded-postgres-harness-as-a-normal-dependency.md)
+  – why `pgtestkit` is a normal `backend` dependency and where it stays
+  forbidden. _Audience: backend developers._
 
 ## Frontend development
 
@@ -127,6 +132,22 @@
   patterns for maintainable doctests. _Audience: Rust developers._
 - [Mastering test fixtures in Rust with `rstest`](rust-testing-with-rstest-fixtures.md)
   – fixture and parameterized testing techniques. _Audience: Rust developers._
+- [pgtestkit v0.9.0 users' guide](pgtestkit-users-guide.md) – historical
+  upstream v0.9.0 guide to embedded PostgreSQL clusters, fixtures,
+  configuration, templates and troubleshooting. That immutable guide recommends
+  `pgtestkit@0.9.0` and YAML configuration support that 0.9.1 removed; see the
+  [pgtestkit v0.9.1 upgrade note](https://github.com/leynos/pg-embed-setup-unpriv/blob/v0.9.1/docs/v0-9-1-migration-guide.md)
+  for current behaviour. _Audience: backend developers._
+- [pgtestkit v0.9.0 migration guide](pgtestkit-v0-9-0-migration-guide.md) –
+  changes from v0.8.0 and the package rename from `pg-embed-setup-unpriv` to
+  `pgtestkit`. _Audience: backend developers._
+- [pgtestkit v0.9.0 documentation provenance](pgtestkit-v0-9-0-provenance.md) –
+  upstream revision, digests, vendoring record, and errata for the imported
+  guides. _Audience: maintainers._
+- [pgtestkit v0.9.0 adoption postmortem](postmortems/pgtestkit-v0-9-0-adoption.md)
+  – verification evidence, performance measurements, API findings, and upstream
+  recommendations from the embedded PostgreSQL harness adoption. _Audience:
+  backend developers and maintainers._
 
 ## Configuration reference
 

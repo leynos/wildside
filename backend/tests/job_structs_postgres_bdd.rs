@@ -10,7 +10,8 @@ use backend::domain::ports::{NoOpRouteQueueMetrics, RouteQueue, RouteSubmissionR
 use backend::domain::{IdempotencyKey, UserId};
 use backend::outbound::queue::{ApalisPostgresProvider, GenericApalisRouteQueue, decode_job};
 use chrono::{DateTime, Utc};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use pretty_assertions::assert_eq;
 use rstest::{fixture, rstest};
 use rstest_bdd_macros::{given, scenario, then, when};
@@ -20,9 +21,7 @@ use tokio::runtime::Runtime;
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, embedded_postgres);
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+declare_test_support!(embedded_postgres);
 use support::embedded_postgres::provision_template_database;
 
 const REQUEST_ID: Uuid = Uuid::from_bytes([0x61; 16]);
@@ -102,9 +101,8 @@ fn enrichment_job() -> EnrichmentJob {
 }
 
 fn setup_world() -> Result<JobPersistenceWorld, String> {
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let runtime = Runtime::new().map_err(|error| error.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|error| error.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|error| error.to_string())?;
     let database = provision_template_database(cluster).map_err(|error| error.to_string())?;
     let pool = runtime
         .block_on(PgPool::connect(database.url()))

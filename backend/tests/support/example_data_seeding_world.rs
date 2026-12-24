@@ -3,26 +3,38 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use super::embedded_postgres::provision_template_database;
 use backend::domain::ExampleDataSeedOutcome;
 use backend::domain::ports::SeedingResult;
 use backend::example_data::{ExampleDataSettings, seed_example_data_on_startup};
-use backend::outbound::persistence::{DbPool, PoolConfig};
+use backend::outbound::persistence::{DbPool, PoolConfig, PoolError};
 use cap_std::{ambient_authority, fs::Dir};
 use diesel::QueryableByName;
 use diesel::sql_query;
 use diesel::sql_types::BigInt;
 use diesel_async::RunQueryDsl;
 use example_data::SeedRegistry;
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
+use pgtestkit::{BootstrapError, TemporaryDatabase};
 use rstest::fixture;
 use rstest_bdd::Slot;
 use rstest_bdd_macros::{ScenarioState, given, then, when};
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
-use super::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use super::cluster_skip::handle_cluster_setup_failure;
-use super::embedded_postgres::provision_template_database;
+/// Failures while initializing the database required by a seeding scenario.
+#[derive(Debug, thiserror::Error)]
+enum SetupError {
+    /// The asynchronous runtime could not be created.
+    #[error("create seeding runtime: {0}")]
+    Runtime(#[from] std::io::Error),
+    /// The shared cluster or migration template could not be provisioned.
+    #[error("provision seeding database: {0}")]
+    Database(#[from] BootstrapError),
+    /// The scenario connection pool could not be built.
+    #[error("create seeding pool: {0}")]
+    Pool(#[from] PoolError),
+}
 
 /// Wrapper for non-Clone runtime handle.
 #[derive(Clone)]
@@ -58,53 +70,27 @@ pub struct ExampleDataSeedingWorld {
     last_user_count: Slot<i64>,
     last_preferences_count: Slot<i64>,
     _database: Slot<DatabaseHandle>,
-    setup_error: Slot<String>,
 }
 
 impl ExampleDataSeedingWorld {
-    fn setup_fresh_database(&self) {
-        // Repair stale shared-cluster password state before acquiring the
-        // cluster.
-        ensure_stable_cluster_environment()
-            .expect("reconcile stable cluster environment before cluster access");
-        let runtime = Runtime::new().expect("create runtime");
-        let cluster = match bootstrap_shared_cluster() {
-            Ok(c) => c,
-            Err(reason) => {
-                let message = reason.to_string();
-                let _: Option<()> = handle_cluster_setup_failure(&message);
-                self.setup_error.set(message);
-                return;
-            }
-        };
-
-        let temp_db = match provision_template_database(cluster) {
-            Ok(db) => db,
-            Err(err) => {
-                let _: Option<()> = handle_cluster_setup_failure(err.to_string());
-                self.setup_error.set(err.to_string());
-                return;
-            }
-        };
+    fn setup_fresh_database(&self) -> Result<(), SetupError> {
+        let runtime = Runtime::new()?;
+        let cluster = shared_cluster_handle()?;
+        let temp_db = provision_template_database(cluster)?;
 
         let database_url = temp_db.url().to_string();
         let config = PoolConfig::new(&database_url)
             .with_max_size(2)
             .with_min_idle(Some(1));
 
-        let pool = runtime
-            .block_on(async { DbPool::new(config).await })
-            .expect("create pool");
+        let pool = runtime.block_on(async { DbPool::new(config).await })?;
 
         self.runtime.set(RuntimeHandle(Arc::new(runtime)));
         self.pool.set(pool);
         self._database.set(DatabaseHandle {
             _database: Arc::new(temp_db),
         });
-    }
-
-    fn is_skipped(&self) -> bool {
-        self.setup_error.get().is_some()
+        Ok(())
     }
 
     fn set_registry(&self, seed_key: &str) {
@@ -127,15 +113,11 @@ impl ExampleDataSeedingWorld {
         self.registry_path.set(registry_path);
     }
 
-    fn execute_async<T>(&self, operation: impl FnOnce(&Runtime, &DbPool) -> T) -> Option<T> {
-        if self.is_skipped() {
-            return None;
-        }
-
+    fn execute_async<T>(&self, operation: impl FnOnce(&Runtime, &DbPool) -> T) -> T {
         let runtime = self.runtime.get().expect("runtime");
         let pool = self.pool.get().expect("pool");
 
-        Some(operation(&runtime.0, &pool))
+        operation(&runtime.0, &pool)
     }
 
     fn set_is_seeding_enabled(&self, enabled: bool) {
@@ -171,27 +153,25 @@ impl ExampleDataSeedingWorld {
         let seed_key = seed_key.trim_matches('"');
         let settings = self.build_settings(seed_key);
         let is_database_enabled = self.is_database_enabled();
-        if let Some(result) = self.execute_async(|runtime, pool| {
+        let result = self.execute_async(|runtime, pool| {
             let db_pool = is_database_enabled.then_some(pool);
             runtime
                 .block_on(seed_example_data_on_startup(&settings, db_pool))
                 .map_err(|error| error.to_string())
-        }) {
-            self.last_result.set(result);
-        }
+        });
+        self.last_result.set(result);
     }
 
     fn record_table_counts(&self) {
-        if let Some((users, prefs)) = self.execute_async(|runtime, pool| {
+        let (users, prefs) = self.execute_async(|runtime, pool| {
             runtime.block_on(async {
                 let users = count_table(pool, TableName::Users).await;
                 let prefs = count_table(pool, TableName::UserPreferences).await;
                 (users, prefs)
             })
-        }) {
-            self.last_user_count.set(users);
-            self.last_preferences_count.set(prefs);
-        }
+        });
+        self.last_user_count.set(users);
+        self.last_preferences_count.set(prefs);
     }
 }
 
@@ -237,8 +217,8 @@ pub fn world() -> ExampleDataSeedingWorld {
 // -----------------------------------------------------------------------------
 
 #[given("a fresh database")]
-fn a_fresh_database(world: &ExampleDataSeedingWorld) {
-    world.setup_fresh_database();
+fn a_fresh_database(world: &ExampleDataSeedingWorld) -> Result<(), SetupError> {
+    world.setup_fresh_database()
 }
 
 #[given("a seed registry with seed {seed_key}")]
@@ -305,11 +285,6 @@ fn parse_expected_result(expected: &str) -> SeedingResult {
 
 #[then("the seeding result is {expected}")]
 fn the_seeding_result_is(world: &ExampleDataSeedingWorld, expected: String) {
-    if world.is_skipped() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    }
-
     let result = world
         .last_result
         .get()
@@ -326,11 +301,6 @@ fn assert_count_stored(
     count_slot: &Slot<i64>,
     error_msg: &str,
 ) {
-    if world.is_skipped() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    }
-
     world.record_table_counts();
     let actual_count = count_slot.get().expect(error_msg);
     assert_eq!(actual_count, expected_count);
@@ -358,11 +328,6 @@ fn preferences_are_stored(world: &ExampleDataSeedingWorld, count: i64) {
 
 #[then("a seeding error is returned")]
 fn a_seeding_error_is_returned(world: &ExampleDataSeedingWorld) {
-    if world.is_skipped() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    }
-
     let result = world
         .last_result
         .get()
@@ -372,11 +337,6 @@ fn a_seeding_error_is_returned(world: &ExampleDataSeedingWorld) {
 
 #[then("startup seeding is skipped")]
 fn startup_seeding_is_skipped(world: &ExampleDataSeedingWorld) {
-    if world.is_skipped() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    }
-
     let result = world
         .last_result
         .get()

@@ -6,14 +6,14 @@ slow-timeout = { period = "60s", terminate-after = 1, grace-period = "5s" }
 # Put a hard ceiling on the whole run.
 global-timeout = "60m"
 
-# Embedded Postgres test binaries share a single cluster directory at
-# /var/tmp/pg-embed-{uid}/. The library's shared_cluster_handle() uses
-# in-process locking (OnceLock), but nextest runs each binary in its own
-# process. Serialize these binaries so only one bootstraps the cluster at
-# a time; subsequent binaries reuse the already-running instance.
+# Four concurrent PostgreSQL test processes balanced throughput and resource
+# use on the Linux adoption host. Linux derives a root by default. On macOS
+# and Windows, set PG_EMBED_ROOT or configure embed_root before running in
+# parallel. Leave PG_DATA_DIR and data_dir unset on all platforms so pgtestkit
+# can allocate a separate data directory for each test process.
 
 [test-groups.pg-embed]
-max-threads = 1
+max-threads = 4
 
 # The `declare_test_support` compile-fail test drives a full `trybuild` scratch
 # compilation against the backend crate's dependency graph. Even with a warm
@@ -33,6 +33,7 @@ filter = """
   | binary(diesel_route_annotation_repository)
   | binary(diesel_example_data_runs_repository)
   | binary(er_snapshots_bdd)
+  | binary(er_snapshots_cli)
   | binary(example_data_seeding_bdd)
   | binary(example_data_runs_bdd)
   | binary(diesel_offline_bundle_repository)
@@ -57,5 +58,4 @@ filter = """
   | binary(users_list_pagination_bdd)
 """
 test-group = "pg-embed"
-threads-required = 4
 slow-timeout = { period = "300s", terminate-after = 1, grace-period = "5s" }

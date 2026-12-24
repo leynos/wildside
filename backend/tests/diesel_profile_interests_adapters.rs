@@ -13,7 +13,8 @@ use backend::inbound::http::users::{
 };
 use backend::outbound::persistence::{DbPool, PoolConfig};
 use backend::test_support::server::{ServerConfig, build_http_state};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use rstest::rstest;
 use serde_json::Value;
@@ -21,16 +22,12 @@ use uuid::Uuid;
 
 include!("support/entrypoint.rs");
 declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
     embedded_postgres,
     fixture_auth,
     profile_interests,
-    session_middleware
+    session_middleware,
+    postgres_error
 );
-
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use support::cluster_skip::handle_cluster_setup_failure;
 use support::embedded_postgres::provision_template_database;
 use support::format_postgres_error;
 use support::profile_interests::{
@@ -206,40 +203,21 @@ async fn run_flow(
     )
 }
 
-fn setup_db_context() -> Option<DbContext> {
-    ensure_stable_cluster_environment()
-        .expect("reconcile stable cluster environment before cluster access");
-    let cluster = match bootstrap_shared_cluster() {
-        Ok(cluster) => cluster,
-        Err(error) => {
-            let _: Option<()> = handle_cluster_setup_failure(error);
-            return None;
-        }
-    };
-    let database = match provision_template_database(cluster) {
-        Ok(database) => database,
-        Err(error) => {
-            let _: Option<()> = handle_cluster_setup_failure(error);
-            return None;
-        }
-    };
+fn setup_db_context() -> DbContext {
+    let cluster = shared_cluster_handle().expect("shared test cluster");
+    let database = provision_template_database(cluster).expect("template database");
     let database_url = database.url().to_owned();
-    let pool = match run_async(DbPool::new(
+    let pool = run_async(DbPool::new(
         PoolConfig::new(database_url.as_str())
             .with_max_size(2)
             .with_min_idle(Some(1)),
-    )) {
-        Ok(pool) => pool,
-        Err(error) => {
-            let _: Option<()> = handle_cluster_setup_failure(error);
-            return None;
-        }
-    };
-    Some(DbContext {
+    ))
+    .expect("create database pool");
+    DbContext {
         database_url,
         pool,
         _database: database,
-    })
+    }
 }
 
 fn seed_user(url: &str, id: Uuid, display_name: &str) -> Result<(), String> {
@@ -334,12 +312,7 @@ fn fixture_fallback_mode_returns_fixture_profile_and_interests_shape() {
 
 #[rstest]
 fn db_present_mode_returns_db_backed_profile_and_interests_behaviour() {
-    let Some(db) = setup_db_context() else {
-        eprintln!(
-            "SKIP-TEST-CLUSTER: db_present_mode_returns_db_backed_profile_and_interests_behaviour"
-        );
-        return;
-    };
+    let db = setup_db_context();
 
     seed_user(
         db.database_url.as_str(),

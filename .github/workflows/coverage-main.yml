@@ -73,7 +73,7 @@ jobs:
           # A hosted runner's compiler cache is GitHub's store, so `ubicloud`
           # would fail closed here.
           expect-cache: any
-      - name: Install pg_worker binary
+      - name: Install pgtestkit
         env:
           # cargo-binstall resolves the release archive through the GitHub
           # API, which is rate-limited hard when unauthenticated.
@@ -81,7 +81,7 @@ jobs:
         run: make prepare-pg-worker
       - name: Warm PostgreSQL embedded binary cache
         env:
-          # Increase GitHub API rate limits for postgresql_embedded downloads.
+          # Increase GitHub API rate limits for PostgreSQL binary downloads.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Pin the embedded PostgreSQL version so postgresql_archive skips
           # release-listing queries; the "=" prefix requests an exact match.
@@ -109,12 +109,14 @@ jobs:
           POSTGRESQL_RELEASES_URL: https://github.com/theseus-rs/postgresql-binaries
           # Keep backend selection explicit for strict PG_TEST_BACKEND validation.
           PG_TEST_BACKEND: postgresql_embedded
-          # Stable superuser password for the shared embedded cluster. Test
-          # support no longer sets this in-process (issue #464), so the runner
-          # composes it; a random per-process password would make later test
-          # binaries fail with `28P01 password authentication failed`.
+          # Disposable superuser password for each per-process embedded test
+          # cluster. Test support never sets it in-process (issue #464), so the
+          # runner composes it deterministically.
           PG_PASSWORD: wildside_embedded_test
-          # Root-path bootstrap requires the worker binary for privilege demotion.
+          # The pgtestkit lifecycle needs the provisioned worker for every
+          # cluster start; `make prepare-pg-worker` verifies the setup binary's
+          # version and requires an executable sibling `pg_worker`, which has no
+          # version query in 0.9.1 (upstream issue #522).
           PG_EMBEDDED_WORKER: ${{ github.workspace }}/target/pg_worker
         with:
           # Force Rust-only coverage: the repo's root pyproject.toml is
@@ -123,7 +125,7 @@ jobs:
           language: rust
           output-path: lcov.info
           format: lcov
-          # nextest is required: .config/nextest.toml serializes the
+          # nextest is required: .config/nextest.toml bounds the concurrency of the
           # embedded-Postgres test binaries via the pg-embed test-group.
           use-cargo-nextest: 'true'
           # Mirror ci.yml's coverage job (all features except pagination's
@@ -238,8 +240,9 @@ jobs:
           RUNNER_SCOPE: ${{ runner.os }}-${{ runner.arch }}-${{ runner.environment }}
           CARGO_LOCK_HASH: ${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
           SHARED_ACTIONS_PIN: f84a7def5646a6fc7ba77c1f486906f66a0fed96
-          # The Makefile pins pg-embed-setup-unpriv, whose pg_worker binary
-          # lands in the cargo bin directory this archive carries.
+          # The Makefile derives the pgtestkit pin from Cargo.lock, and the
+          # setup binary plus sibling pg_worker land in the cargo bin
+          # directory this archive carries.
           MAKEFILE_HASH: ${{ hashFiles('Makefile') }}
         run: |
           set -euo pipefail
@@ -272,9 +275,6 @@ jobs:
         with:
           path: |
             ~/.cargo/bin
-            # `cargo install --list`, which the pg_worker probe reads, lives
-            # here. Without it a warm job restores the binary but not the
-            # record of its version, and reinstalls on every run.
             ~/.cargo/.crates2.json
             ~/.cache/uv
             ~/.local/bin
@@ -302,7 +302,7 @@ jobs:
           # build, with a `sccache-fallback` warning, if the server will not start.
           expect-cache: ubicloud
 
-      - name: Install pg_worker binary
+      - name: Install pgtestkit
         env:
           # cargo-binstall resolves the release archive through the GitHub
           # API, which is rate-limited hard when unauthenticated.
@@ -310,7 +310,7 @@ jobs:
         run: make prepare-pg-worker
       - name: Warm PostgreSQL embedded binary cache
         env:
-          # Increase GitHub API rate limits for postgresql_embedded downloads.
+          # Increase GitHub API rate limits for PostgreSQL binary downloads.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Pin the embedded PostgreSQL version so postgresql_archive skips
           # release-listing queries; the "=" prefix requests an exact match.
@@ -362,9 +362,6 @@ jobs:
         with:
           path: |
             ~/.cargo/bin
-            # `cargo install --list`, which the pg_worker probe reads, lives
-            # here. Without it a warm job restores the binary but not the
-            # record of its version, and reinstalls on every run.
             ~/.cargo/.crates2.json
             ~/.cache/uv
             ~/.local/bin

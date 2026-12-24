@@ -9,17 +9,14 @@ use uuid::Uuid;
 
 include!("support/entrypoint.rs");
 declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
     embedded_postgres,
     fixture_auth,
     flow_helpers,
+    postgres_error,
     profile_interests,
     session_middleware,
-    table_helpers,
+    table_helpers
 );
-
-use support::cluster_skip::handle_cluster_setup_failure;
 use support::profile_interests::{
     DB_PROFILE_NAME, FIRST_THEME_ID, FIXTURE_AUTH_ID, FIXTURE_PROFILE_NAME, SECOND_THEME_ID,
 };
@@ -29,7 +26,7 @@ use support::table_helpers::drop_table;
 mod flow_support;
 
 use flow_support::{
-    World, assert_interests_response, assert_internal, assert_profile_response, is_skipped,
+    World, assert_interests_response, assert_internal, assert_profile_response,
     run_profile_interests_flow, seed_user, setup_db_context,
 };
 
@@ -44,42 +41,28 @@ fn world() -> World {
             interest_theme_ids: vec![FIRST_THEME_ID.to_owned()],
             expected_revision: None,
         },
-        skip_reason: None,
     }
 }
 
 #[given("db-present startup mode backed by embedded postgres")]
 fn db_present_startup_mode_backed_by_embedded_postgres(world: &mut World) {
-    match setup_db_context() {
-        Ok(db) => {
-            seed_user(
-                db.database_url.as_str(),
-                Uuid::parse_str(FIXTURE_AUTH_ID).expect("valid fixture UUID"),
-                DB_PROFILE_NAME,
-            )
-            .expect("seed db user");
-            world.db = Some(db);
-            world.skip_reason = None;
-        }
-        Err(error) => {
-            let _ = handle_cluster_setup_failure::<()>(error.as_str());
-            world.skip_reason = Some(error);
-        }
-    }
+    let db = setup_db_context().expect("test cluster setup");
+    seed_user(
+        db.database_url.as_str(),
+        Uuid::parse_str(FIXTURE_AUTH_ID).expect("valid fixture UUID"),
+        DB_PROFILE_NAME,
+    )
+    .expect("seed db user");
+    world.db = Some(db);
 }
 
 #[given("fixture-fallback startup mode without a database pool")]
 fn fixture_fallback_startup_mode_without_a_database_pool(world: &mut World) {
     world.db = None;
-    world.skip_reason = None;
 }
 
 #[given("the interests schema is missing in db-present mode")]
 fn the_interests_schema_is_missing_in_db_present_mode(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     let db = world.db.as_ref().expect("db context");
     drop_table(db.database_url.as_str(), "user_preferences").expect("drop user_preferences");
     drop_table(db.database_url.as_str(), "user_interest_themes")
@@ -138,10 +121,6 @@ fn assert_interests_status(interests: &flow_support::Snapshot) {
 
 #[then("the responses preserve a stable startup error or fallback contract")]
 fn the_responses_preserve_a_stable_startup_error_or_fallback_contract(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     let login_snapshot = world.login.as_ref().expect("login response");
     if login_snapshot.status == 500 {
         assert_internal(login_snapshot);
@@ -159,10 +138,6 @@ fn the_responses_preserve_a_stable_startup_error_or_fallback_contract(world: &mu
 
 #[then("the interests validation error envelope remains stable")]
 fn the_interests_validation_error_envelope_remains_stable(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     assert_eq!(world.login.as_ref().expect("login response").status, 200);
     assert_eq!(
         world.profile.as_ref().expect("profile response").status,
@@ -205,10 +180,6 @@ fn assert_profile_and_interests_contract(
     expected_profile_name: &str,
     expected_interest_ids: &[&str],
 ) {
-    if is_skipped(world) {
-        return;
-    }
-
     assert_eq!(world.login.as_ref().expect("login response").status, 200);
     assert_profile_response(
         world.profile.as_ref().expect("profile response"),

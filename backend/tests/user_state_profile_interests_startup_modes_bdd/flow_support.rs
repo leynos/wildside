@@ -3,6 +3,11 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use super::support::embedded_postgres::provision_template_database;
+use super::support::format_postgres_error;
+use super::support::profile_interests::FIXTURE_AUTH_ID;
+use super::support::session_middleware::build_session_middleware;
+use super::{ServerConfig, build_http_state};
 use actix_web::cookie::{Cookie, Key, SameSite};
 use actix_web::{App, test as actix_test, web};
 use backend::domain::TRACE_ID_HEADER;
@@ -11,17 +16,11 @@ use backend::inbound::http::users::{
     InterestsRequest, LoginRequest, current_user, login, update_interests,
 };
 use backend::outbound::persistence::{DbPool, PoolConfig};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use serde_json::Value;
 use uuid::Uuid;
-
-use super::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use super::support::embedded_postgres::provision_template_database;
-use super::support::format_postgres_error;
-use super::support::profile_interests::FIXTURE_AUTH_ID;
-use super::support::session_middleware::build_session_middleware;
-use super::{ServerConfig, build_http_state};
 
 #[derive(Debug)]
 pub(crate) struct Snapshot {
@@ -43,7 +42,6 @@ pub(crate) struct World {
     pub(crate) profile: Option<Snapshot>,
     pub(crate) interests: Option<Snapshot>,
     pub(crate) interests_payload: InterestsRequest,
-    pub(crate) skip_reason: Option<String>,
 }
 
 use crate::support::flow_helpers::{parse_json_body, run_async};
@@ -106,18 +104,8 @@ pub(crate) fn assert_interests_response(
     );
 }
 
-pub(crate) fn is_skipped(world: &World) -> bool {
-    if let Some(reason) = world.skip_reason.as_deref() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped ({reason})");
-        true
-    } else {
-        false
-    }
-}
-
 pub(crate) fn setup_db_context() -> Result<DbContext, String> {
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|error| error.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|error| error.to_string())?;
     let database = provision_template_database(cluster).map_err(|error| error.to_string())?;
     let database_url = database.url().to_owned();
     let pool = run_async(DbPool::new(
@@ -220,10 +208,6 @@ async fn execute_profile_interests_flow(
 }
 
 pub(crate) fn run_profile_interests_flow(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     let bind_addr = SocketAddr::from(([127, 0, 0, 1], 0));
     let base_config = ServerConfig::new(Key::generate(), false, SameSite::Lax, bind_addr);
     let config = match world.db.as_ref() {

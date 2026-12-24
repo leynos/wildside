@@ -13,7 +13,8 @@ use backend::domain::{
 use backend::outbound::persistence::{
     DbPool, DieselCatalogueIngestionRepository, DieselDescriptorIngestionRepository, PoolConfig,
 };
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
@@ -32,7 +33,7 @@ mod assertions;
 mod error_steps;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, cluster_skip, embedded_postgres);
+declare_test_support!(embedded_postgres);
 
 use assertions::{
     assert_badges_stored, assert_community_picks_stored, assert_image_asset_json_shape,
@@ -43,8 +44,6 @@ use assertions::{
 };
 use builders::{CURATOR_USER_ID, EDGE_COMMUNITY_PICK_ID, ROUTE_ID};
 use snapshots::{build_edge_community_pick, build_ingestion_snapshots};
-use support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use support::cluster_skip::handle_cluster_setup_failure;
 use support::embedded_postgres::provision_template_database;
 
 struct TestContext {
@@ -60,10 +59,8 @@ struct TestContext {
 type SharedContext = Arc<Mutex<TestContext>>;
 
 fn setup_test_context() -> Result<TestContext, String> {
-    // Repair stale shared-cluster password state before acquiring the cluster.
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let runtime = Runtime::new().map_err(|e| e.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|e| e.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|e| e.to_string())?;
     let temp_db = provision_template_database(cluster).map_err(|e| e.to_string())?;
 
     let config = PoolConfig::new(temp_db.url())
@@ -91,8 +88,7 @@ fn world() -> SharedContext {
     match setup_test_context() {
         Ok(ctx) => Arc::new(Mutex::new(ctx)),
         Err(reason) => {
-            let _: Option<()> = handle_cluster_setup_failure(&reason);
-            panic!("SKIP-TEST-CLUSTER: {reason}");
+            panic!("Test cluster setup failed: {reason}");
         }
     }
 }

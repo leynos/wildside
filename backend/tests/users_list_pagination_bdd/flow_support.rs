@@ -16,14 +16,14 @@ use backend::inbound::http::state::HttpState;
 use backend::inbound::http::users::{LoginRequest, list_users, login};
 use backend::outbound::persistence::{DbPool, PoolConfig};
 use backend::test_support::server::{ServerConfig, build_http_state};
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use serde_json::Value;
 use url::Url;
 use uuid::Uuid;
 
 use super::page_metrics::RecordingPageMetrics;
-use super::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
 use super::support::embedded_postgres::provision_template_database;
 use super::support::format_postgres_error;
 use super::support::session_middleware::build_session_middleware;
@@ -49,7 +49,6 @@ pub(crate) struct World {
     pub(crate) page_metrics: Arc<RecordingPageMetrics>,
     last_response: Option<Snapshot>,
     traversal_ids: Vec<String>,
-    skip_reason: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -59,24 +58,12 @@ pub(crate) struct Snapshot {
     pub(crate) body: Option<Value>,
 }
 
-pub(crate) fn is_skipped(world: &World) -> bool {
-    if let Some(reason) = world.skip_reason.as_deref() {
-        eprintln!("SKIP-TEST-CLUSTER: users list pagination scenario skipped ({reason})");
-        true
-    } else {
-        false
-    }
-}
-
 fn with_world<F: FnOnce(&mut World)>(world: &mut World, f: F) {
-    if !is_skipped(world) {
-        f(world);
-    }
+    f(world);
 }
 
 pub(crate) fn setup_db_context() -> Result<DbContext, String> {
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|error| error.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|error| error.to_string())?;
     let database = provision_template_database(cluster).map_err(|error| error.to_string())?;
     let database_url = database.url().to_owned();
     let pool = run_async(DbPool::new(
@@ -112,11 +99,6 @@ pub(crate) fn seed_users(db: DbContext) -> Result<DbContext, String> {
 
 pub(crate) fn store_db(world: &mut World, db: DbContext) {
     world.db = Some(db);
-    world.skip_reason = None;
-}
-
-pub(crate) fn skip(world: &mut World, reason: String) {
-    world.skip_reason = Some(reason);
 }
 
 pub(crate) fn build_state(

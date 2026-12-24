@@ -1,5 +1,6 @@
 //! Behaviour-driven tests for OSM ingestion command orchestration.
 
+use color_eyre::eyre::Result;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use backend::domain::ports::{
 };
 use backend::domain::{ErrorCode, OsmIngestionCommandService};
 use backend::outbound::persistence::DieselOsmIngestionProvenanceRepository;
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
 use rstest::fixture;
 use rstest_bdd::Slot;
 use rstest_bdd_macros::{ScenarioState, given, scenario, then, when};
@@ -23,12 +24,7 @@ include!("support/entrypoint.rs");
 // The macro keeps the `../support/` path prefix because these attributes are
 // expanded inside `mod support`; removing it makes rustc look under
 // `backend/tests/support/support`.
-declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
-    embedded_postgres,
-    table_helpers,
-);
+declare_test_support!(embedded_postgres, table_helpers, postgres_error);
 
 const INPUT_DIGEST: &str = "2e7d2c03a9507ae265ecf5b5356885a53393a2029f7c98f0f8f9f8f2a5f1f7c6";
 const SOURCE_URL: &str = "https://example.test/launch.osm.pbf";
@@ -91,7 +87,6 @@ struct OsmIngestionWorld {
     baseline_poi_count: Slot<i64>,
     baseline_provenance_count: Slot<i64>,
     _database: Slot<DatabaseHandle>,
-    setup_error: Slot<String>,
 }
 
 #[fixture]
@@ -100,22 +95,17 @@ fn world() -> OsmIngestionWorld {
 }
 
 #[given("a Diesel-backed OSM ingestion command service")]
-fn a_diesel_backed_osm_ingestion_command_service(world: &OsmIngestionWorld) {
-    world.setup_command();
+fn a_diesel_backed_osm_ingestion_command_service(world: &OsmIngestionWorld) -> Result<()> {
+    world.setup_command()
 }
 
 #[when("an ingest run executes for geofence launch-a")]
 fn an_ingest_run_executes_for_geofence_launch_a(world: &OsmIngestionWorld) {
-    world.run_ingest("launch-a");
+    world.run_ingest("launch-a").expect("run OSM ingestion");
 }
 
 #[then("the command reports an executed ingest outcome")]
 fn the_command_reports_an_executed_ingest_outcome(world: &OsmIngestionWorld) {
-    if world.is_skipped() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    }
-
     let result = world.last_result.get().expect("result should be set");
     let outcome = result.as_ref().expect("ingest should succeed");
     assert_eq!(outcome.status, OsmIngestionStatus::Executed);
@@ -128,30 +118,24 @@ fn the_command_reports_an_executed_ingest_outcome(world: &OsmIngestionWorld) {
 
 #[then("geofenced POIs and provenance are persisted")]
 fn geofenced_pois_and_provenance_are_persisted(world: &OsmIngestionWorld) {
-    let Some((poi_count, provenance_count)) = world.query_counts() else {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    };
+    let (poi_count, provenance_count) = world.query_counts().expect("query persisted row counts");
     assert_eq!(poi_count, 2);
     assert_eq!(provenance_count, 1);
-    world.assert_poi_rows();
-    world.assert_provenance_row();
+    world.assert_poi_rows().expect("query persisted POI rows");
+    world
+        .assert_provenance_row()
+        .expect("query persisted provenance row");
     world.baseline_poi_count.set(poi_count);
     world.baseline_provenance_count.set(provenance_count);
 }
 
 #[when("the same ingest reruns for geofence launch-a and digest")]
 fn the_same_ingest_reruns_for_geofence_launch_a_and_digest(world: &OsmIngestionWorld) {
-    world.run_ingest("launch-a");
+    world.run_ingest("launch-a").expect("run OSM ingestion");
 }
 
 #[then("the command reports a replayed ingest outcome")]
 fn the_command_reports_a_replayed_ingest_outcome(world: &OsmIngestionWorld) {
-    if world.is_skipped() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    }
-
     let result = world.last_result.get().expect("result should be set");
     let outcome = result.as_ref().expect("replay should succeed");
     assert_eq!(outcome.status, OsmIngestionStatus::Replayed);
@@ -161,40 +145,40 @@ fn the_command_reports_a_replayed_ingest_outcome(world: &OsmIngestionWorld) {
 
 #[then("persisted row counts stay unchanged")]
 fn persisted_row_counts_stay_unchanged(world: &OsmIngestionWorld) {
-    let Some((poi_count, provenance_count)) = world.query_counts() else {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    };
-    assert_eq!(Some(poi_count), world.baseline_poi_count.get());
+    let (poi_count, provenance_count) = world.query_counts().expect("query persisted row counts");
     assert_eq!(
-        Some(provenance_count),
-        world.baseline_provenance_count.get()
+        poi_count,
+        world.baseline_poi_count.get().expect("baseline POI count"),
+        "POI count must stay unchanged after a replayed ingest"
+    );
+    assert_eq!(
+        provenance_count,
+        world
+            .baseline_provenance_count
+            .get()
+            .expect("baseline provenance count"),
+        "provenance count must stay unchanged after a replayed ingest"
     );
 }
 
 #[when("the provenance table is dropped")]
 fn the_provenance_table_is_dropped(world: &OsmIngestionWorld) {
-    world.drop_provenance_table();
+    world
+        .drop_provenance_table()
+        .expect("drop provenance table");
 }
 
 #[when("an ingest run executes for geofence launch-b")]
 fn an_ingest_run_executes_for_geofence_launch_b(world: &OsmIngestionWorld) {
-    world.run_ingest("launch-b");
+    world.run_ingest("launch-b").expect("run OSM ingestion");
 }
 
 #[then("the command fails with service unavailable")]
 fn the_command_fails_with_service_unavailable(world: &OsmIngestionWorld) {
-    if world.is_skipped() {
-        eprintln!("SKIP-TEST-CLUSTER: scenario skipped");
-        return;
-    }
-
     let result = world.last_result.get().expect("result should be set");
     let error = result.as_ref().expect_err("run should fail");
     assert_eq!(error.code(), ErrorCode::ServiceUnavailable);
-    let poi_count = world
-        .query_poi_count()
-        .expect("poi count should be available");
+    let poi_count = world.query_poi_count().expect("query persisted POI count");
     assert_eq!(
         poi_count, 0,
         "atomic ingest persistence should roll back POI writes on failure"

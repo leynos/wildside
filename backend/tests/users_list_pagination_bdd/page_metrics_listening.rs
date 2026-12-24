@@ -1,5 +1,7 @@
 //! Seeded, listening-server pagination telemetry acceptance.
 
+use pgtestkit::BootstrapError;
+use pgtestkit::fixtures::shared_cluster_handle;
 use std::collections::BTreeMap;
 use std::net::TcpListener;
 use std::time::Duration;
@@ -11,22 +13,25 @@ use actix_web_prom::PrometheusMetricsBuilder;
 use backend::inbound::http::health::HealthState;
 use backend::outbound::persistence::DbPool;
 use backend::server::{ServerConfig, create_server};
+use color_eyre::eyre::eyre;
 use reqwest::Client;
 use reqwest::header::{COOKIE, SET_COOKIE};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 use crate::flow_support::{DbContext, seed_users};
-use crate::support::cluster_skip::handle_cluster_setup_failure;
+use crate::support::embedded_postgres::provision_template_database;
+
+#[path = "../support/embedded_postgres_blocking.rs"]
+mod embedded_postgres_blocking;
+use embedded_postgres_blocking::run_blocking_postgres;
 
 const PAGES: &str = "wildside_pagination_pages_total";
 const ROWS: &str = "wildside_pagination_rows_returned_total";
 
 #[actix_rt::test]
 async fn seeded_listening_server_gathers_forward_and_backward_totals() {
-    let Some(db) = seeded_db().await else {
-        return;
-    };
+    let db = seeded_db().await;
     let (handle, join, base) = start_server(&db.pool);
     let session = Session::start(base).await;
     session.drive().await;
@@ -36,51 +41,40 @@ async fn seeded_listening_server_gathers_forward_and_backward_totals() {
     assert_gathered_metrics(&metrics);
 }
 
-/// Open the cluster, seed the ordered users, and handle the skip policy.
-async fn seeded_db() -> Option<DbContext> {
-    let db = match setup_seeded_db().await {
-        Ok(db) => db,
-        Err(error) => {
-            let _: Option<()> = handle_cluster_setup_failure(error);
-            return None;
-        }
-    };
-    match tokio::task::spawn_blocking(move || seed_users(db)).await {
-        Ok(Ok(db)) => Some(db),
-        Ok(Err(error)) => {
-            let _: Option<()> = handle_cluster_setup_failure(error);
-            None
-        }
-        Err(error) => panic!("the seed task must join: {error}"),
-    }
+/// Open the cluster and seed the ordered users off the async thread.
+async fn seeded_db() -> DbContext {
+    let db = setup_seeded_db().await;
+    run_blocking_postgres(move || seed_users(db).map_err(string_bootstrap_error))
+        .await
+        .expect("seed users")
+}
+
+fn string_bootstrap_error(error: String) -> BootstrapError {
+    BootstrapError::from(eyre!(error))
 }
 
 /// Open the cluster and database pool off the async thread.
-async fn setup_seeded_db() -> Result<DbContext, String> {
-    let (database_url, database) = tokio::task::spawn_blocking(|| {
-        crate::support::atexit_cleanup::ensure_stable_cluster_environment()
-            .map_err(|error| error.to_string())?;
-        let cluster = crate::support::atexit_cleanup::bootstrap_shared_cluster()
-            .map_err(|error| error.to_string())?;
-        let database = crate::support::embedded_postgres::provision_template_database(cluster)
-            .map_err(|error| error.to_string())?;
+async fn setup_seeded_db() -> DbContext {
+    let (database_url, database) = run_blocking_postgres(|| {
+        let cluster = shared_cluster_handle()?;
+        let database = provision_template_database(cluster)?;
         let database_url = database.url().to_owned();
-        Ok::<_, String>((database_url, database))
+        Ok::<_, BootstrapError>((database_url, database))
     })
     .await
-    .map_err(|error| error.to_string())??;
+    .expect("embedded PostgreSQL setup");
     let pool = DbPool::new(
         backend::outbound::persistence::PoolConfig::new(database_url.as_str())
             .with_max_size(2)
             .with_min_idle(Some(1)),
     )
     .await
-    .map_err(|error| error.to_string())?;
-    Ok(DbContext {
+    .expect("create database pool");
+    DbContext {
         database_url,
         pool,
         _database: database,
-    })
+    }
 }
 
 /// Start the real server with its metrics layer on a free loopback port.
@@ -110,7 +104,12 @@ async fn stop_server(handle: ServerHandle, join: JoinHandle<std::io::Result<()>>
 /// The temporary database drops through a blocking client; keep that off
 /// the async test thread.
 async fn drop_db(db: DbContext) {
-    let _ = tokio::task::spawn_blocking(move || drop(db)).await;
+    run_blocking_postgres(move || {
+        drop(db);
+        Ok::<(), BootstrapError>(())
+    })
+    .await
+    .expect("drop temporary database");
 }
 
 struct Session {

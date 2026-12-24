@@ -27,12 +27,12 @@ use backend::domain::ports::{
 use backend::outbound::queue::{
     ApalisPostgresProvider, GenericApalisRouteQueue, PostgresDeadLetterQueue, RequeueBudgets,
 };
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
 
 use crate::support::apalis_job_id::apalis_job_id;
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
 use crate::support::embedded_postgres::provision_template_database;
 use crate::support::queue_retry_worker::{
     DEFAULT_WORKER_DEADLINE, QueueRetryProbeJob, QueueRetryWorkerConfig, WorkerRunReport,
@@ -91,9 +91,8 @@ impl Default for QueueDeadLetterWorld {
 
 impl QueueDeadLetterWorld {
     pub(crate) fn new() -> Self {
-        ensure_stable_cluster_environment().expect("stable embedded PostgreSQL environment");
         let runtime = Runtime::new().expect("create dead-letter Tokio runtime");
-        let cluster = bootstrap_shared_cluster().expect("start embedded PostgreSQL");
+        let cluster = shared_cluster_handle().expect("start embedded PostgreSQL");
         let database = provision_template_database(cluster).expect("provision test database");
         let pool = runtime
             .block_on(PgPool::connect(database.url()))

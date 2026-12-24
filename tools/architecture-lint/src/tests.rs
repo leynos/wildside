@@ -69,6 +69,16 @@ fn lint_single() -> LintSingle {
     "use utoipa::ToSchema; #[derive(ToSchema)] struct Foo;",
     false
 )]
+#[case(
+    "domain/user.rs",
+    "use pgtestkit::TestCluster; fn thing() { let _ = std::any::type_name::<TestCluster>(); }",
+    false
+)]
+#[case(
+    "inbound/http/users.rs",
+    "use pgtestkit::TestCluster; fn thing() { let _ = std::any::type_name::<TestCluster>(); }",
+    false
+)]
 #[case("domain/ports/metrics.rs", "use prometheus::Registry;", false)]
 #[case("inbound/http/metrics.rs", "use prometheus::Registry;", false)]
 #[case("domain/metrics.rs", "use actix_web_prom::*;", false)]

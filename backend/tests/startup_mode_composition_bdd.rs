@@ -12,17 +12,14 @@ use uuid::Uuid;
 
 include!("support/entrypoint.rs");
 declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
     embedded_postgres,
+    embedded_postgres_schema,
     flow_helpers,
     fixture_auth,
-    session_middleware,
+    postgres_error,
+    session_middleware
 );
-
-use support::atexit_cleanup::ensure_stable_cluster_environment;
-use support::cluster_skip::handle_cluster_setup_failure;
-use support::embedded_postgres::drop_users_table;
+use support::embedded_postgres_schema::drop_users_table;
 
 #[path = "startup_mode_composition_bdd/db_support.rs"]
 mod db_support;
@@ -40,7 +37,7 @@ mod pagination_metrics;
 use db_support::{seed_route, seed_user, setup_db_context};
 use flow_support::{
     FIXTURE_AUTH_ID, World, assert_internal, assert_user_state_adapter_selection,
-    extract_validation_baseline, is_skipped,
+    extract_validation_baseline,
 };
 use flows::{run_comprehensive_flow, run_validation_error_flow};
 
@@ -49,11 +46,6 @@ const FIXTURE_PROFILE_NAME: &str = "Ada Lovelace";
 
 #[fixture]
 fn world() -> World {
-    // Repair stale shared-cluster password state before acquiring the cluster;
-    // a repair failure skips the scenario rather than panicking.
-    let skip_reason = ensure_stable_cluster_environment()
-        .err()
-        .map(|error| error.to_string());
     let runtime = Arc::new(tokio::runtime::Runtime::new().expect("tokio runtime for BDD scenario"));
     World {
         runtime,
@@ -72,7 +64,6 @@ fn world() -> World {
         route_annotations: None,
         route_submission: None,
         validation_baseline: None,
-        skip_reason,
     }
 }
 
@@ -204,7 +195,6 @@ fn assert_validation_error_envelope(world: &World) {
 #[given("fixture-fallback startup mode without a database pool")]
 fn fixture_fallback_startup_mode_without_a_database_pool(world: &mut World) {
     world.db = None;
-    world.skip_reason = None;
 }
 
 #[when("executing requests against all major endpoint groups")]
@@ -214,10 +204,6 @@ fn executing_requests_against_all_major_endpoint_groups(world: &mut World) {
 
 #[then("all responses match fixture fallback contracts")]
 fn all_responses_match_fixture_fallback_contracts(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     assert_shared_happy_path_contracts(world, FIXTURE_PROFILE_NAME);
 
     // Fixture-specific assertions: explore includes routes
@@ -250,37 +236,18 @@ fn all_responses_match_fixture_fallback_contracts(world: &mut World) {
 
 #[given("db-present startup mode backed by embedded postgres")]
 fn db_present_startup_mode_backed_by_embedded_postgres(world: &mut World) {
-    match setup_db_context(&world.runtime) {
-        Ok(db) => {
-            let user_id = Uuid::parse_str(FIXTURE_AUTH_ID).expect("valid fixture UUID");
-            let route_id = Uuid::new_v4();
-            match seed_user(&db.pool, user_id, DB_PROFILE_NAME, &world.runtime)
-                .and_then(|()| seed_route(&db.pool, route_id, user_id, &world.runtime))
-            {
-                Ok(()) => {
-                    world.db = Some(db);
-                    world.seeded_route_id = Some(route_id);
-                    world.skip_reason = None;
-                }
-                Err(error) => {
-                    let _ = handle_cluster_setup_failure::<()>(error.as_str());
-                    world.skip_reason = Some(error);
-                }
-            }
-        }
-        Err(error) => {
-            let _ = handle_cluster_setup_failure::<()>(error.as_str());
-            world.skip_reason = Some(error);
-        }
-    }
+    let db = setup_db_context(&world.runtime).expect("test cluster setup");
+    let user_id = Uuid::parse_str(FIXTURE_AUTH_ID).expect("valid fixture UUID");
+    let route_id = Uuid::new_v4();
+    seed_user(&db.pool, user_id, DB_PROFILE_NAME, &world.runtime)
+        .and_then(|()| seed_route(&db.pool, route_id, user_id, &world.runtime))
+        .expect("seed DB fixtures");
+    world.db = Some(db);
+    world.seeded_route_id = Some(route_id);
 }
 
 #[then("all responses match DB-backed contracts")]
 fn all_responses_match_db_backed_contracts(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     assert_shared_happy_path_contracts(world, DB_PROFILE_NAME);
 
     // The shared assertion has already verified that profile and users-list
@@ -293,10 +260,6 @@ fn all_responses_match_db_backed_contracts(world: &mut World) {
 
 #[given("the users table is missing in db-present mode")]
 fn the_users_table_is_missing_in_db_present_mode(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     let db = world.db.as_ref().expect("db context");
     drop_users_table(db.database_url.as_str()).expect("drop users table");
 }
@@ -308,10 +271,6 @@ fn executing_requests_against_user_dependent_endpoints(world: &mut World) {
 
 #[then("responses produce stable error envelopes rather than fixture data")]
 fn responses_produce_stable_error_envelopes_rather_than_fixture_data(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     // In DB-present mode the DB login service is active. With the users table
     // missing it cannot authenticate, so login itself returns a stable 500
     // error envelope — not fixture-fallback data.
@@ -340,10 +299,6 @@ fn executing_requests_with_invalid_input_against_endpoints(world: &mut World) {
 
 #[then("validation error envelopes are identical to db-present validation errors")]
 fn validation_error_envelopes_are_identical_to_db_present_validation_errors(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     assert_validation_error_envelope(world);
 
     // Persist the fixture-mode envelope as the baseline for cross-mode
@@ -354,10 +309,6 @@ fn validation_error_envelopes_are_identical_to_db_present_validation_errors(worl
 
 #[then("validation error envelopes remain stable")]
 fn validation_error_envelopes_remain_stable(world: &mut World) {
-    if is_skipped(world) {
-        return;
-    }
-
     assert_validation_error_envelope(world);
 
     // Compare the DB-mode envelope against the persisted fixture-mode baseline

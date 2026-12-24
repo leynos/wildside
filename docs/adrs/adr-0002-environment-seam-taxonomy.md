@@ -2,6 +2,8 @@
 
 ## Status
 
+Amended by ADR-0008 (2026-12-17).
+
 Accepted — 2026-09-06: prohibit ambient process-environment access with Clippy
 and inject every environment-dependent boundary through one of four seam
 shapes, with a direct read allowed only at a documented composition root.
@@ -125,6 +127,20 @@ per-step defaults so an existing value still wins.
   `bootstrap_for_tests`, with no explicit-settings variant. Runner-level
   composition is the closest available equivalent; an upstream
   explicit-settings API would let the wrapper drop even that.
+
+## Amendments
+
+- ADR-0008 (2026-12-17; version requirement amended 2026-12-23): adopted
+  `pgtestkit`, now 0.9.1. The example sites named in the Decision above
+  (`repair_password_state_serialized`, `should_skip_test_cluster_with` and
+  `PasswordStatePaths::resolve`) were retired with their local harness,
+  skip-policy and password-repair modules; this record keeps the accepted text
+  as history. Live test support now fails closed through `pgtestkit`'s shared
+  handle, template and temporary-database APIs and still writes nothing to the
+  process environment. `pgtestkit` 0.9.1 exposes `TestCluster::new_with` and
+  `TestBootstrapConfig`, so explicit cluster settings are available for issue
+  #434; this adoption continues to use runner-composed `PG_*` settings and
+  `.cargo/config.toml` defaults.
 
 ## References
 

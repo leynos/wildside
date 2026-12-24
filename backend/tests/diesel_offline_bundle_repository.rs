@@ -1,7 +1,7 @@
 //! Integration tests for `DieselOfflineBundleRepository`.
 //!
 //! This suite validates persistence behaviour against embedded PostgreSQL
-//! using the shared `pg-embedded-setup-unpriv` fixture pattern.
+//! using the shared `pgtestkit` fixture pattern.
 
 use backend::domain::ports::{OfflineBundleRepository, OfflineBundleRepositoryError};
 use backend::domain::{
@@ -10,23 +10,20 @@ use backend::domain::{
 };
 use backend::outbound::persistence::{DbPool, DieselOfflineBundleRepository, PoolConfig};
 use chrono::Utc;
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::{fixture, rstest};
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
 declare_test_support!(
-    atexit_cleanup,
-    cluster_skip,
     embedded_postgres,
     seed_connection_helpers,
     seed_helpers,
     table_helpers,
+    postgres_error
 );
-
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
-use crate::support::cluster_skip::handle_cluster_setup_failure;
 use crate::support::embedded_postgres::provision_template_database;
 use crate::support::seed_connection_helpers::seed_user_and_route;
 use crate::support::table_helpers::drop_table;
@@ -125,10 +122,8 @@ fn build_region_bundle() -> OfflineBundle {
 }
 
 fn setup_context() -> Result<TestContext, String> {
-    // Repair stale shared-cluster password state before acquiring the cluster.
-    ensure_stable_cluster_environment().map_err(|error| error.to_string())?;
     let runtime = Runtime::new().map_err(|err| err.to_string())?;
-    let cluster = bootstrap_shared_cluster().map_err(|e| e.to_string())?;
+    let cluster = shared_cluster_handle().map_err(|e| e.to_string())?;
     let temp_db = provision_template_database(cluster).map_err(|err| err.to_string())?;
     let database_url = temp_db.url().to_string();
 
@@ -156,20 +151,16 @@ fn setup_context() -> Result<TestContext, String> {
 }
 
 #[fixture]
-fn repo_context() -> Option<TestContext> {
+fn repo_context() -> TestContext {
     match setup_context() {
-        Ok(ctx) => Some(ctx),
-        Err(reason) => handle_cluster_setup_failure(reason),
+        Ok(ctx) => ctx,
+        Err(reason) => panic!("Test cluster setup failed: {reason}"),
     }
 }
 
 #[rstest]
-fn offline_repository_save_find_list_delete_contract(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!("SKIP-TEST-CLUSTER: offline_repository_save_find_list_delete_contract skipped");
-        return;
-    };
-
+fn offline_repository_save_find_list_delete_contract(repo_context: TestContext) {
+    let context = repo_context;
     let repository = context.repository.clone();
     let route_bundle = build_route_bundle(context.owner_user_id.clone(), context.route_id);
     let region_bundle = build_region_bundle();
@@ -241,12 +232,8 @@ fn offline_repository_save_find_list_delete_contract(repo_context: Option<TestCo
 }
 
 #[rstest]
-fn offline_repository_upsert_existing_bundle(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!("SKIP-TEST-CLUSTER: offline_repository_upsert_existing_bundle skipped");
-        return;
-    };
-
+fn offline_repository_upsert_existing_bundle(repo_context: TestContext) {
+    let context = repo_context;
     let repository = context.repository.clone();
     let original_bundle = build_route_bundle(context.owner_user_id.clone(), context.route_id);
     let updated_bundle = build_updated_route_bundle(&original_bundle);
@@ -278,14 +265,8 @@ fn offline_repository_upsert_existing_bundle(repo_context: Option<TestContext>) 
 }
 
 #[rstest]
-fn offline_repository_maps_missing_schema_to_query_error(repo_context: Option<TestContext>) {
-    let Some(context) = repo_context else {
-        eprintln!(
-            "SKIP-TEST-CLUSTER: offline_repository_maps_missing_schema_to_query_error skipped"
-        );
-        return;
-    };
-
+fn offline_repository_maps_missing_schema_to_query_error(repo_context: TestContext) {
+    let context = repo_context;
     drop_table(context.database_url.as_str(), "offline_bundles").expect("drop table succeeds");
 
     let repository = context.repository.clone();

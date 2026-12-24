@@ -1,0 +1,5 @@
+error[E0425]: cannot find value `format_postgres_error` in module `support`
+  --> tests/support/ui/postgres_error_marker_required.rs:14:18
+   |
+14 |         support::format_postgres_error
+   |                  ^^^^^^^^^^^^^^^^^^^^^ not found in `support`

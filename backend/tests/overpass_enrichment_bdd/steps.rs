@@ -2,6 +2,7 @@
 
 use super::*;
 use backend::domain::ErrorCode;
+use color_eyre::eyre::Result;
 use rstest_bdd_macros::{given, then, when};
 use std::time::Duration;
 use tokio::time::timeout;
@@ -9,28 +10,28 @@ use tokio::time::timeout;
 #[given("a Diesel-backed Overpass enrichment worker with successful source data")]
 fn a_diesel_backed_overpass_enrichment_worker_with_successful_source_data(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![Ok(world.make_response(2, 768))];
-    world.setup_with_config_and_data(|_config| {}, source_data);
+    world.setup_with_config_and_data(|_config| {}, source_data)
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with exhausted request quota")]
 fn a_diesel_backed_overpass_enrichment_worker_with_exhausted_request_quota(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![Ok(world.make_response(1, 128))];
     world.setup_with_config_and_data(
         |config| {
             config.max_daily_requests = 0;
         },
         source_data,
-    );
+    )
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with failing source responses")]
 fn a_diesel_backed_overpass_enrichment_worker_with_failing_source_responses(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![
         Err(EnrichmentSourceError::transport("boom-1")),
         Err(EnrichmentSourceError::transport("boom-2")),
@@ -42,13 +43,13 @@ fn a_diesel_backed_overpass_enrichment_worker_with_failing_source_responses(
             config.circuit_open_cooldown = Duration::from_secs(300);
         },
         source_data,
-    );
+    )
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with recovery source responses")]
 fn a_diesel_backed_overpass_enrichment_worker_with_recovery_source_responses(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![
         Err(EnrichmentSourceError::transport("boom-once")),
         Ok(world.make_response(1, 256)),
@@ -60,13 +61,13 @@ fn a_diesel_backed_overpass_enrichment_worker_with_recovery_source_responses(
             config.circuit_open_cooldown = Duration::from_secs(60);
         },
         source_data,
-    );
+    )
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with retry-exhaustion source responses")]
 fn a_diesel_backed_overpass_enrichment_worker_with_retry_exhaustion_source_responses(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![
         Err(EnrichmentSourceError::timeout("timeout-1")),
         Err(EnrichmentSourceError::transport("timeout-2")),
@@ -77,13 +78,13 @@ fn a_diesel_backed_overpass_enrichment_worker_with_retry_exhaustion_source_respo
             config.circuit_failure_threshold = 3;
         },
         source_data,
-    );
+    )
 }
 
 #[given("a Diesel-backed Overpass enrichment worker with semaphore-blocking source responses")]
 fn a_diesel_backed_overpass_enrichment_worker_with_semaphore_blocking_source_responses(
     world: &OverpassEnrichmentWorld,
-) {
+) -> Result<()> {
     let source_data = vec![
         Ok(world.make_response(1, 128)),
         Ok(world.make_response(1, 128)),
@@ -94,54 +95,47 @@ fn a_diesel_backed_overpass_enrichment_worker_with_semaphore_blocking_source_res
             config.max_concurrent_calls = 1;
         },
         source_data,
-    );
+    )?;
 
-    if world.skip_if_needed() {
-        return;
-    }
     let source = world.source.get().expect("source should be set");
     let (entered_rx, release_notify) = source.enable_blocking();
     world.entered_rx.set(Arc::new(AsyncMutex::new(entered_rx)));
     world.release_notify.set(release_notify);
+    Ok(())
 }
 
 #[when("an enrichment job runs for launch-a bounds")]
 fn an_enrichment_job_runs_for_launch_a_bounds(world: &OverpassEnrichmentWorld) {
-    world.run_job();
+    world.run_job().expect("run enrichment job");
 }
 
 #[when("two enrichment jobs run for launch-a bounds")]
 fn two_enrichment_jobs_run_for_launch_a_bounds(world: &OverpassEnrichmentWorld) {
-    world.run_job();
-    world.run_job();
+    world.run_job().expect("run enrichment job");
+    world.run_job().expect("run enrichment job");
 }
 
 #[when("a third enrichment job runs for launch-a bounds")]
 fn a_third_enrichment_job_runs_for_launch_a_bounds(world: &OverpassEnrichmentWorld) {
-    world.run_job();
+    world.run_job().expect("run enrichment job");
 }
 
 #[when("one enrichment job fails for launch-a bounds")]
 fn one_enrichment_job_fails_for_launch_a_bounds(world: &OverpassEnrichmentWorld) {
-    world.run_job();
-    if world.skip_if_needed() {
-        return;
-    }
+    world.run_job().expect("run enrichment job");
     let result = world.last_result.get().expect("last result should exist");
     result.as_ref().expect_err("first job should fail");
 }
 
 #[when("the worker clock advances by 61 seconds")]
 fn the_worker_clock_advances_by_61_seconds(world: &OverpassEnrichmentWorld) {
-    world.advance_clock_seconds(61);
+    world
+        .advance_clock_seconds(61)
+        .expect("advance worker clock");
 }
 
 #[when("two enrichment jobs run concurrently for launch-a bounds")]
 fn two_enrichment_jobs_run_concurrently_for_launch_a_bounds(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
-
     let runtime = world.runtime.get().expect("runtime should be set");
     let worker = world.worker.get().expect("worker should be set");
     let entered_rx = world
@@ -211,10 +205,6 @@ fn two_enrichment_jobs_run_concurrently_for_launch_a_bounds(world: &OverpassEnri
 
 #[then("the worker reports a successful enrichment outcome")]
 fn the_worker_reports_a_successful_enrichment_outcome(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
-
     let result = world.last_result.get().expect("last result should be set");
     let outcome = result.as_ref().expect("job should succeed");
     assert!(outcome.persisted_poi_count >= 1);
@@ -223,31 +213,18 @@ fn the_worker_reports_a_successful_enrichment_outcome(world: &OverpassEnrichment
 
 #[then("enrichment POIs are persisted")]
 fn enrichment_pois_are_persisted(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
-    let poi_count = world
-        .query_poi_count()
-        .expect("POI count should be available");
+    let poi_count = world.query_poi_count().expect("query persisted POI count");
     assert!(poi_count >= 1);
 }
 
 #[then("an enrichment success metric is recorded")]
 fn an_enrichment_success_metric_is_recorded(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
-
     let metrics = world.metrics.get().expect("metrics should be set");
     assert_eq!(metrics.success_count(), 1);
 }
 
 #[then("the worker fails with service unavailable")]
 fn the_worker_fails_with_service_unavailable(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
-
     let result = world.last_result.get().expect("last result should be set");
     let error = result.as_ref().expect_err("job should fail");
     assert_eq!(error.code(), ErrorCode::ServiceUnavailable);
@@ -255,19 +232,12 @@ fn the_worker_fails_with_service_unavailable(world: &OverpassEnrichmentWorld) {
 
 #[then("no Overpass source calls were made")]
 fn no_overpass_source_calls_were_made(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
     let source = world.source.get().expect("source should be set");
     assert_eq!(source.call_count(), 0);
 }
 
 #[then("an enrichment quota failure metric is recorded")]
 fn an_enrichment_quota_failure_metric_is_recorded(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
-
     let metrics = world.metrics.get().expect("metrics should be set");
     assert!(
         metrics
@@ -284,19 +254,12 @@ fn the_third_job_fails_fast_with_service_unavailable(world: &OverpassEnrichmentW
 
 #[then("the source call count is two")]
 fn the_source_call_count_is_two(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
     let source = world.source.get().expect("source should be set");
     assert_eq!(source.call_count(), 2);
 }
 
 #[then("an enrichment circuit-open metric is recorded")]
 fn an_enrichment_circuit_open_metric_is_recorded(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
-
     let metrics = world.metrics.get().expect("metrics should be set");
     assert!(
         metrics
@@ -308,9 +271,6 @@ fn an_enrichment_circuit_open_metric_is_recorded(world: &OverpassEnrichmentWorld
 
 #[then("an enrichment retry-exhausted metric is recorded")]
 fn an_enrichment_retry_exhausted_metric_is_recorded(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
     let metrics = world.metrics.get().expect("metrics should be set");
     assert!(
         metrics
@@ -322,9 +282,6 @@ fn an_enrichment_retry_exhausted_metric_is_recorded(world: &OverpassEnrichmentWo
 
 #[then("both concurrent jobs complete successfully")]
 fn both_concurrent_jobs_complete_successfully(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
     let results = world
         .concurrent_results
         .get()
@@ -337,9 +294,6 @@ fn both_concurrent_jobs_complete_successfully(world: &OverpassEnrichmentWorld) {
 
 #[then("the max observed concurrent source calls is one")]
 fn the_max_observed_concurrent_source_calls_is_one(world: &OverpassEnrichmentWorld) {
-    if world.skip_if_needed() {
-        return;
-    }
     let source = world.source.get().expect("source should be set");
     assert_eq!(source.max_active_count(), 1);
 }

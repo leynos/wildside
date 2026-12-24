@@ -1,16 +1,14 @@
 //! Behavioural tests for roadmap 3.1.1 schema baseline migration.
 
-use backend::domain::ports::UserPersistenceError;
-use pg_embedded_setup_unpriv::TemporaryDatabase;
+use pgtestkit::TemporaryDatabase;
+use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, Error as PostgresError, NoTls, error::SqlState};
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 use uuid::Uuid;
 
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, embedded_postgres);
-
-use crate::support::atexit_cleanup::{bootstrap_shared_cluster, ensure_stable_cluster_environment};
+declare_test_support!(embedded_postgres, postgres_error);
 use crate::support::embedded_postgres::provision_template_database;
 use crate::support::format_postgres_error;
 
@@ -69,12 +67,9 @@ impl BaselineWorld {
 
 #[fixture]
 fn world() -> BaselineWorld {
-    ensure_stable_cluster_environment()
-        .expect("reconcile stable cluster environment before cluster access");
-    let cluster =
-        bootstrap_shared_cluster().expect("embedded postgres cluster should be available");
+    let cluster = shared_cluster_handle().expect("embedded postgres cluster should be available");
     let database = provision_template_database(cluster)
-        .map_err(|error: UserPersistenceError| error.to_string())
+        .map_err(|error| error.to_string())
         .expect("template database should be provisioned");
     let client = Client::connect(database.url(), NoTls).expect("postgres client should connect");
 

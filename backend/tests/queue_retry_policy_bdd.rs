@@ -3,7 +3,7 @@
 #[path = "queue_retry_policy_bdd/mod.rs"]
 mod retry_policy_world;
 include!("support/entrypoint.rs");
-declare_test_support!(atexit_cleanup, embedded_postgres, queue_retry_worker);
+declare_test_support!(embedded_postgres, queue_retry_worker);
 
 use std::time::Duration;
 
