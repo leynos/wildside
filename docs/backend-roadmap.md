@@ -6,6 +6,13 @@ It follows the phase -> step -> task hierarchy defined in
 may only be marked complete when their acceptance criteria are met and the
 related automated checks pass.
 
+For future steps that change shared infrastructure, split independently
+reviewable outcomes into separate tasks. For example, a pagination step might
+separate repository and HTTP error mapping, cursor validation, observability,
+and parity between local and continuous integration (CI) checks. Give each task
+its own acceptance criteria and tests, and name any prerequisite task so
+reviewers can follow the dependency order.
+
 The backend must uphold the hexagonal modular monolith described in
 `docs/wildside-backend-architecture.md` from the outset of every change. Hex
 architecture is not a future refactor: every deliverable must lean on the
