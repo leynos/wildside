@@ -1915,6 +1915,14 @@ transport-agnostic:
   repository-originated invalid cursor and unsupported direction failures to
   map to HTTP `400` while connection failures remain `503` and unexpected query
   failures remain redacted `500` responses.
+- **Pagination error metrics** are wired once at server startup.
+  `build_pagination_error_metrics` in `backend/src/server/mod.rs` registers the
+  Prometheus counter with the configured registry or supplies a no-op recorder
+  when metrics are disabled. The HTTP and persistence adapters call
+  `PaginationErrorMetrics::record` where they map a failure. For example, an
+  invalid cursor detected by the HTTP adapter uses
+  `PaginationErrorSource::UsersHttp`. Keep domain error constructors pure so
+  constructing an error neither logs it nor increments a counter.
 - **BDD cursor fixtures** that exercise invalid opaque cursor payloads should
   use static base64url tokens via `concat!` when the request helper expects a
   `'static` path. This keeps the behaviour explicit without adding test-only
