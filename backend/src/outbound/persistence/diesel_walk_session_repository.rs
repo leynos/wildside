@@ -127,6 +127,17 @@ fn row_to_walk_session(row: WalkSessionRow) -> Result<WalkSession, WalkSessionRe
 
 #[async_trait]
 impl WalkSessionRepository for DieselWalkSessionRepository {
+    async fn owns_route(
+        &self,
+        route_id: &Uuid,
+        user_id: &UserId,
+    ) -> Result<bool, WalkSessionRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        super::diesel_helpers::owns_route(&mut conn, route_id, user_id)
+            .await
+            .map_err(map_diesel_error)
+    }
+
     async fn save(&self, session: &WalkSession) -> Result<(), WalkSessionRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
         let primary_stats = serialize_primary_stats(session)?;

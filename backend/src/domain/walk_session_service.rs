@@ -74,6 +74,14 @@ where
         let session = crate::domain::WalkSession::try_from(request.session).map_err(|err| {
             Error::invalid_request(format!("invalid walk session payload: {err}"))
         })?;
+        if !self
+            .walk_session_repo
+            .owns_route(&session.route_id(), session.user_id())
+            .await
+            .map_err(map_repository_error)?
+        {
+            return Err(Error::not_found("route not found"));
+        }
         let existing = self
             .walk_session_repo
             .find_by_id(&session.id())

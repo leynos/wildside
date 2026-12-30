@@ -375,3 +375,21 @@ macro_rules! save_with_revision {
         }
     }};
 }
+
+/// Check the caller and route in one query. A null owner cannot match.
+pub(super) async fn owns_route(
+    conn: &mut diesel_async::AsyncPgConnection,
+    route_id: &uuid::Uuid,
+    user_id: &crate::domain::UserId,
+) -> diesel::QueryResult<bool> {
+    use super::schema::routes;
+    use diesel::prelude::*;
+    use diesel_async::RunQueryDsl;
+
+    let owned = routes::table
+        .find(route_id)
+        .filter(routes::user_id.eq(user_id.as_uuid()));
+    diesel::select(diesel::dsl::exists(owned))
+        .get_result(conn)
+        .await
+}
