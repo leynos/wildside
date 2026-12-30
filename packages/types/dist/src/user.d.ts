@@ -6,36 +6,20 @@
  */
 import { z } from 'zod';
 /** Runtime schema for a branded user identifier. */
-export declare const UserIdSchema: z.ZodBranded<z.ZodString, "UserId">;
+export declare const UserIdSchema: z.core.$ZodBranded<z.ZodGUID, "UserId", "out">;
 /** Unique identifier for a user. */
 export type UserId = z.infer<typeof UserIdSchema>;
 /** Runtime schema for a user record. */
 export declare const UserSchema: z.ZodObject<{
-    /** Branded unique identifier for the user. */
-    id: z.ZodBranded<z.ZodString, "UserId">;
-    /** Human-readable name; trimmed and guaranteed non-empty by the schema. */
+    id: z.core.$ZodBranded<z.ZodGUID, "UserId", "out">;
     displayName: z.ZodString;
-}, "strict", z.ZodTypeAny, {
-    id: string & z.BRAND<"UserId">;
-    displayName: string;
-}, {
-    id: string;
-    displayName: string;
-}>;
+}, z.core.$strict>;
 /** User record returned from the API. */
 export type User = z.infer<typeof UserSchema>;
-/** Runtime schema for a list of user records. */
+/** A single page follows the pagination crate’s maximum of 100 users. */
 export declare const UsersSchema: z.ZodArray<z.ZodObject<{
-    /** Branded unique identifier for the user. */
-    id: z.ZodBranded<z.ZodString, "UserId">;
-    /** Human-readable name; trimmed and guaranteed non-empty by the schema. */
+    id: z.core.$ZodBranded<z.ZodGUID, "UserId", "out">;
     displayName: z.ZodString;
-}, "strict", z.ZodTypeAny, {
-    id: string & z.BRAND<"UserId">;
-    displayName: string;
-}, {
-    id: string;
-    displayName: string;
-}>, "many">;
+}, z.core.$strict>>;
 /** Collection of user records. */
 export type Users = z.infer<typeof UsersSchema>;

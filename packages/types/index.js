@@ -5,7 +5,7 @@
 import { z } from 'zod';
 
 /** Runtime schema for a branded user identifier. */
-export const UserIdSchema = z.string().uuid().brand();
+export const UserIdSchema = z.guid().brand();
 /** Runtime schema for a user record. */
 export const UserSchema = z
   .object({
@@ -15,8 +15,8 @@ export const UserSchema = z
     display_name: z.string().trim().min(1, 'display_name must not be empty'),
   })
   .strict();
-/** Runtime schema for a list of user records. */
-export const UsersSchema = z.array(UserSchema);
+/** A single page follows the pagination crate’s maximum of 100 users. */
+export const UsersSchema = z.array(UserSchema).max(100);
 
 // Benign default: guards against accidental `import x from '@app/types'`.
 // Always import named schemas from this module.

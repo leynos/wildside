@@ -25,15 +25,6 @@
     "expiresAt": "2027-01-04"
   },
   {
-    "id": "ZOD_ARRAY_MEMORY_EXHAUSTION_2026_10",
-    "package": "frontend-pwa",
-    "advisory": "GHSA-mrhx-c7xc-m3w5",
-    "introducedBy": "zod",
-    "reason": "zod is patched only in 4.6.6 and above, and the workspace is on zod 3.25.76 (`^3` in frontend-pwa and packages/types), so the fix is a major-version migration that needs its own change and verification rather than a pin bump. The advisory is memory exhaustion while validating a very large array against an array schema with no length constraint. Array schemas are applied in the user's browser tab to responses from the project's own backend: UsersSchema in packages/types/src/user.ts, and jsonValueSchema in frontend-pwa/src/api/fetcher.ts, which validates every JSON array in successful and error responses before customFetchParsed runs the caller's schema, so a very large array can consume browser memory on any API response, whichever schema the caller passes. An attacker would need to control the backend response, and the impact is a client-side memory exhaustion of one tab, not a server compromise. Puppeteer's `chromium-bidi` tooling, the only resolved registry package that depended on zod, was removed with the browser rendering tooling, so the vulnerable version is now reached only through the workspace manifests named above. Renewed on 2026-11-08 for 30 days: no zod 3.x release carries the fix (the advisory covers every release below 4.6.6, and the 3.x line, latest 3.25.76, is not patched), so no compatible patched release exists. The entry ends when packages/types and frontend-pwa migrate to zod 4.6.6 or later (Dependabot's zod 3 to 4 bump in https://github.com/leynos/wildside/pull/202 is the starting point, but it needs its own verification) and bun.lock resolves only patched versions. Tracked in https://github.com/leynos/wildside/issues/561. Renewed on 2026-12-09 for 30 days: re-checked the npm registry, where the 3.x line's latest release is still 3.25.76 and no patched 3.x release exists; 4.6.7 is the patched line and remains a separate migration.",
-    "addedAt": "2026-10-24",
-    "expiresAt": "2027-01-08"
-  },
-  {
     "id": "TYPEDOC_MINIMATCH_GLOBPARTS_2026_12",
     "package": "frontend-pwa",
     "advisory": "GHSA-g3hv-75wg-m249",

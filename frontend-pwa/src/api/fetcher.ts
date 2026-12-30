@@ -425,13 +425,13 @@ export const customFetchOrval = async <ResponseType>(
  * const user = await customFetchParsed('/api/user', UserSchema);
  * user.id; // string
  */
-export const customFetchParsed = async <Schema extends z.ZodTypeAny>(
+export const customFetchParsed = async <Schema extends z.ZodType>(
   input: string,
   schema: Schema,
   init?: FetchRequestInit,
 ): Promise<z.output<Schema>> => {
   const outcome = await customFetchOutcome(input, init);
-  const result = schema.safeParse(outcome.payload);
+  const result = z.safeParse(schema, outcome.payload);
   if (result.success) return result.data;
 
   emitSchemaFailure(outcome);
@@ -443,13 +443,13 @@ export const customFetchParsed = async <Schema extends z.ZodTypeAny>(
  * validation failures so callers can branch on them. Transport errors and
  * non-2xx responses still reject.
  */
-export const customFetchParsedSafe = async <Schema extends z.ZodTypeAny>(
+export const customFetchParsedSafe = async <Schema extends z.ZodType>(
   input: string,
   schema: Schema,
   init?: FetchRequestInit,
-): Promise<z.SafeParseReturnType<unknown, z.output<Schema>>> => {
+): Promise<z.ZodSafeParseResult<z.output<Schema>>> => {
   const outcome = await customFetchOutcome(input, init);
-  const result = schema.safeParse(outcome.payload);
+  const result = z.safeParse(schema, outcome.payload);
   if (!result.success) emitSchemaFailure(outcome);
   return result;
 };
