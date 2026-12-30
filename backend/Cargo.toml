@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+argon2 = "0.5.3"
 url = "2"
 actix-web = "4"
 actix-ws = "0.4"
@@ -118,6 +119,10 @@ syn = { version = "2", features = ["full", "visit", "extra-traits"] }
 proc-macro2 = "1"
 # Compile-fail coverage for the `declare_test_support!` module-wiring macro.
 trybuild = { version = "1", features = ["diff"] }
+
+[[bin]]
+name = "provision-admin"
+path = "src/bin/provision_admin.rs"
 
 [[bin]]
 name = "openapi-dump"

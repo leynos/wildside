@@ -838,6 +838,12 @@ services.
 > in 3.5.2 and continues to be tracked in
 > `docs/user-state-schema-audit-3-5-1.md`.
 >
+> **Administrator login (#379).** [ADR 009](adrs/adr-0009-administrator-provisioning.md)
+> closes the credential gap recorded above. The database login adapter takes
+> the connection pool directly, looks up the provisioned identity and verifies
+> the stored hash. It cannot create users during login. Explicit fixture mode
+> continues to use the isolated in-memory implementation.
+>
 > **Design decision (2026-03-04):** Roadmap item 3.5.3 closes profile and
 > interests adapter parity by choosing dedicated outbound adapters instead of
 > extending `DieselUserRepository` to implement `UserProfileQuery` and

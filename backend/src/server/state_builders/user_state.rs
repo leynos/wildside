@@ -79,8 +79,7 @@ pub(super) struct UserStatePortsBundle {
     pub(super) route_annotations_query: Arc<dyn RouteAnnotationsQuery>,
 }
 
-/// Build the login and users-query pair, injecting the pagination-error
-/// recorder into both Diesel adapters.
+/// Only the users query produces pagination diagnostics.
 fn build_login_users_pair(
     config: &ServerConfig,
     pagination_error_metrics: &Arc<dyn PaginationErrorMetrics>,
@@ -89,10 +88,7 @@ fn build_login_users_pair(
         &config.db_pool,
         |pool| {
             (
-                Arc::new(DieselLoginService::new(
-                    DieselUserRepository::new(pool.clone()),
-                    pagination_error_metrics.clone(),
-                )) as Arc<dyn LoginService>,
+                Arc::new(DieselLoginService::new(pool.clone())) as Arc<dyn LoginService>,
                 Arc::new(DieselUsersQuery::new(
                     DieselUserRepository::new(pool.clone()),
                     pagination_error_metrics.clone(),

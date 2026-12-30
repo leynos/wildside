@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 include!("support/entrypoint.rs");
 declare_test_support!(
+    login_fixture,
     embedded_postgres,
     fixture_auth,
     flow_helpers,
@@ -53,6 +54,7 @@ fn db_present_startup_mode_backed_by_embedded_postgres(world: &mut World) {
         DB_PROFILE_NAME,
     )
     .expect("seed db user");
+    support::login_fixture::seed(&db.database_url, FIXTURE_AUTH_ID).expect("seed database login");
     world.db = Some(db);
 }
 

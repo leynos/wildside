@@ -110,12 +110,13 @@ fn executing_the_user_state_schema_audit(world: &mut UserStateSchemaAuditWorld) 
         Some(audit_user_state_schema_coverage(&repository).expect("schema audit should succeed"));
 }
 
-#[then("login credentials storage is reported as missing")]
-fn login_credentials_storage_is_reported_as_missing(world: &mut UserStateSchemaAuditWorld) {
+#[then("login credentials storage is reported as persisted")]
+fn login_credentials_storage_is_reported_as_persisted(world: &mut UserStateSchemaAuditWorld) {
     let report = get_report(world);
     assert_eq!(
         report.login_coverage,
-        LoginSchemaCoverage::MissingCredentialStorage
+        LoginSchemaCoverage::CredentialsPersisted,
+        "the migrated schema must retain credential storage"
     );
 }
 

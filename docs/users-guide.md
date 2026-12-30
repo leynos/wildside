@@ -109,6 +109,31 @@ This guide records user-visible server behaviour for Wildside application
 programming interface (API) consumers. It focuses on contracts that clients can
 rely on when calling the backend.
 
+## Provision the administrator
+
+Database-backed login no longer accepts a built-in password. Apply the
+`2026-12-29-000000_create_user_credentials` migration and rotate session signing
+keys when upgrading, so earlier sessions cannot retain administrative access.
+The migration leaves existing profiles intact. It never grants access to a
+profile based on its name or a former fixture identifier.
+
+Run the following command once from a trusted deployment job. Inject
+`DATABASE_URL` for the migrated database and `WILDSIDE_ADMIN_PASSWORD` through
+the job's secret manager. Use a unique random password with at least 16
+characters after trimming. Preserve whitespace when signing in. Keep this
+secret out of shell history, manifests, server configuration and logs.
+
+```bash
+cargo run --locked --release -p backend --bin provision-admin
+```
+
+Sign in as `admin` with that password. A second invocation fails and leaves the
+original credential intact. The command creates a new profile and does not
+transfer data from previous accounts. Database-backed login remains unavailable
+until provisioning succeeds. The runtime database role needs read access to
+`user_credentials`. Reserve writes to that table for the provisioning role.
+Dropping the table destroys the credential and reopens initial provisioning.
+
 ## Submit a route request
 
 `POST /api/v1/routes` accepts an authenticated route-generation request. Send a
