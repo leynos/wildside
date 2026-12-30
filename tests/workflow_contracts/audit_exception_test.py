@@ -126,11 +126,6 @@ VULNERABLE_PICOMATCH_RANGES = (
     ((4, 0, 0), (4, 0, 4)),
 )
 
-#: GHSA-vfj7-8cjw-p6xm, stack exhaustion in `braces`, which has no patched
-#: release. Its removal invariants live in `braces_exception_test.py`; the
-#: identifier is registered here so the check below still sees every entry.
-BRACES_EXCEPTION_IDS = ("BRACES_NESTED_PATTERN_DOS_2026_10",)
-
 #: GHSA-mrhx-c7xc-m3w5, memory exhaustion in zod below 4.6.6. Its removal
 #: invariants live in `zod_exception_test.py`; the identifier is registered here
 #: so the check below still sees every entry.
@@ -156,7 +151,6 @@ MINIMATCH_GLOB_EXCEPTION_IDS = (
 #: writing the condition that retires it rather than only a date.
 EXCEPTIONS_WITH_REMOVAL_INVARIANTS = frozenset(
     PICOMATCH_EXCEPTION_IDS
-    + BRACES_EXCEPTION_IDS
     + ZOD_EXCEPTION_IDS
     + DEEPMERGE_EXCEPTION_IDS
     + MINIMATCH_GLOB_EXCEPTION_IDS
