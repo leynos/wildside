@@ -105,8 +105,6 @@ fn row_to_walk_session(row: WalkSessionRow) -> Result<WalkSession, WalkSessionRe
         primary_stats,
         secondary_stats,
         highlighted_poi_ids,
-        created_at: _,
-        updated_at: _,
     } = row;
 
     let primary_stats = decode_primary_stats(primary_stats)?;
@@ -236,8 +234,6 @@ mod tests {
                 { "kind": "energy", "value": 120.0, "unit": "kcal" }
             ]),
             highlighted_poi_ids: vec![Uuid::new_v4()],
-            created_at: started_at,
-            updated_at: started_at,
         }
     }
 
