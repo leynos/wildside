@@ -77,6 +77,25 @@ impl ListUsersPageRequest {
 }
 
 /// Persistence port for user records, implemented by outbound adapters.
+///
+/// Implementing only single-user operations leaves the port incomplete.
+///
+/// ```compile_fail,E0046
+/// use backend::domain::{User, UserId};
+/// use backend::domain::ports::{UserPersistenceError, UserRepository};
+///
+/// struct SingleUser;
+///
+/// #[async_trait::async_trait]
+/// impl UserRepository for SingleUser {
+///     async fn upsert(&self, _: &User) -> Result<(), UserPersistenceError> {
+///         Ok(())
+///     }
+///     async fn find_by_id(&self, _: &UserId) -> Result<Option<User>, UserPersistenceError> {
+///         Ok(None)
+///     }
+/// }
+/// ```
 #[async_trait]
 pub trait UserRepository: Send + Sync {
     /// Insert or update a user record.
@@ -92,12 +111,8 @@ pub trait UserRepository: Send + Sync {
     /// rows remain in `(created_at ASC, id ASC)` order for both directions.
     async fn list_page(
         &self,
-        _request: ListUsersPageRequest,
-    ) -> Result<Vec<User>, UserPersistenceError> {
-        Err(UserPersistenceError::query(
-            "paginated user listing is not implemented",
-        ))
-    }
+        request: ListUsersPageRequest,
+    ) -> Result<Vec<User>, UserPersistenceError>;
 }
 
 #[cfg(test)]

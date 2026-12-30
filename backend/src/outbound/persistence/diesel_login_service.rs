@@ -99,6 +99,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::*;
+    use crate::domain::ports::ListUsersPageRequest;
     use crate::domain::ErrorCode;
     use rstest::rstest;
     use std::error::Error as StdError;
@@ -176,6 +177,10 @@ mod tests {
 
     #[async_trait]
     impl UserRepository for StubUserRepository {
+        async fn list_page(&self, _request: ListUsersPageRequest) -> Result<Vec<User>, UserPersistenceError> {
+            self.stored_user().map(|user| user.into_iter().collect())
+        }
+
         async fn upsert(&self, user: &User) -> Result<(), UserPersistenceError> {
             self.upsert_calls.fetch_add(1, Ordering::Relaxed);
             let mut state = self

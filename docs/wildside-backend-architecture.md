@@ -207,7 +207,10 @@ domain-owned default implementations. Inbound adapters consume ports via
 injected state rather than importing outbound modules directly.
 
 - **Port (domain):** `backend/src/domain/ports/user_repository.rs` defines the
-  `UserRepository` trait and `UserPersistenceError`.
+  `UserRepository` trait and `UserPersistenceError`. Every implementation must
+  supply `list_page`. Adapters return users in ascending creation time and
+  identifier order in both directions, including one extra row when available
+  so callers can detect a further page.
 - **Adapter (outbound):**
   `backend/src/outbound/persistence/diesel_user_repository.rs` implements
   `UserRepository` using Diesel and maps Diesel errors to domain errors.
