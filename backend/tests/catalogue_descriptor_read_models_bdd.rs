@@ -12,8 +12,8 @@ use backend::outbound::persistence::{
     DbPool, DieselCatalogueIngestionRepository, DieselCatalogueRepository,
     DieselDescriptorIngestionRepository, DieselDescriptorRepository, PoolConfig,
 };
+use backend::test_support::postgres::shared_cluster_handle;
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};

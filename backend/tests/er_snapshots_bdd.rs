@@ -8,9 +8,9 @@ use backend::er_snapshots::{
 };
 use backend::test_support::cap_fs::{path_exists, read_file_to_string, remove_directory};
 use backend::test_support::er_snapshots::FixtureMermaidRenderer;
+use backend::test_support::postgres::shared_cluster_handle;
 use cap_std::{ambient_authority, fs::Dir};
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 use uuid::Uuid;

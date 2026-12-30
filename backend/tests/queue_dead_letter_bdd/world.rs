@@ -27,8 +27,8 @@ use backend::domain::ports::{
 use backend::outbound::queue::{
     ApalisPostgresProvider, GenericApalisRouteQueue, PostgresDeadLetterQueue, RequeueBudgets,
 };
+use backend::test_support::postgres::shared_cluster_handle;
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
 

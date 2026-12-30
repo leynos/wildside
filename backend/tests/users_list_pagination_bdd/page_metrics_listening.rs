@@ -1,7 +1,7 @@
 //! Seeded, listening-server pagination telemetry acceptance.
 
+use backend::test_support::postgres::shared_cluster_handle;
 use pgtestkit::BootstrapError;
-use pgtestkit::fixtures::shared_cluster_handle;
 use std::collections::BTreeMap;
 use std::net::TcpListener;
 use std::time::Duration;

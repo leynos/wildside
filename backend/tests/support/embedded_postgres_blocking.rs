@@ -27,7 +27,7 @@ use pgtestkit::{BootstrapError, BootstrapResult};
 ///
 /// ```text
 /// let cluster = run_blocking_postgres(|| {
-///     pgtestkit::fixtures::shared_cluster_handle()
+///     backend::test_support::postgres::shared_cluster_handle()
 /// })
 /// .await?;
 /// let database = run_blocking_postgres(move || {

@@ -6,9 +6,9 @@
 use backend::domain::ports::{WalkSessionRepository, WalkSessionRepositoryError};
 use backend::domain::{UserId, WalkSession};
 use backend::outbound::persistence::{DbPool, DieselWalkSessionRepository, PoolConfig};
+use backend::test_support::postgres::shared_cluster_handle;
 use chrono::{DateTime, Duration, Utc};
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::{fixture, rstest};
 use tokio::runtime::Runtime;
 use uuid::Uuid;

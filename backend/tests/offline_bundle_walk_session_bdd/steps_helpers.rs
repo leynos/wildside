@@ -2,8 +2,8 @@
 
 use backend::domain::ports::{OfflineBundleRepositoryError, WalkSessionRepositoryError};
 use backend::domain::{OfflineBundle, UserId, WalkCompletionSummary, WalkSession};
+use backend::test_support::postgres::shared_cluster_handle;
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use std::sync::{Arc, Mutex};
 

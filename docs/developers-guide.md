@@ -1282,7 +1282,7 @@ behaviour.
 Backend integration and behavioural suites that require PostgreSQL use
 `pgtestkit` 0.9.1 and the shared helpers under `backend/tests/support/`:
 
-- `pgtestkit::fixtures::shared_cluster_handle()` provisions one shared
+- `backend::test_support::postgres::shared_cluster_handle()` provisions one shared
   embedded PostgreSQL cluster handle per test process. The library registers
   the process-exit shutdown hook and bounds its own retry and setup locking.
   Under `cargo nextest`, each test runs in its own process, so a failed shared
@@ -1558,8 +1558,14 @@ Three pieces cooperate here:
   `atexit_cleanup.rs`, `stable_cluster_env.rs`, `password_state*.rs`,
   `postgres_timezone.rs` and `cluster_skip.rs` modules are gone; their
   responsibilities belong to `pgtestkit` 0.9.1 or failed closed.
-- **Embedded PostgreSQL settings are composed by the runner**, not by test
-  code. `.cargo/config.toml` supplies non-forcing defaults for `PG_VERSION_REQ`
+- **The runner supplies embedded PostgreSQL settings.** The shared test
+  adapter takes a snapshot with `pgtestkit::fixtures::injected_env()` and
+  resolves `PgEnvCfg` against it. Only missing settings receive the disposable
+  password and Theseus mirror defaults. The adapter passes the mirror,
+  staged worker and optional shutdown timeout in `TestBootstrapConfig` to
+  `shared_cluster_handle_with_config_in`. All integration binaries use this
+  adapter. The shipped snapshot generator retains its separate operator
+  configuration. `.cargo/config.toml` supplies non-forcing defaults for `PG_VERSION_REQ`
   and `POSTGRESQL_RELEASES_URL` on direct Cargo runs from the workspace root or
   a member directory. It deliberately does not set `PG_PASSWORD`: Cargo applies
   this file to every command, including the non-test cluster initializer, which
@@ -1578,7 +1584,7 @@ Three pieces cooperate here:
   fails if the Make recipe stops doing so, and
   `tests/workflow_contracts/embedded_postgres_env_test.py` fails if any of
   those steps does.
-- **Direct Cargo integration-test runs need an explicit test password.** Cargo
+- **Direct Cargo runs may override the disposable test password.** Cargo
   supplies the pinned test-server version and release mirror before launching
   test processes, including scratch integration targets and Nextest. Run
   `make prepare-pg-worker` once, then launch the desired target with the

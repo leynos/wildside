@@ -9,16 +9,14 @@ declare_test_support!(
 
 use std::error::Error as StdError;
 use std::path::PathBuf;
-use std::process::{Command, Output};
 
 use backend::domain::ports::UserPersistenceError;
-use cap_std::{ambient_authority, fs::Dir};
+use backend::test_support::postgres::shared_cluster_handle;
 use color_eyre::eyre::eyre;
 use diesel::connection::{Connection, SimpleConnection};
 use diesel::pg::PgConnection;
 use diesel::sql_types::Text;
 use diesel::{QueryableByName, RunQueryDsl, sql_query};
-use pgtestkit::fixtures::shared_cluster_handle;
 use pgtestkit::test_support::hash_directory;
 use pgtestkit::{BootstrapError, ClusterHandle};
 use postgres::{Client, NoTls};
@@ -324,75 +322,9 @@ fn fixture_backed_test_bootstraps_the_shared_cluster(fixture_cluster: &'static C
     let url = fixture_cluster.connection().database_url("postgres");
     assert!(
         url.starts_with("postgresql://"),
-        "fixture bootstrap must yield a PostgreSQL connection URL, got: {url}"
+        "fixture bootstrap must yield a PostgreSQL connection URL"
     );
 }
 
-/// Test invoked in a child with no worker on PATH or in the environment.
-#[derive(Clone, Copy)]
-struct ChildTest(&'static str);
-
-impl ChildTest {
-    const REPRESENTATIVE: Self = Self("shared_cluster_accepts_the_utc_timezone");
-    const FIXTURE_BACKED: Self = Self("fixture_backed_test_bootstraps_the_shared_cluster");
-}
-
-/// Runs one named test from this binary in a child with no worker on PATH or
-/// in the environment.
-fn run_child_test_without_worker(child_test: ChildTest) -> TestResult<Output> {
-    let dir = tempfile::tempdir()?;
-    let empty_path = dir.path().join("empty-bin");
-    let home = dir.path().join("home");
-    let embed_root = dir.path().join("embed-root");
-    let cache_dir = dir.path().join("binary-cache");
-    for path in [&empty_path, &home, &embed_root, &cache_dir] {
-        Dir::create_ambient_dir_all(path, ambient_authority())?;
-    }
-    let output = Command::new(std::env::current_exe()?)
-        .args(["--exact", child_test.0, "--nocapture"])
-        .env_clear()
-        .env("PATH", empty_path)
-        .env("HOME", home)
-        .env("PG_EMBED_ROOT", embed_root)
-        .env("PG_BINARY_CACHE_DIR", cache_dir)
-        .env("PG_VERSION_REQ", "=16.10.0")
-        .output()?;
-    Ok(output)
-}
-
-fn assert_missing_worker_failure(output: &Output, child_test: ChildTest) {
-    let test_name = child_test.0;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        !output.status.success(),
-        "{test_name} must fail when no pg_worker is available, stderr: {stderr}"
-    );
-    assert!(
-        stderr.contains("Test cluster setup failed"),
-        "{test_name} must report a cluster setup failure, got: {stderr}"
-    );
-    assert!(
-        stderr.contains("pg_worker") || stderr.contains("PG_EMBEDDED_WORKER"),
-        "{test_name} failure must name the missing worker, got: {stderr}"
-    );
-    assert!(
-        !stderr.contains("running 0 tests"),
-        "{test_name} must actually execute in the child process, got: {stderr}"
-    );
-}
-
-#[test]
-fn missing_worker_fails_the_representative_postgres_test() -> TestResult {
-    let child_test = ChildTest::REPRESENTATIVE;
-    let output = run_child_test_without_worker(child_test)?;
-    assert_missing_worker_failure(&output, child_test);
-    Ok(())
-}
-
-#[test]
-fn missing_worker_fails_the_fixture_backed_test() -> TestResult {
-    let child_test = ChildTest::FIXTURE_BACKED;
-    let output = run_child_test_without_worker(child_test)?;
-    assert_missing_worker_failure(&output, child_test);
-    Ok(())
-}
+#[path = "pg_embed_isolation/child_tests.rs"]
+mod child_tests;
