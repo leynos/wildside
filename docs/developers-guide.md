@@ -27,6 +27,11 @@ All suites run through the same quality gateways:
 - `make audit`
 - `make test`
 
+The build job runs `make lint-makefile` on pull requests. The same target runs
+under `make lint` locally. Install `checkmake` 0.3.2 and `mbake` 1.4.6 on
+`PATH` to match the workflow pins. The workflow verifies the Linux
+`checkmake` binary against the digest for the runner architecture before use.
+
 ### Floating-point precision evidence
 
 Kani does not establish IEEE-754 precision claims in this repository. The

@@ -31,6 +31,10 @@ env:
   ACTION_VALIDATOR_VERSION: '0.6.0'
   BUN_VERSION: '1.2.21'
   CARGO_AUDIT_VERSION: '0.22.1'
+  CHECKMAKE_VERSION: '0.3.2'
+  CHECKMAKE_SHA256_X64: 'e2effb876913f3ee2caef0ba35f6202c5e8a3cd55a077d8d2b9ce2034257b6af'
+  CHECKMAKE_SHA256_ARM64: '409167c4abb99407bd232c3bbd351b8a39df57997feafde5a08bddffb0f2dcb4'
+  MBAKE_VERSION: '1.4.6'
   MERMAN_VERSION: '0.7.0'
   NIXIE_VERSION: '1.1.0'
   # 0.12.19 is the first uv that ships PyPy 3.12, which the Pylint gate pins.
@@ -126,6 +130,8 @@ jobs:
             action-validator=${{ env.ACTION_VALIDATOR_VERSION }}
             bun=${{ env.BUN_VERSION }}
             cargo-audit=${{ env.CARGO_AUDIT_VERSION }}
+            checkmake=${{ env.CHECKMAKE_VERSION }}
+            mbake=${{ env.MBAKE_VERSION }}
             merman=${{ env.MERMAN_VERSION }}
             nextest=${{ env.NEXTEST_VERSION }}
             nixie=${{ env.NIXIE_VERSION }}
@@ -417,6 +423,28 @@ jobs:
           fi
           test "$(actionlint_version)" = "$ACTIONLINT_VERSION"
           actionlint --version
+
+      - name: Install Makefile linters
+        run: |
+          set -euo pipefail
+          uv tool install "mbake==${MBAKE_VERSION}"
+          case "$RUNNER_ARCH" in
+            X64) arch=amd64; digest="$CHECKMAKE_SHA256_X64" ;;
+            ARM64) arch=arm64; digest="$CHECKMAKE_SHA256_ARM64" ;;
+            *) echo "Unsupported runner architecture $RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          binary="$HOME/.local/bin/checkmake"
+          if [ ! -x "$binary" ] || ! printf '%s  %s\n' "$digest" "$binary" | sha256sum --check --status; then
+            asset="checkmake-v${CHECKMAKE_VERSION}.linux.${arch}"
+            url="https://github.com/checkmake/checkmake/releases/download/v${CHECKMAKE_VERSION}"
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
+              "$url/$asset" -o "$RUNNER_TEMP/checkmake"
+            printf '%s  %s\n' "$digest" "$RUNNER_TEMP/checkmake" | sha256sum --check
+            install -Dm755 "$RUNNER_TEMP/checkmake" "$binary"
+          fi
+
+      - name: Makefile lint
+        run: make lint-makefile
 
       - name: Helm lint
         run: helm lint --strict ./deploy/charts/wildside
