@@ -194,3 +194,47 @@ make lint
 make audit
 make test
 ```
+
+## Khufu candidate checks
+
+The [consumer contract](../.khufu.toml) describes a separate minimum preview.
+Apply the Khufu overlay last to disable ingress and require the imported image.
+The existing helper continues to use its original values. The session Secret
+must already contain the generated key before deployment. Khufu must preserve
+the key across updates. No database or cache belongs to this profile.
+
+From the checkout root, use Helm 4 and Python 3.14 with PyYAML to exercise the
+chart contract without a cluster. The marker is a Secret name only.
+
+```sh
+helm template wildside deploy/charts/wildside --kube-version 1.31.0 \
+  -f deploy/charts/wildside/values.local.yaml \
+  -f deploy/charts/wildside/values.khufu.yaml \
+  --set sessionSecret.name=marker | python -c '
+import sys, yaml
+docs = {obj["kind"]: obj for obj in yaml.safe_load_all(sys.stdin) if obj}
+assert "Ingress" not in docs
+pod = docs["Deployment"]["spec"]["template"]["spec"]
+app, = pod["containers"]
+assert app["imagePullPolicy"] == "Never"
+assert app["livenessProbe"]["httpGet"]["path"] == "/health/live"
+assert app["readinessProbe"]["httpGet"]["path"] == "/health/ready"
+mount = next(m for m in app["volumeMounts"] if m["name"] == "session-key")
+secret = next(v for v in pod["volumes"] if v["name"] == mount["name"])["secret"]
+assert secret["secretName"] == "marker"
+assert secret["items"] == [{"key": "session_key", "path": "session_key"}]
+assert mount["readOnly"]
+assert mount["mountPath"] + "/session_key" == docs["ConfigMap"]["data"]["SESSION_KEY_FILE"]
+'
+```
+
+A successful check exits zero. Substituting `existingSecretName` for
+`sessionSecret.name` must fail the name assertion. Substituting Kubernetes
+1.36.1 must fail at the chart version check. That observed candidate has no
+intersection with the supported range. The final platform lock is pending.
+
+Live acceptance also requires the `users-list` Job to authenticate with a
+disposable session, request `GET /api/v1/users` and check for a successful
+[paginated response](users-guide.md#users-list-pagination). Require a data
+array and a self link. Missing execution, a login failure or an unavailable
+repository blocks acceptance. The declaration alone supplies no Job runner.

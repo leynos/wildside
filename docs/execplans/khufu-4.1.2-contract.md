@@ -72,7 +72,8 @@ lock conflicts, evaluate 4.1.3 separately with real node tests.
 ## Progress
 
 - [x] 2026-12-30 12:15 UTC. Reconcile chart and observed node.
-- [ ] M1. Discover the contract and verify both render outcomes.
+- [x] 2026-12-30 12:19 UTC. M1. Discover the contract and verify both render
+      outcomes.
 - [ ] M2. Qualify against the approved platform.
 
 ## Surprises and discoveries
@@ -87,3 +88,12 @@ only in the Khufu overlay. Retain the chart range until qualification.
 ## Outcomes and retrospective
 
 The range mismatch is reproducible. Live acceptance remains outstanding.
+
+### Revision after M1
+
+Before the contract, discovery raised `ContractError`. After adding it the
+isolated CPython 3.14 installation returned `wildside`. Khufu #94 at
+`b4c5f4a362432c412d511a04492a9ff02e419c3c` produced wheel SHA-256
+`becd10512f8444779bcb6edbcb36f734cc32ed24c650e67da594e3736c4e5d5c`. Helm 4.1.1
+rendered the marker at 1.31.0. The wrong path retained the default name and
+1.36.1 failed the version check. M2 still requires real execution.

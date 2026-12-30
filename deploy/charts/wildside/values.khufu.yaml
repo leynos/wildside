@@ -1,0 +1,6 @@
+# The minimum preview uses the imported image and a forwarded endpoint.
+image:
+  pullPolicy: Never
+
+ingress:
+  enabled: false

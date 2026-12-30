@@ -1,0 +1,35 @@
+schema_version = 1
+application = "wildside"
+
+[image]
+context = "."
+dockerfile = "deploy/docker/backend.Dockerfile"
+
+[chart]
+path = "deploy/charts/wildside"
+values = [
+    "deploy/charts/wildside/values.local.yaml",
+    "deploy/charts/wildside/values.khufu.yaml",
+]
+
+[chart.bindings]
+image_repository = "image.repository"
+image_tag = "image.tag"
+image_pull_policy = "image.pullPolicy"
+application_secret = "sessionSecret.name"
+
+[health]
+live = "/health/live"
+ready = "/health/ready"
+
+[checks]
+functional = ["users-list"]
+
+[checks.declarations.users-list]
+category = "functional"
+dependencies = []
+executor = "job"
+deadline_seconds = 60
+required = true
+result_schema = "exit-v1"
+artefacts = []
