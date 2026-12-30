@@ -1,7 +1,7 @@
 //! Behavioural tests for the new domain ports backed by PostgreSQL.
 use std::sync::{Arc, Mutex};
 
-use backend::domain::ports::{UserPersistenceError, UserRepository};
+use backend::domain::ports::{ListUsersPageRequest, UserPersistenceError, UserRepository};
 use backend::domain::{DisplayName, User, UserId};
 use chrono::{DateTime, Utc};
 use futures::executor::block_on;
@@ -50,6 +50,10 @@ impl PgUserRepository {
 
 #[async_trait::async_trait]
 impl UserRepository for PgUserRepository {
+    async fn list_page(&self, _request: ListUsersPageRequest) -> Result<Vec<User>, UserPersistenceError> {
+        Err(UserPersistenceError::query("unexpected page request in single-user scenario"))
+    }
+
     async fn upsert(&self, user: &User) -> Result<(), UserPersistenceError> {
         let mut guard = self.client.lock().expect("pg client poisoned");
         let id = user.id().as_uuid();

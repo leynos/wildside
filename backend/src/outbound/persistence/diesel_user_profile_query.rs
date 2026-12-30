@@ -65,6 +65,7 @@ impl UserProfileQuery for DieselUserProfileQuery {
 mod tests {
     //! Regression coverage for profile lookup and error mapping.
     use super::*;
+    use crate::domain::ports::ListUsersPageRequest;
     use crate::domain::ErrorCode;
     use rstest::rstest;
     use std::error::Error as StdError;
@@ -84,6 +85,10 @@ mod tests {
 
     #[async_trait]
     impl UserRepository for SuccessUserRepository {
+        async fn list_page(&self, _request: ListUsersPageRequest) -> Result<Vec<User>, UserPersistenceError> {
+            Ok(vec![self.user.clone()])
+        }
+
         async fn upsert(&self, _user: &User) -> Result<(), UserPersistenceError> {
             Ok(())
         }
@@ -95,6 +100,10 @@ mod tests {
 
     #[async_trait]
     impl UserRepository for MissingUserRepository {
+        async fn list_page(&self, _request: ListUsersPageRequest) -> Result<Vec<User>, UserPersistenceError> {
+            Ok(Vec::new())
+        }
+
         async fn upsert(&self, _user: &User) -> Result<(), UserPersistenceError> {
             Ok(())
         }
@@ -106,6 +115,10 @@ mod tests {
 
     #[async_trait]
     impl UserRepository for FailingUserRepository {
+        async fn list_page(&self, _request: ListUsersPageRequest) -> Result<Vec<User>, UserPersistenceError> {
+            Err(self.error.clone())
+        }
+
         async fn upsert(&self, _user: &User) -> Result<(), UserPersistenceError> {
             Ok(())
         }
