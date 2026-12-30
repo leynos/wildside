@@ -271,3 +271,8 @@ def test_build_runs_python_quality_gates(step_name: str, command: str) -> None:
         f"the {step_name!r} step must run {command!r} so CI and local runs"
         " share one gate definition"
     )
+
+
+def test_build_enforces_makefile_lint() -> None:
+    """A pull request must fail if the local Makefile gate fails."""
+    _assert_gate_runs_unconditionally("build", "make lint-makefile")
