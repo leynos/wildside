@@ -39,6 +39,12 @@ const invalidUsers: WireUser[] = [
 const jsonResponse = (body: Users | WireUser[]): Response => Response.json(body);
 
 describe('client wrappers', () => {
+  it('accepts a full user page and rejects overflow', () => {
+    const page = Array.from({ length: 100 }, () => users[0]);
+    expect(UsersSchema.safeParse(page).success).toBe(true);
+    expect(UsersSchema.safeParse([...page, users[0]]).success).toBe(false);
+  });
+
   afterEach(() => {
     mock.restore();
   });

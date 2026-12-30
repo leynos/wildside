@@ -847,7 +847,7 @@ compression library to generate these names.
 
 The front-end package uses Bun-compatible workspace scripts, Vite `^7.3.8`,
 React 19, React DOM 18, TanStack Query 5, Tailwind CSS `^3`, DaisyUI `^4`, Zod
-3, TypeScript 5, Vitest `^4.1.12`, fast-check `^4.8.0` for property-based
+4, TypeScript 5, Vitest `^4.1.12`, fast-check `^4.8.0` for property-based
 tests, and Orval 8. Biome owns formatting and general lint; Oxlint applies the
 pinned Unicorn and `ai-deslop` rule profiles to `frontend-pwa`. TanStack
 Router, Radix UI, i18next, Fluent, MapLibre GL JS, Dexie, Tailwind CSS v4, and
