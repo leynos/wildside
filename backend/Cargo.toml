@@ -83,6 +83,8 @@ test-support = ["dep:tempfile"]
 trybuild-tests = []
 
 [dev-dependencies]
+# Bound real executable startup checks and terminate a stalled child.
+tokio = { version = "1", features = ["process"] }
 # Enable test-support feature for integration tests
 backend = { path = ".", features = ["test-support"] }
 example-data = { path = "../crates/example-data" }

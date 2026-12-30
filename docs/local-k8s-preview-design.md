@@ -11,6 +11,14 @@ chart can install into a small local Kubernetes cluster. The default mode
 remains Docker plus `k3d`; contributors on rootless Podman hosts can use Podman
 plus `kind`.
 
+## Database prerequisite
+
+The local values map `wildside-database` key `database_url` to `DATABASE_URL`
+using `existingSecretName` and `secretEnvFromKeys`. The operator supplies this
+Secret separately from the generated session key. Without a database URL the
+pod cannot become ready. Roadmap 8.1.2 retains ownership of automatic URL
+derivation. See the [preview procedure](users-guide.md#local-kubernetes-preview).
+
 ## Runtime health contract
 
 The backend binary is the production runtime entry point. It starts the Actix

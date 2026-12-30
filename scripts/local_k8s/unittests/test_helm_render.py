@@ -35,8 +35,8 @@ def test_local_render_mounts_session_secret_path(local_preview_render: str) -> N
     )
 
 
-def test_local_render_wires_session_key_env(local_preview_render: str) -> None:
-    """Verify the backend resolves SESSION_KEY_FILE to the mounted session key."""
+def test_local_render_wires_runtime_secrets(local_preview_render: str) -> None:
+    """Verify the session key mount and independent database Secret reference."""
     manifests = manifests_of(local_preview_render)
     deployment = first_of_kind(manifests, "Deployment")
     config_map = first_of_kind(manifests, "ConfigMap")
@@ -59,6 +59,10 @@ def test_local_render_wires_session_key_env(local_preview_render: str) -> None:
                 "each container env entry 'name' must be a string"
             )
             env_by_name[name] = entry
+    database = env_by_name["DATABASE_URL"]
+    assert dig(database, "valueFrom", "secretKeyRef", "name") == "wildside-database"
+    assert dig(database, "valueFrom", "secretKeyRef", "key") == "database_url"
+    assert "WILDSIDE_DEV_FIXTURES" not in env_by_name
     session_env = env_by_name["SESSION_KEY_FILE"]
     config_map_key = dig(session_env, "valueFrom", "configMapKeyRef", "key")
     assert isinstance(config_map_key, str), (

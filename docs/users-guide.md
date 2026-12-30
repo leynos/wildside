@@ -1,5 +1,18 @@
 # Wildside server users guide
 
+## Backend startup
+
+Deployments must supply a non-blank `DATABASE_URL` for PostgreSQL. An omitted
+or blank value previously selected fixture services. The executable now exits
+before binding unless local development fixtures are explicitly enabled.
+
+For local development only, unset `DATABASE_URL` and set
+`WILDSIDE_DEV_FIXTURES=1` with `HOST=127.0.0.1` or `HOST=[::1]`. The server
+checks the actual listen address and warns that changes are transient. Session
+settings still apply. The flag defaults to `0`. Other flag values and combining
+`1` with a populated database URL cause a startup error. The default wildcard
+address cannot serve fixtures.
+
 ## Backend health endpoints
 
 The backend exposes unauthenticated health probes for operators and local
@@ -15,8 +28,23 @@ Both endpoints send `Cache-Control: no-store` and a JSON body with a top-level
 
 ## Local Kubernetes preview
 
-Developers can run a local Kubernetes preview when a supported container
-engine, Kubernetes provider, Helm, `kubectl`, and `uv` are installed:
+The preview needs a reachable PostgreSQL database with the application schema.
+Provision a Secret named `wildside-database` with key `database_url` in the
+preview namespace. Keep the connection string in a protected file without a
+trailing newline. For an existing default cluster and namespace, run:
+
+```bash
+kubectl --context k3d-wildside-preview -n wildside create secret generic wildside-database \
+  --from-file=database_url=/path/to/database-url
+```
+
+On a new cluster, the first `make local-k8s-up` creates the namespace. Supply
+the Secret while Helm waits or rerun the target after provisioning it. Without
+the Secret, the backend refuses to start and Helm times out. Ingress and
+service traffic cannot use loopback fixtures.
+
+With a supported container engine, Kubernetes provider, Helm, `kubectl`, and
+`uv` installed, run:
 
 ```bash
 make local-k8s-up

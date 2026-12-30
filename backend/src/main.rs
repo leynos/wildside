@@ -19,6 +19,7 @@ use tracing_subscriber::{EnvFilter, fmt};
 use backend::inbound::http::health::HealthState;
 
 mod server;
+mod startup_database;
 
 use server::{ServerConfig, create_server};
 
@@ -71,15 +72,15 @@ fn parse_port_with_fallback(port_str: &str) -> u16 {
     reason = "composition root: the binary reads its own process environment \
               once and injects the reader into the helpers below"
 )]
-fn process_env(name: &str) -> Option<String> {
-    env::var(name).ok()
+fn process_env(name: &str) -> Result<String, env::VarError> {
+    env::var(name)
 }
 
 /// Default log filter used when `RUST_LOG` is unset or empty.
 ///
 /// Keeps the historical ERROR default while enabling configuration-loader
 /// warnings, so a deferred discovery failure stays visible (#563).
-const DEFAULT_LOG_FILTER: &str = "error,backend::example_data=warn";
+const DEFAULT_LOG_FILTER: &str = "error,backend::example_data=warn,backend::startup_database=warn";
 
 /// Build the application log filter from the supplied `RUST_LOG` value.
 ///
@@ -134,8 +135,7 @@ fn bind_addr(read_env: impl Fn(&str) -> Option<String>) -> SocketAddr {
 
 /// Build the database pool from an already-resolved URL.
 ///
-/// `None` means no database was configured, which is not an error; the server
-/// runs without persistence.
+/// Only the startup policy may select `None` for local development.
 ///
 /// # Errors
 ///
@@ -154,12 +154,15 @@ async fn build_db_pool(database_url: Option<String>) -> std::io::Result<Option<D
 /// Application bootstrap.
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
-    let rust_log = process_env("RUST_LOG");
+    let rust_log = process_env("RUST_LOG").ok();
     let (filter, rust_log_error) = log_filter(rust_log.as_deref());
     if let Err(e) = fmt().with_env_filter(filter).json().try_init() {
         warn!(error = %e, "tracing init failed");
     }
     report_invalid_rust_log(rust_log.as_deref(), rust_log_error.as_deref());
+
+    let address = bind_addr(|name| process_env(name).ok());
+    let database_url = startup_database::resolve(process_env, address)?;
 
     let session_env = DefaultEnv::new();
     let session_settings =
@@ -176,7 +179,7 @@ async fn main() -> std::io::Result<()> {
     #[cfg(feature = "example-data")]
     let example_data_settings = ExampleDataSettings::load().map_err(std::io::Error::other)?;
 
-    let db_pool = build_db_pool(process_env("DATABASE_URL")).await?;
+    let db_pool = build_db_pool(database_url).await?;
 
     #[cfg(feature = "example-data")]
     seed_example_data_on_startup(&example_data_settings, db_pool.as_ref())
@@ -186,7 +189,7 @@ async fn main() -> std::io::Result<()> {
     let prometheus = initialize_metrics(make_metrics);
     let health_state = web::Data::new(HealthState::new());
     let server_config = {
-        let config = ServerConfig::new(key, cookie_secure, same_site, bind_addr(process_env));
+        let config = ServerConfig::new(key, cookie_secure, same_site, address);
         let config = if let Some(pool) = db_pool.clone() {
             config.with_db_pool(pool)
         } else {
