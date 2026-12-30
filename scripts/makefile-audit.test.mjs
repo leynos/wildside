@@ -1,26 +1,15 @@
 /** @file Functional dry-run tests for the Makefile audit target contracts. */
 
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = new URL('../', import.meta.url);
-
-/**
- * The exact cargo-audit invocation the Makefile must produce.
- *
- * Spelling every ignore out, rather than matching the command's prefix, is
- * what makes a dropped advisory suppression visible: a prefix match is
- * satisfied by the first ignore alone. Each entry is justified in the
- * Makefile's header comment and carries its own review date, so adding or
- * removing one is a deliberate edit here as well.
- */
-const EXPECTED_CARGO_AUDIT =
-  'cargo audit --file Cargo.lock --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0258 --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0594';
 
 /**
  * Ask Make to print a target's execution plan without running the recipes.
@@ -41,7 +30,7 @@ describe('Makefile audit targets', () => {
     expect(stdout).toContain('pnpm -r --if-present run audit');
     expect(stdout).toContain('pnpm run audit:validate');
     expect(stdout).toContain('pnpm run audit:bun');
-    expect(stdout).toContain(EXPECTED_CARGO_AUDIT);
+    expect(stdout).toContain('cargo audit --file Cargo.lock');
   });
 
   it('does not reinstall node dependencies inside audit-node', async () => {
@@ -61,41 +50,88 @@ describe('Makefile audit targets', () => {
     expect(stdout).toContain('cargo-audit@0.22.1');
   });
 
-  it('runs cargo audit against Cargo.lock with configured ignores', async () => {
-    const stdout = await dryRunMake('rust-audit');
-
-    expect(stdout).toContain(EXPECTED_CARGO_AUDIT);
+  it('passes every reviewed advisory as a separate ignore argument', async () => {
+    const ledger = JSON.parse(
+      await readFile(new URL('security/rust-audit-exceptions.json', repositoryRoot), 'utf8'),
+    );
+    const expected = ledger.flatMap(({ id }) => ['--ignore', id]);
+    await expect(runRustAudit()).resolves.toEqual(['audit', '--file', 'Cargo.lock', ...expected]);
   });
 
-  it('executes rust-audit after checking cargo-audit availability', async () => {
-    const tempDir = await mkdtemp(join(tmpdir(), 'wildside-make-audit-'));
-    const commandLogDir = await mkdtemp(join(tmpdir(), 'wildside-audit-log-'));
-    const commandLog = join(commandLogDir, 'commands.log');
-    const cargoPath = join(tempDir, 'cargo');
-    const cargoAuditPath = join(tempDir, 'cargo-audit');
-    const cargoAuditShim = '#!/usr/bin/env bash\nexit 0\n';
-    const cargoShim = `#!/usr/bin/env bash
-printf 'cargo %s\\n' "$*" >> "${commandLog}"
-`;
+  it('accepts a ledger without exceptions', async () => {
+    await expect(runRustAudit([])).resolves.toEqual(['audit', '--file', 'Cargo.lock']);
+  });
 
-    await writeFile(cargoAuditPath, cargoAuditShim, { mode: 0o755 });
-    await writeFile(cargoPath, cargoShim, { mode: 0o755 });
+  const entry = {
+    id: 'RUSTSEC-2000-0001',
+    package: 'example',
+    reason: 'Optional dependency disabled',
+    removeWhen: 'Remove before enabling',
+    addedAt: '2020-01-01',
+    expiresAt: '2099-01-01',
+  };
 
-    try {
-      await execFileAsync('make', [`CARGO=${cargoPath}`, 'rust-audit'], {
-        cwd: repositoryRoot,
-        env: {
-          ...process.env,
-          PATH: `${tempDir}:${process.env.PATH}`,
-        },
-      });
+  it('derives ignores from the supplied ledger', async () => {
+    await expect(runRustAudit([entry])).resolves.toEqual([
+      'audit', '--file', 'Cargo.lock', '--ignore', entry.id,
+    ]);
+  });
 
-      await expect(readFile(commandLog, 'utf8')).resolves.toBe(
-        `${EXPECTED_CARGO_AUDIT}\n`,
-      );
-    } finally {
-      await rm(tempDir, { force: true, recursive: true });
-      await rm(commandLogDir, { force: true, recursive: true });
-    }
+  it.each([
+    ['missing reason', { reason: undefined }],
+    ['blank reason', { reason: '  ' }],
+    ['missing condition', { removeWhen: undefined }],
+    ['missing expiry', { expiresAt: undefined }],
+    ['invalid date', { expiresAt: '2099-02-29' }],
+    ['expired', { expiresAt: '2020-01-02' }],
+    ['inverted dates', { addedAt: '2100-01-01' }],
+    ['extra arguments', { id: 'RUSTSEC-2000-0002 --help' }],
+    ['duplicate advisory', { id: entry.id }],
+  ])('stops before invoking Cargo for %s', async (_label, change) => {
+    await expect(runRustAudit([entry, { ...entry, id: 'RUSTSEC-2000-0002', ...change }]))
+      .rejects.toMatchObject({ code: 2 });
   });
 });
+
+/**
+ * Run the real recipe against a recording Cargo shim and optional test ledger.
+ * @example await runRustAudit([]) // ['audit', '--file', 'Cargo.lock']
+ */
+async function runRustAudit(ledger) {
+  const tempDir = await mkdtemp(join(tmpdir(), 'wildside-make-audit-'));
+  const commandLog = join(tempDir, 'commands.log');
+  const cargoPath = join(tempDir, 'cargo');
+  const cargoAuditPath = join(tempDir, 'cargo-audit');
+  const cargoAuditShim = '#!/usr/bin/env bash\nexit 0\n';
+  const cargoShim = `#!/usr/bin/env bash
+printf '%s\\n' "$@" >> "${commandLog}"
+`;
+
+  try {
+    await writeFile(cargoAuditPath, cargoAuditShim, { mode: 0o755 });
+    await writeFile(cargoPath, cargoShim, { mode: 0o755 });
+    if (ledger) {
+      const security = join(tempDir, 'security');
+      await mkdir(security);
+      await symlink(
+        new URL('security/rust-audit-ignores.js', repositoryRoot),
+        join(security, 'rust-audit-ignores.js'),
+      );
+      await writeFile(join(security, 'rust-audit-exceptions.json'), JSON.stringify(ledger));
+    }
+    const makefile = fileURLToPath(new URL('Makefile', repositoryRoot));
+    await execFileAsync('make', ['-f', makefile, `CARGO=${cargoPath}`, 'rust-audit'], {
+      cwd: ledger ? tempDir : repositoryRoot,
+      env: {
+        ...process.env,
+        PATH: `${tempDir}:${process.env.PATH}`,
+      },
+    });
+    return (await readFile(commandLog, 'utf8')).trimEnd().split('\n');
+  } catch (error) {
+    await expect(readFile(commandLog)).rejects.toMatchObject({ code: 'ENOENT' });
+    throw error;
+  } finally {
+    await rm(tempDir, { force: true, recursive: true });
+  }
+}

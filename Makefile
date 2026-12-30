@@ -27,38 +27,6 @@ CARGO ?= cargo
 WHITAKER ?= whitaker
 KUBE_VERSION ?= 1.31.0
 export PATH := $(HOME)/.cargo/bin:$(HOME)/.bun/bin:$(HOME)/.local/bin:$(HOME)/go/bin:$(CURDIR)/node_modules/.bin:$(PATH)
-# RUSTSEC-2023-0071 is in SQLx's optional MySQL support; this workspace only
-# enables PostgreSQL.
-# RUSTSEC-2026-0258 (h2 unbounded empty DATA frames) is fixed for the hyper
-# path, which Cargo.lock pins at 0.4.16. The remaining instance is
-# actix-http 3.x's h2 ^0.3, which has no patched release. The server binds
-# plaintext with no TLS listener and no bind_auto_h2c, so actix's HTTP/2
-# path is unreachable in the deployed configuration. Review by 2026-10-03,
-# and remove this ignore rather than renew it if the server ever terminates
-# TLS or enables h2c: https://github.com/leynos/wildside/issues/472
-# RUSTSEC-2026-0459 (C SQLite CVE-2026-119375) is fixed in libsqlite3-sys
-# 0.39. Cargo.lock holds 0.30.1 through rusqlite 0.32 in wildside-core and
-# wildside-data (the wildside-engine git dependency pinned in
-# backend/Cargo.toml), so the fix needs an engine release on a newer rusqlite;
-# that is not available to this repository yet. The backend links the library
-# through wildside-data but never calls persist_pois_to_sqlite or opens a
-# SQLite database itself; it uses only ingest_osm_pbf_report. Review by
-# 2026-12-10, and end this ignore when wildside-engine moves to rusqlite with
-# libsqlite3-sys 0.39 or later (diesel is not in this path: its libsqlite3-sys
-# cap, which blocked mxd, does not apply because wildside uses diesel with
-# PostgreSQL only): https://github.com/leynos/wildside/issues/600
-# RUSTSEC-2026-0594 (cookie private-jar nonces can repeat in processes that
-# fork) is fixed in cookie 0.18.3, but actix-web 4.20.0 and awc 3.11.0, the
-# latest releases, still depend on cookie ^0.16, so no patched version is
-# reachable. The session cookie is a private (AES-256-GCM) cookie under the
-# configured session key, so its integrity depends on nonce uniqueness: a
-# nonce repeated under the same key would let an attacker forge cookies. The
-# advisory needs a forked child to inherit the nonce generator. The server runs
-# one process with worker threads and never forks after startup, so that
-# condition does not hold here; review this exception if the process ever forks
-# after the generator is seeded. Review by 2026-12-23, and end this ignore when
-# actix-web moves to cookie 0.18.3 or later.
-CARGO_AUDIT_IGNORES := --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0258 --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0594
 
 define ensure_tool
 	@command -v $(1) >/dev/null 2>&1 || { \
@@ -606,11 +574,13 @@ audit-node: deps
 	pnpm run audit:validate
 	pnpm run audit:bun
 
+# A standalone assignment propagates validator failure under errexit.
 rust-audit:
 	$(call ensure_tool,cargo-audit)
-	# Ignored advisories and their reasons live with CARGO_AUDIT_IGNORES above.
 	# Install cargo-audit with: cargo binstall --no-confirm cargo-audit@0.22.1
-	$(CARGO) audit --file Cargo.lock $(CARGO_AUDIT_IGNORES)
+	ignores=$$(node security/rust-audit-ignores.js < security/rust-audit-exceptions.json)
+	read -r -a args <<< "$$ignores"
+	$(CARGO) audit --file Cargo.lock "$${args[@]}"
 
 lockfile:
 	pnpm install --lockfile-only
