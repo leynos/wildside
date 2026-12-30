@@ -267,7 +267,7 @@ local-k8s-logs:
 
 fmt: workspace-sync
 	cargo fmt --all
-	$(call biome_cmd,format --write frontend-pwa packages)
+	$(call biome_cmd,check --write --linter-enabled=false frontend-pwa packages)
 	$(MDTABLEFIX) --in-place $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
 	$(MDLINT) --fix "**/*.md"
 	$(MAKE) fmt-python

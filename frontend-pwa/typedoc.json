@@ -1,8 +1,9 @@
 {
   "$schema": "https://typedoc.org/schema.json",
-  "tsconfig": "tsconfig.json",
-  "entryPoints": ["src"],
+  "commentStyle": "jsdoc",
+  "emit": "none",
   "entryPointStrategy": "expand",
+  "entryPoints": ["src"],
   "exclude": [
     "**/*.d.ts",
     "**/src/api/generated/**",
@@ -13,20 +14,10 @@
     "**/tests/**",
     "**/fixtures/**"
   ],
-  "emit": "none",
-  "commentStyle": "jsdoc",
   "excludeExternals": true,
   "excludeInternal": true,
   "excludePrivate": true,
   "excludeProtected": true,
-  "validation": {
-    "notDocumented": true,
-    "notExported": false,
-    "invalidLink": true,
-    "invalidPath": true,
-    "rewrittenLink": true,
-    "unusedMergeModuleWith": false
-  },
   "requiredToBeDocumented": [
     "Enum",
     "EnumMember",
@@ -40,5 +31,14 @@
     "TypeAlias"
   ],
   "treatValidationWarningsAsErrors": true,
-  "treatWarningsAsErrors": true
+  "treatWarningsAsErrors": true,
+  "tsconfig": "tsconfig.json",
+  "validation": {
+    "invalidLink": true,
+    "invalidPath": true,
+    "notDocumented": true,
+    "notExported": false,
+    "rewrittenLink": true,
+    "unusedMergeModuleWith": false
+  }
 }

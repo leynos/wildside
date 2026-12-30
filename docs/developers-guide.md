@@ -1244,6 +1244,15 @@ later runs reuse the Bun cache. Bump `BIOME_VERSION` and the formatter in the
 same change, then reformat the whole front end so the diff shows only the
 version's real effects.
 
+`make fmt` runs Biome's formatter and assists with lint fixes disabled.
+The `useSortedKeys` assist sorts JSON keys in natural order, so `key2`
+precedes `key10`. Package manifests retain their original ordering because
+conditional exports resolve in declaration order. The base token file also
+keeps its order because it determines the generated CSS declaration order.
+JavaScript and TypeScript objects also retain their property order. Editor
+integrations need the Biome source action on save to apply assists alongside
+formatting.
+
 ### Dependency audit helper modules
 
 The JavaScript dependency-audit flow is split by responsibility:
