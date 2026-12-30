@@ -1,15 +1,9 @@
 //! PostgreSQL-backed catalogue read adapter.
 //!
 //! [`DieselCatalogueRepository`] implements the [`CatalogueRepository`] port for
-//! the explore page. It reads every catalogue table on one pooled connection
-//! inside a single transaction, so the categories, themes, collections, route
-//! summaries, trending highlights and community pick in a returned snapshot all
-//! come from that one connection.
-//!
-//! The transaction does not pin an isolation level, so at PostgreSQL's default
-//! `READ COMMITTED` every statement takes its own snapshot and an ingestion that
-//! commits between two reads is visible to the later ones. Making those reads
-//! observe one snapshot needs `REPEATABLE READ`; issue #624 tracks it.
+//! the explore page. A single PostgreSQL `REPEATABLE READ` transaction keeps
+//! all catalogue queries on the snapshot established by the first read.
+//! Concurrent ingestions become visible on the next request.
 //!
 //! Each fetched row is converted into its validated domain type before the
 //! snapshot is returned. One unconvertible row aborts the whole read and
@@ -19,7 +13,6 @@
 use async_trait::async_trait;
 use chrono::Utc;
 use diesel::prelude::*;
-use diesel_async::AsyncConnection as _;
 use diesel_async::scoped_futures::ScopedFutureExt as _;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
@@ -268,15 +261,12 @@ type ConvertedCatalogueRows = (
 impl DieselCatalogueRepository {
     /// Fetch all catalogue rows on one connection inside a single transaction.
     ///
-    /// The transaction does not pin an isolation level, so under PostgreSQL's
-    /// default `READ COMMITTED` the statements below do not share a snapshot and
-    /// a concurrent ingestion can be observed part-way through. Issue #624
-    /// tracks pinning `REPEATABLE READ` for a cross-table view.
+    /// Reuse the first query's snapshot across all subsequent table reads.
     async fn fetch_catalogue_rows(
         &self,
         conn: &mut AsyncPgConnection,
     ) -> Result<CatalogueRows, CatalogueRepositoryError> {
-        conn.transaction(|conn| {
+        conn.build_transaction().repeatable_read().run(|conn| {
             async move {
                 let cats: Vec<RouteCategoryRow> = route_categories::table
                     .select(RouteCategoryRow::as_select())

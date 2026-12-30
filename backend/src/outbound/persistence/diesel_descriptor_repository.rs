@@ -1,9 +1,11 @@
 //! PostgreSQL-backed descriptor read adapter.
+//!
+//! All five queries share a `REPEATABLE READ` snapshot, so a concurrent
+//! ingestion cannot change the descriptors part-way through a read.
 
 use async_trait::async_trait;
 use chrono::Utc;
 use diesel::prelude::*;
-use diesel_async::AsyncConnection as _;
 use diesel_async::RunQueryDsl;
 use diesel_async::scoped_futures::ScopedFutureExt as _;
 
@@ -93,13 +95,8 @@ impl DescriptorRepository for DieselDescriptorRepository {
     async fn descriptor_snapshot(&self) -> Result<DescriptorSnapshot, DescriptorRepositoryError> {
         let mut conn = self.pool.get().await.map_err(map_pool_error)?;
 
-        // Read all tables on one connection inside a single transaction. The
-        // transaction does not pin an isolation level, so at PostgreSQL's
-        // default `READ COMMITTED` each SELECT takes its own snapshot and a
-        // concurrent ingestion can be observed part-way through. Issue #624
-        // tracks pinning `REPEATABLE READ` for a cross-table view.
         let (tag_rows, badge_rows, toggle_rows, preset_rows, theme_rows) = conn
-            .transaction(|conn| {
+            .build_transaction().repeatable_read().run(|conn| {
                 async move {
                     let tags: Vec<TagRow> = tags::table
                         .select(TagRow::as_select())
