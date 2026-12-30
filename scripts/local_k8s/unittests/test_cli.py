@@ -26,7 +26,6 @@ FAKE_TOOL_NAMES = (
     "k3d",
     "kind",
     "kubectl",
-    "uv",
     "env",
     "systemd-run",
 )
@@ -165,7 +164,13 @@ def _prepare_preview_smoke_environment(
     # A host BASH_ENV can rewrite PATH when Make starts its recipe shell.
     env.pop("BASH_ENV", None)
     env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
-    env["UV"] = str(fake_bin / "uv")
+    # A bare uv must fail even when the host has a working installation.
+    configured_uv = tmp_path / "uv"
+    configured_uv.symlink_to(fake_bin / "fake_tool.py")
+    path_uv = fake_bin / "uv"
+    path_uv.write_text("#!/bin/sh\nexit 1\n", encoding="utf8")
+    path_uv.chmod(0o755)
+    env["UV"] = str(configured_uv)
     env["WILDSIDE_FAKE_PYTHON"] = sys.executable
     env["WILDSIDE_FAKE_TOOL_LOG"] = str(tmp_path / "commands.jsonl")
     env["WILDSIDE_FAKE_TOOL_STATE"] = str(tmp_path / "cluster-state")

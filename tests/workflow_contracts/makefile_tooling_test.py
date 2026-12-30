@@ -80,6 +80,19 @@ def test_lint_asyncapi_uses_pnpm_cli_runner(
     assert read_invocations(log_path) == [expected_invocation]
 
 
+def test_lint_asyncapi_skips_absent_spec(
+    fake_tool_environment: tuple[dict[str, str], Path],
+    tmp_path: Path,
+) -> None:
+    """An absent specification must skip validation without starting pnpm."""
+    env, log_path = fake_tool_environment
+
+    completed = run_make("lint-asyncapi", env, cwd=tmp_path)
+
+    assert completed.returncode == 0, completed.stderr
+    assert not read_invocations(log_path), "no validator should run without a spec"
+
+
 # A requirement's leading name, before any `==` pin or `>=` floor.
 _REQUIREMENT_NAME = re.compile(r"[A-Za-z0-9._-]+")
 
