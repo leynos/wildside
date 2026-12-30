@@ -22,10 +22,17 @@ const finding = { github_advisory_id: ledgerEntry.advisory, title: 'Sample findi
  * the real ledger. Only the pnpm stand-in is on the child process search path.
  * @example const result = await validateLedger([]); // unexpected finding
  */
-async function validateLedger(entries, advisory = finding) {
+async function validateLedger(entries, advisory = finding, { unpatched = false } = {}) {
   const cwd = await mkdtemp(join(tmpdir(), 'wildside-validator-'));
   try {
     await cp(new URL('../security/', import.meta.url), join(cwd, 'security'), { recursive: true });
+    if (unpatched) {
+      // Keep the installed workspace and its dependency versions out of this failure case.
+      await writeFile(
+        join(cwd, 'security/validator-patch.js'),
+        'export function isValidatorPatched() { return false; }',
+      );
+    }
     await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), join(cwd, 'node_modules'));
     await writeFile(join(cwd, 'package.json'), '{"type":"module"}');
     await writeFile(join(cwd, 'security/audit-exceptions.json'), JSON.stringify(entries));
@@ -60,6 +67,7 @@ describe('audit exception validator', () => {
     expect(status).toBe(1);
     expect(stderr).toContain('Audit exceptions failed schema validation');
     expect(stderr).not.toContain(finding.title);
+    expect(stderr).toMatchSnapshot();
   });
 
   it('fails and identifies an advisory missing from the ledger', async () => {
@@ -67,5 +75,18 @@ describe('audit exception validator', () => {
     expect(status).toBe(1);
     expect(stderr).toContain(finding.github_advisory_id);
     expect(stderr).toContain(finding.title);
+    expect(stderr).toMatchSnapshot();
+  });
+
+  it('rejects a listed validator advisory when the patch is absent', async () => {
+    const id = 'GHSA-vghf-hv5q-vc2g';
+    const { status, stderr } = await validateLedger(
+      [{ ...ledgerEntry, advisory: id, package: 'validator' }],
+      { github_advisory_id: id },
+      { unpatched: true },
+    );
+    expect(status).toBe(1);
+    expect(stderr).toContain(`Validator vulnerability ${id}`);
+    expect(stderr).toMatchSnapshot();
   });
 });
