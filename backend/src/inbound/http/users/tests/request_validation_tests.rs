@@ -96,24 +96,26 @@ fn interests_request_validation_rejects_too_many_ids() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn interests_request_validation_accepts_valid_ids() -> TestResult {
+#[rstest]
+#[case::single(1)]
+#[case::inclusive_limit(INTEREST_THEME_IDS_MAX)]
+fn interests_request_validation_accepts_valid_ids(#[case] count: usize) -> TestResult {
+    let ids: Vec<_> = (0..count)
+        .map(|index| format!("3fa85f64-5717-4562-b3fc-{index:012x}"))
+        .collect();
     let payload = InterestsRequest {
-        interest_theme_ids: vec!["3fa85f64-5717-4562-b3fc-2c963f66afa6".to_owned()],
+        interest_theme_ids: ids.clone(),
         expected_revision: Some(7),
     };
 
     let parsed = parse_interest_theme_ids(payload).map_err(|error| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("failed to parse interest theme ids: {error:?}"),
+            format!("expected {count} valid interest theme IDs to be accepted: {error:?}"),
         )
     })?;
-    assert_eq!(parsed.expected_revision, Some(7));
-    assert_eq!(parsed.interest_theme_ids.len(), 1);
-    assert_eq!(
-        parsed.interest_theme_ids[0].as_ref(),
-        "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-    );
+    assert_eq!(parsed.expected_revision, Some(7), "preserve the supplied revision");
+    let actual: Vec<&str> = parsed.interest_theme_ids.iter().map(AsRef::as_ref).collect();
+    assert_eq!(actual, ids, "preserve all {count} IDs in request order");
     Ok(())
 }
