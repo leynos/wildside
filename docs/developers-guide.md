@@ -2662,6 +2662,14 @@ filtering. This keeps Bun audit policy visible without changing npm's
 dependency resolution surface. Prefer a patched Bun resolution; use an
 exception only when no compatible patched release can be resolved.
 
+The Bun wrapper checks the ledger before launching the child. Each attempt
+has a 30-second timeout with forced termination and an 8 MiB output limit
+per stream. The wrapper forwards both streams after the attempt and retries
+once on a lone `Timeout: audit request failed` diagnostic or a process timeout
+with no diagnostic beyond the Bun banner. A second timeout fails the gate as
+an infrastructure failure. Advisory output, policy failures, other process
+errors and mixed diagnostics never trigger a retry.
+
 The ledger's `package` field selects which pnpm workspace audit may honour the
 entry, not the name of the vulnerable package. `security/run-bun-audit.js`
 ignores the field and passes every entry's advisory to Bun, but
