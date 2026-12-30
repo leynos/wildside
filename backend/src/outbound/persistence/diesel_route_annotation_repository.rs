@@ -24,7 +24,7 @@ use super::models::{
     RouteProgressUpdate,
 };
 use super::pool::DbPool;
-use super::schema::{route_notes, route_progress};
+use super::schema::{route_notes, route_progress, routes};
 
 /// Diesel-backed implementation of the `RouteAnnotationRepository` port.
 ///
@@ -120,6 +120,21 @@ where
 
 #[async_trait]
 impl RouteAnnotationRepository for DieselRouteAnnotationRepository {
+    async fn owns_route(
+        &self,
+        route_id: &Uuid,
+        user_id: &UserId,
+    ) -> Result<bool, RouteAnnotationRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        let owned = routes::table
+            .find(route_id)
+            .filter(routes::user_id.eq(user_id.as_uuid()));
+        diesel::select(diesel::dsl::exists(owned))
+            .get_result(&mut conn)
+            .await
+            .map_err(map_diesel_error)
+    }
+
     // --- Notes ---
 
     async fn find_note_by_id(

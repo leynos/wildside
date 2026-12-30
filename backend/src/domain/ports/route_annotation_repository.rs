@@ -47,6 +47,16 @@ define_port_error! {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait RouteAnnotationRepository: Send + Sync {
+    /// Check whether this route belongs to the caller.
+    ///
+    /// For example, a route with no owner returns `Ok(false)`, just like a
+    /// missing route. A failed query must return an error.
+    async fn owns_route(
+        &self,
+        route_id: &Uuid,
+        user_id: &UserId,
+    ) -> Result<bool, RouteAnnotationRepositoryError>;
+
     // --- Notes ---
 
     /// Fetch a note by its unique identifier.
@@ -135,6 +145,14 @@ pub struct FixtureRouteAnnotationRepository;
 
 #[async_trait]
 impl RouteAnnotationRepository for FixtureRouteAnnotationRepository {
+    async fn owns_route(
+        &self,
+        _route_id: &Uuid,
+        _user_id: &UserId,
+    ) -> Result<bool, RouteAnnotationRepositoryError> {
+        Ok(false)
+    }
+
     async fn find_note_by_id(
         &self,
         _note_id: &Uuid,

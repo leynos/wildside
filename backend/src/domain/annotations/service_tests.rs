@@ -34,6 +34,7 @@ fn make_service_with_idempotency(
 #[tokio::test]
 async fn upsert_note_creates_note_when_missing() {
     let mut repo = MockRouteAnnotationRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_note_by_id()
         .times(1)
         .return_once(|_| Ok(None));
@@ -67,6 +68,7 @@ async fn upsert_note_rejects_revision_mismatch() {
         RouteNoteContent::new("note"),
     );
     let mut repo = MockRouteAnnotationRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_note_by_id()
         .times(1)
         .return_once(move |_| Ok(Some(existing)));
@@ -207,4 +209,48 @@ async fn update_progress_rejects_revision_mismatch() {
 #[tokio::test]
 async fn update_progress_replays_cached_response_for_same_idempotency_key() -> TestResult {
     ReplayCase::Progress.assert_replay().await
+}
+
+#[rstest::rstest]
+#[case::missing_or_foreign(Ok(false), crate::domain::ErrorCode::NotFound)]
+#[case::unavailable(
+    Err(crate::domain::ports::RouteAnnotationRepositoryError::Connection {
+        message: "offline".to_owned(),
+    }),
+    crate::domain::ErrorCode::ServiceUnavailable
+)]
+#[tokio::test]
+async fn note_upsert_checks_ownership_before_replay(
+    #[case] ownership: Result<bool, crate::domain::ports::RouteAnnotationRepositoryError>,
+    #[case] expected: crate::domain::ErrorCode,
+) {
+    let mut repo = MockRouteAnnotationRepository::new();
+    let route_id = Uuid::new_v4();
+    let user_id = UserId::random();
+    repo.expect_owns_route()
+        .with(
+            mockall::predicate::eq(route_id),
+            mockall::predicate::eq(user_id.clone()),
+        )
+        .once()
+        .return_once(move |_, _| ownership);
+    let service = make_service_with_idempotency(repo, MockIdempotencyRepository::new());
+    let request = UpsertNoteRequest {
+        note_id: Uuid::new_v4(),
+        route_id,
+        poi_id: None,
+        user_id,
+        body: "note".to_owned(),
+        expected_revision: None,
+        idempotency_key: Some(crate::domain::IdempotencyKey::random()),
+    };
+    let error = service
+        .upsert_note(request)
+        .await
+        .expect_err("ownership must be established");
+    assert_eq!(
+        error.code(),
+        expected,
+        "ownership lookup must preserve the failure category"
+    );
 }

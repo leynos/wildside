@@ -14,6 +14,27 @@ where
     R: RouteAnnotationRepository,
     I: IdempotencyRepository,
 {
+    pub(super) async fn require_route_owner(
+        &self,
+        route_id: &uuid::Uuid,
+        user_id: &crate::domain::UserId,
+    ) -> Result<(), Error> {
+        if self
+            .annotations_repo
+            .owns_route(route_id, user_id)
+            .await
+            .map_err(Self::map_annotations_error)?
+        {
+            Ok(())
+        } else {
+            Err(Self::map_annotations_error(
+                crate::domain::ports::RouteAnnotationRepositoryError::RouteNotFound {
+                    route_id: route_id.to_string(),
+                },
+            ))
+        }
+    }
+
     pub(super) async fn perform_upsert_note(
         &self,
         request: &UpsertNoteRequest,
