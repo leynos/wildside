@@ -252,6 +252,7 @@ describe('runAuditJson', () => {
       nanoid: ['3.3.11'],
       validator: ['13.15.23'],
     });
+    expect(result.json.advisories).toMatchSnapshot();
     expect(result).toEqual({
       json: {
         advisories: {

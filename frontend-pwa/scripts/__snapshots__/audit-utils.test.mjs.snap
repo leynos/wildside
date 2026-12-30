@@ -1,0 +1,14 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`runAuditJson falls back to the bulk advisory endpoint when pnpm audit hits the retired endpoint 1`] = `
+{
+  "GHSA-vghf-hv5q-vc2g": {
+    "github_advisory_id": "GHSA-vghf-hv5q-vc2g",
+    "id": 100000,
+    "package_name": "validator",
+    "severity": "high",
+    "title": "Validator SSRF",
+    "url": "https://github.com/advisories/GHSA-vghf-hv5q-vc2g",
+  },
+}
+`;
