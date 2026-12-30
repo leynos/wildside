@@ -1,5 +1,7 @@
 //! Behavioural tests for catalogue and descriptor read-model repositories.
 
+#[path = "catalogue_descriptor_read_models_bdd/snapshot_isolation.rs"]
+mod snapshot_isolation;
 use std::sync::{Arc, Mutex};
 
 use backend::domain::ports::DescriptorSnapshot;
