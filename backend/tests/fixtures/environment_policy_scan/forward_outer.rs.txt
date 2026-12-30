@@ -1,0 +1,7 @@
+macro_rules! forward {
+    ($attribute:meta) => {
+        #[$attribute]
+        fn call() -> Option<String> { std::env::var("A").ok() }
+    };
+}
+forward!(expect(clippy::disallowed_methods, reason = "composition root"));

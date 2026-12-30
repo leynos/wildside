@@ -297,3 +297,23 @@ fn forwarding_an_unprotected_lint_is_not_an_offence() -> TestResult {
     );
     Ok(())
 }
+
+/// Only a resolved item attribute can carry the composition-root exemption.
+#[rstest]
+#[case::outer(include_str!("../fixtures/environment_policy_scan/forward_outer.rs.txt"), 0)]
+#[case::inner(include_str!("../fixtures/environment_policy_scan/forward_inner.rs.txt"), 1)]
+#[case::unresolved(include_str!("../fixtures/environment_policy_scan/forward_unknown.rs.txt"), 1)]
+#[case::shadowed(include_str!("../fixtures/environment_policy_scan/forward_shadowed.rs.txt"), 1)]
+#[case::mixed(include_str!("../fixtures/environment_policy_scan/forward_mixed.rs.txt"), 1)]
+fn forwarded_expect_respects_transcriber_scope(
+    #[case] source: &str,
+    #[case] expected: usize,
+) -> TestResult {
+    let findings = suppressed_lints(source)?;
+    assert_eq!(
+        findings.len(),
+        expected,
+        "unexpected forwarded lint findings for {source}: {findings:?}"
+    );
+    Ok(())
+}

@@ -1762,7 +1762,17 @@ arm writing `#[$attribute]` over a prohibited call, invoked as
 `forward!(allow(clippy::disallowed_methods))`, silences that call while neither
 half is a suppression on its own; the invocation's argument names the lint, so
 that is what the scan judges, and only when the lint is a protected one, which
-leaves ordinary attribute-forwarding macros untouched. And `include!` makes
+leaves ordinary attribute-forwarding macros untouched.
+
+The source scan resolves a directly forwarded `expect` when an earlier
+`macro_rules!` definition in the same file has one unconditional arm matching
+a single `meta` argument. Only a transcriber starting with `#[$attribute]`
+and using the argument exactly once earns the item exemption. Inner
+attributes, ambiguous definitions and unknown or qualified calls retain the
+conservative inner scope. The resolver is local to the test scanner and does
+not expand macros or resolve imports.
+
+The other route uses `include!`, which makes
 rustc parse its target as Rust whatever the extension, so an `allow` inside an
 included `.rs.txt` takes effect unseen. An `include!` is therefore a finding
 unless its target is a single string literal naming a file the scan already

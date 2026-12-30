@@ -20,6 +20,7 @@ use syn::LitStr;
 use syn::visit::Visit;
 
 mod attributes;
+mod forwarding;
 
 use attributes::{
     AttributeCollector, includes_in_tokens, render_attribute, render_path, suppressed_by,
@@ -152,7 +153,7 @@ pub(crate) fn unreadable_includes(contents: &str, including: &StdPath) -> TestRe
     Ok(collector
         .macros
         .iter()
-        .flat_map(|mac| {
+        .flat_map(|(mac, _)| {
             let direct = INCLUDING_MACROS
                 .contains(&render_path(&mac.path).as_str())
                 .then(|| mac.tokens.clone());
@@ -266,7 +267,7 @@ pub(crate) fn suppressed_lints(contents: &str) -> TestResult<Vec<(String, String
         collector
             .macros
             .iter()
-            .flat_map(|mac| suppressed_in_tokens(mac.tokens.clone())),
+            .flat_map(|(mac, scope)| suppressed_in_tokens(mac.tokens.clone(), *scope)),
     );
 
     found.retain(|(lint, _)| PROTECTED_LINTS.contains(&lint.as_str()));
