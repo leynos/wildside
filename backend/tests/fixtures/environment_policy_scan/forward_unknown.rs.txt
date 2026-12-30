@@ -1,0 +1,2 @@
+use other::forward;
+forward!(expect(clippy::disallowed_methods, reason = "composition root"));

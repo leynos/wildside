@@ -24,7 +24,8 @@ use super::TestResult;
 #[derive(Default)]
 pub(super) struct AttributeCollector {
     pub(super) attributes: Vec<Attribute>,
-    pub(super) macros: Vec<Macro>,
+    pub(super) macros: Vec<(Macro, Scope)>,
+    definitions: super::forwarding::Definitions,
 }
 
 impl<'ast> Visit<'ast> for AttributeCollector {
@@ -32,8 +33,25 @@ impl<'ast> Visit<'ast> for AttributeCollector {
         self.attributes.push(attribute.clone());
     }
 
+    fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
+        syn::visit::visit_item_macro(self, item);
+        self.definitions.record(item);
+    }
+
+    fn visit_item_mod(&mut self, module: &'ast syn::ItemMod) {
+        let boundary = self.definitions.boundary();
+        syn::visit::visit_item_mod(self, module);
+        self.definitions.restore(boundary);
+    }
+
+    fn visit_block(&mut self, block: &'ast syn::Block) {
+        let boundary = self.definitions.boundary();
+        syn::visit::visit_block(self, block);
+        self.definitions.restore(boundary);
+    }
+
     fn visit_macro(&mut self, mac: &'ast Macro) {
-        self.macros.push(mac.clone());
+        self.macros.push((mac.clone(), self.definitions.scope(mac)));
         syn::visit::visit_macro(self, mac);
     }
 }
@@ -80,7 +98,7 @@ fn allowed_lints(list: &MetaList) -> TestResult<Vec<String>> {
 /// `cfg_attr` nesting and through macro token streams rather than inferred at
 /// the point of comparison.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Scope {
+pub(super) enum Scope {
     /// `#![...]`, applying to the enclosing crate or module.
     Inner,
     /// `#[...]`, applying to the item it precedes.
@@ -154,7 +172,7 @@ pub(super) fn suppressed_by(attribute: &Attribute) -> TestResult<Vec<String>> {
 /// attribute is out of reach, because its output does not exist in the source.
 /// And `cfg` conditions are not evaluated here, any more than in the
 /// syntax-tree pass.
-pub(super) fn suppressed_in_tokens(tokens: TokenStream) -> Vec<(String, String)> {
+pub(super) fn suppressed_in_tokens(tokens: TokenStream, scope: Scope) -> Vec<(String, String)> {
     let trees: Vec<TokenTree> = tokens.into_iter().collect();
     let mut found = Vec::new();
     let mut index = 0;
@@ -167,11 +185,11 @@ pub(super) fn suppressed_in_tokens(tokens: TokenStream) -> Vec<(String, String)>
                 index = next;
             }
             TokenTree::Ident(ident) => {
-                found.extend(forwarded_at(&trees, index, ident));
+                found.extend(forwarded_at(&trees, index, ident, scope));
                 index = index.saturating_add(1);
             }
             TokenTree::Group(group) => {
-                found.extend(suppressed_in_tokens(group.stream()));
+                found.extend(suppressed_in_tokens(group.stream(), Scope::Inner));
                 index = index.saturating_add(1);
             }
             TokenTree::Punct(_) | TokenTree::Literal(_) => index = index.saturating_add(1),
@@ -252,7 +270,12 @@ fn include_at(trees: &[TokenTree], index: usize) -> Option<TokenStream> {
 /// `forward!(allow(dead_code))` and a method named `allow` are untouched. A
 /// real attribute never reaches here, because the `#` arm consumes its
 /// brackets before this arm is tried.
-fn forwarded_at(trees: &[TokenTree], index: usize, ident: &Ident) -> Vec<(String, String)> {
+fn forwarded_at(
+    trees: &[TokenTree],
+    index: usize,
+    ident: &Ident,
+    scope: Scope,
+) -> Vec<(String, String)> {
     let keyword = ident.unraw().to_string();
     if keyword != "allow" && keyword != "expect" {
         return Vec::new();
@@ -268,9 +291,7 @@ fn forwarded_at(trees: &[TokenTree], index: usize, ident: &Ident) -> Vec<(String
     let Ok(parsed) = syn::parse_str::<Meta>(&meta) else {
         return Vec::new();
     };
-    // An attribute forwarded through a macro carries no scope of its own, so
-    // it is judged as the inner form, the one that suppresses the most.
-    let Ok(lints) = lints_from_meta(&parsed, Scope::Inner) else {
+    let Ok(lints) = lints_from_meta(&parsed, scope) else {
         return Vec::new();
     };
     let rendered = format!("{meta} (forwarded through a macro)");
