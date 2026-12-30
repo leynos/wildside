@@ -24,8 +24,8 @@ trybuild-tests = []
 insta = { version = "1", features = ["json"] }
 proptest = "1.6"
 rstest = "0.26"
-rstest-bdd = "0.5.0"
-rstest-bdd-macros = { version = "0.6.0", features = ["strict-compile-time-validation"] }
+rstest-bdd = "0.6.1"
+rstest-bdd-macros = { version = "0.6.1", features = ["strict-compile-time-validation"] }
 trybuild = { version = "1", features = ["diff"] }
 
 [lints]
