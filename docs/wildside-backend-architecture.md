@@ -321,7 +321,8 @@ Module boundaries are enforced by a repo-local lint that runs during
   for offline caching. The endpoint is therefore a side-effecting read, guarded
   by a `user_preferences.user_id` primary key to prevent concurrent inserts and
   `Cache-Control: private, must-revalidate, no-cache` to avoid unsafe caching.
-- **2026-12-29:** Before note upsert or replay, the annotations service asks
+- **2026-12-29:** Before note or progress writes and replays, the annotations
+  service asks
   `RouteAnnotationRepository::owns_route` whether the route belongs to the
   session user. The Diesel adapter tests both identifiers together. Missing,
   unowned and foreign routes produce the same not-found response. Database

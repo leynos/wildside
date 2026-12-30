@@ -132,6 +132,7 @@ impl ReplayCase {
                 response,
             },
             |repo| {
+                repo.expect_owns_route().once().return_once(|_, _| Ok(true));
                 repo.expect_find_progress().times(0);
                 repo.expect_save_progress().times(0);
             },

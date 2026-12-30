@@ -86,3 +86,62 @@ fn only_the_route_owner_can_upsert_notes(
         Ok(())
     })
 }
+
+#[rstest]
+fn progress_updates_require_the_route_owner(
+    repo_context: TestContext,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use backend::domain::ports::UpdateProgressRequest;
+
+    let TestContext {
+        runtime,
+        repository,
+        user_id,
+        route_id,
+        _database: database,
+    } = repo_context;
+    let other = UserId::random();
+    seed_user_and_route(&database.url().to_string(), &other, Uuid::new_v4())?;
+    let service = RouteAnnotationsService::new(
+        Arc::new(repository.clone()),
+        Arc::new(FixtureIdempotencyRepository),
+    );
+    runtime.block_on(async {
+        let request = UpdateProgressRequest {
+            route_id,
+            user_id: other.clone(),
+            visited_stop_ids: vec![Uuid::new_v4()],
+            expected_revision: None,
+            idempotency_key: None,
+        };
+        let error = service
+            .update_progress(request.clone())
+            .await
+            .expect_err("foreign route");
+        assert_eq!(
+            error.code(),
+            ErrorCode::NotFound,
+            "foreign routes must appear absent"
+        );
+        assert!(
+            repository.find_progress(&route_id, &other).await?.is_none(),
+            "a rejected update must leave no progress"
+        );
+        let result = service
+            .update_progress(UpdateProgressRequest {
+                user_id: user_id.clone(),
+                ..request
+            })
+            .await
+            .expect("the owner may save progress");
+        let stored = repository
+            .find_progress(&route_id, &user_id)
+            .await?
+            .expect("durable progress");
+        assert_eq!(
+            stored.visited_stop_ids, result.progress.visited_stop_ids,
+            "the owner's visited stops must persist"
+        );
+        Ok(())
+    })
+}
