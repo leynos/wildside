@@ -1,13 +1,13 @@
 {
   "compilerOptions": {
-    "target": "ESNext",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    "noEmit": true,
     "resolveJsonModule": true,
-    "types": ["node"],
-    "strict": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "strict": true,
+    "target": "ESNext",
+    "types": ["node"]
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts"]
 }

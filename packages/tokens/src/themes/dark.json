@@ -1,59 +1,59 @@
 {
   "semantic": {
+    "accent": {
+      "contrast": {
+        "description": "Text on accent-coloured elements",
+        "value": "{color.neutral.0}"
+      },
+      "default": {
+        "description": "Accent colour (teal)",
+        "value": "{color.secondary.700}"
+      },
+      "hover": {
+        "description": "Accent hover state",
+        "value": "{color.secondary.800}"
+      }
+    },
     "bg": {
       "default": {
-        "value": "{color.neutral.900}",
-        "description": "Default background for dark theme"
-      },
-      "subtle": {
-        "value": "{color.neutral.800}",
-        "description": "Raised surface (e.g., cards) for dark theme"
+        "description": "Default background for dark theme",
+        "value": "{color.neutral.900}"
       },
       "inverted": {
-        "value": "{color.neutral.0}",
-        "description": "Inverted surface for dark theme"
+        "description": "Inverted surface for dark theme",
+        "value": "{color.neutral.0}"
+      },
+      "subtle": {
+        "description": "Raised surface (e.g., cards) for dark theme",
+        "value": "{color.neutral.800}"
+      }
+    },
+    "brand": {
+      "contrast": {
+        "description": "Text on brand-coloured elements",
+        "value": "{color.neutral.0}"
+      },
+      "default": {
+        "description": "Primary brand colour (orange)",
+        "value": "{color.primary.700}"
+      },
+      "hover": {
+        "description": "Brand hover state",
+        "value": "{color.primary.800}"
       }
     },
     "fg": {
       "default": {
-        "value": "{color.neutral.50}",
-        "description": "Default foreground/text for dark theme"
-      },
-      "muted": {
-        "value": "{color.neutral.400}",
-        "description": "Muted foreground for dark theme"
+        "description": "Default foreground/text for dark theme",
+        "value": "{color.neutral.50}"
       },
       "inverted": {
-        "value": "{color.neutral.900}",
-        "description": "Text on inverted surfaces for dark theme"
-      }
-    },
-    "brand": {
-      "default": {
-        "value": "{color.primary.700}",
-        "description": "Primary brand colour (orange)"
+        "description": "Text on inverted surfaces for dark theme",
+        "value": "{color.neutral.900}"
       },
-      "hover": {
-        "value": "{color.primary.800}",
-        "description": "Brand hover state"
-      },
-      "contrast": {
-        "value": "{color.neutral.0}",
-        "description": "Text on brand-coloured elements"
-      }
-    },
-    "accent": {
-      "default": {
-        "value": "{color.secondary.700}",
-        "description": "Accent colour (teal)"
-      },
-      "hover": {
-        "value": "{color.secondary.800}",
-        "description": "Accent hover state"
-      },
-      "contrast": {
-        "value": "{color.neutral.0}",
-        "description": "Text on accent-coloured elements"
+      "muted": {
+        "description": "Muted foreground for dark theme",
+        "value": "{color.neutral.400}"
       }
     }
   }
