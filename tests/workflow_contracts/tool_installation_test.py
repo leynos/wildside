@@ -37,7 +37,7 @@ BUILD_INSTALLER_ORDER = (
     ("Install Nixie and Merman", "Nixie"),
     ("Install yamllint", "YAML lint"),
     ("Install workflow linters", "Workflow lint"),
-    ("Install Whitaker", "Whitaker lint"),
+    ("Install Whitaker", "Rust lint"),
     ("Install nextest", "Rust tests"),
     # pgtestkit and sibling pg_worker arrive through `cargo binstall`, which
     # setup-rust installs, so the toolchain is a hard prerequisite; the old

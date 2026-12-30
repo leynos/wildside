@@ -625,8 +625,10 @@ flag, and the places that assign `RUSTFLAGS` restate both flags:
   Whitaker builds its lint driver on a different toolchain that must not
   inherit these flags. The coverage jobs also assign `-D warnings` alone, so a
   measurement stays on the platform linker.
-- `make lint-whitaker` runs Whitaker once for the root workspace and once for
-  `backend/Cargo.toml`, and each run selects the suite with
+- CI runs `make lint-rust` after installing Whitaker. It runs rustdoc for
+  all workspace features without dependencies, then Clippy and Whitaker
+  across all targets and features. All members inherit the workspace lints.
+  `make lint-whitaker` selects the suite once for the whole workspace with
   `--lib whitaker_suite`. `--fail-on-no-libraries` turns an empty selection
   into a failure, so a renamed, uninstalled, or filtered-out lint library fails
   the gate instead of passing after linting nothing.

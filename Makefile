@@ -204,7 +204,7 @@ PY_TYPECHECK_DEPS = $(PY_TEST_DEPS) \
 .PHONY: lint-specs audit audit-node rust-audit
 .PHONY: check-fmt markdownlint markdownlint-docs mermaid-lint nixie yamllint
 .PHONY: spelling
-.PHONY: lint-rust lint-clippy lint-whitaker lint-frontend lint-asyncapi lint-openapi lint-makefile
+.PHONY: lint-rust lint-rustdoc lint-clippy lint-whitaker lint-frontend lint-asyncapi lint-openapi lint-makefile
 .PHONY: lint-actions lint-architecture workspace-sync prepare-pg-worker print-pgtestkit-version
 .PHONY: lint-python interrogate typecheck-python check-fmt-python fmt-python
 
@@ -286,9 +286,12 @@ lint: workspace-sync
 	$(MAKE) lint-python lint-makefile lint-actions
 
 lint-rust:
-	RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" cargo doc --workspace --no-deps
+	$(MAKE) lint-rustdoc
 	$(MAKE) lint-clippy
 	$(MAKE) lint-whitaker
+
+lint-rustdoc:
+	RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" cargo doc --workspace --all-features --no-deps
 
 # Strict-union of the previous Makefile and CI clippy calls:
 #   * --locked (matches CI; fails on lockfile drift)
@@ -302,18 +305,17 @@ lint-clippy:
 # (CI bootstraps it in a separate step, pinned via
 # WHITAKER_INSTALLER_VERSION). Runs under RUSTFLAGS="-D warnings" so a
 # workspace warning fails the lint, matching the clippy gate. CI invokes
-# this target so both surfaces stay in lockstep.
+# lint-rust so both surfaces stay in lockstep.
 #
 # `--lib whitaker_suite` selects the aggregated library explicitly. The
 # installer's prebuilt archive can stage the suite beside the constituent
 # libraries it already contains; `--all` would load both copies of the same
 # lint and rustc aborts with "duplicate specification of lint". The pinned
-# installer (0.2.11) predates the pruning fix, so name the suite instead.
+# installer provides the suite, so name it explicitly.
 # `--fail-on-no-libraries` keeps the gate honest: an install that does not
 # stage the named library fails instead of running no lints at all.
 lint-whitaker:
 	$(RUST_FLAGS_ENV) $(WHITAKER) --lib whitaker_suite --fail-on-no-libraries -- --manifest-path Cargo.toml --workspace --all-targets --all-features
-	$(RUST_FLAGS_ENV) $(WHITAKER) --lib whitaker_suite --fail-on-no-libraries -- --manifest-path backend/Cargo.toml --all-targets --all-features
 
 lint-frontend:
 	$(call biome_cmd,ci --formatter-enabled=true --reporter=github frontend-pwa packages)

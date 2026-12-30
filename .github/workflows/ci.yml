@@ -464,8 +464,6 @@ jobs:
         run: cargo check --locked --manifest-path backend/Cargo.toml --all-targets --all-features
       - name: Rust fmt check
         run: cargo fmt --manifest-path backend/Cargo.toml --all -- --check
-      - name: Rust clippy
-        run: make lint-clippy
 
       - name: Install Whitaker
         uses: leynos/shared-actions/.github/actions/install-whitaker@0eabb6bc07148981de5da395e30cd78d83f5c7c2
@@ -473,8 +471,8 @@ jobs:
           installer-version: ${{ env.WHITAKER_INSTALLER_VERSION }}
           # This job's tool cache owns ~/.cargo/bin and ~/.local/share/whitaker.
           cache-provider: external
-      - name: Whitaker lint
-        run: make lint-whitaker
+      - name: Rust lint
+        run: make lint-rust
 
       - name: Architecture lint
         run: make lint-architecture
