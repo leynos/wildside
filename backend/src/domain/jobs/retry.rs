@@ -14,6 +14,8 @@ use crate::domain::ports::DeadReason;
 
 mod budget;
 mod failure;
+#[cfg(kani)]
+mod proofs;
 
 pub use budget::{BoundedAttempt, JobAttemptBudget};
 pub use failure::{JobErrorKind, JobFailure, MAX_JOB_FAILURE_MESSAGE_BYTES};

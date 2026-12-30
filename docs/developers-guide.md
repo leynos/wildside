@@ -2898,6 +2898,27 @@ policy ceiling, so the effective budget is the lower of the policy's ceiling
 and the job's stored limit. No adapter computes an outcome or a delay of its
 own; the wrapper applies what the policy returned.
 
+Apalis Core 1.0.0-rc.9 backs off polling intervals. A delivery still needs
+its own persisted deadline and attempt limits. Backon 1.6.0 adds a random
+non-negative delay to the current interval. For a nominal ten seconds, a
+jitter fraction of 0.2 and sample zero, Wildside requires eight seconds.
+Retain the domain calculation and avoid a second middleware retry.
+
+The Kani 0.68.0 harness calls the production terminal decision with arbitrary
+positive attempts and policy ceilings, including the maximum, and any stored
+limit. The independent Verus model counts remaining deliveries over natural
+numbers. A restart cannot increase that count if both limits stay fixed and
+the attempt never decreases. An operator requeue can change those premises.
+Neither check establishes database durability or floating-point accuracy.
+Run both checks from the workspace root on x86 Linux.
+
+```sh
+cargo kani -p backend --lib --harness retry_requires_room_under_both_limits
+uv tool run --python 3.14 \
+  --from git+https://github.com/leynos/rust-prover-tools@8529fbff81fc4d7f217f694551497abccf64d6b8 \
+  prover-tools verus run --proof-file proofs/retry_budget.rs
+```
+
 #### Jitter source seam
 
 `RetryingJobService` asks a `JitterSource` for exactly one `JitterSample` per
