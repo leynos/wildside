@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use backend::domain::ports::{ExampleDataRunsError, ExampleDataRunsRepository, SeedingResult};
 use backend::outbound::persistence::{DbPool, DieselExampleDataRunsRepository, PoolConfig};
+use backend::test_support::postgres::shared_cluster_handle;
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::fixture;
 use rstest_bdd::Slot;
 use rstest_bdd_macros::{ScenarioState, given, scenario, then, when};

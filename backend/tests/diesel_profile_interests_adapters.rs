@@ -12,9 +12,9 @@ use backend::inbound::http::users::{
     InterestsRequest, LoginRequest, current_user, login, update_interests,
 };
 use backend::outbound::persistence::{DbPool, PoolConfig};
+use backend::test_support::postgres::shared_cluster_handle;
 use backend::test_support::server::{ServerConfig, build_http_state};
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use rstest::rstest;
 use serde_json::Value;

@@ -15,9 +15,9 @@ use backend::domain::ports::{
 use backend::inbound::http::state::HttpState;
 use backend::inbound::http::users::{LoginRequest, list_users, login};
 use backend::outbound::persistence::{DbPool, PoolConfig};
+use backend::test_support::postgres::shared_cluster_handle;
 use backend::test_support::server::{ServerConfig, build_http_state};
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use serde_json::Value;
 use url::Url;

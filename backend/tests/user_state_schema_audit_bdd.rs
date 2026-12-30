@@ -5,7 +5,7 @@ use backend::domain::{
     UserStateSchemaAuditReport, audit_user_state_schema_coverage,
 };
 use backend::outbound::persistence::PostgresSchemaSnapshotRepository;
-use pgtestkit::fixtures::shared_cluster_handle;
+use backend::test_support::postgres::shared_cluster_handle;
 use pgtestkit::{BootstrapError, TemporaryDatabase};
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};

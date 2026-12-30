@@ -58,7 +58,7 @@ library the tests link against.
 ## Embedded Postgres test strategy
 
 Backend integration tests use `pgtestkit` 0.9.1.
-`pgtestkit::fixtures::shared_cluster_handle()` provisions one shared cluster
+`backend::test_support::postgres::shared_cluster_handle()` provisions one shared cluster
 handle per test process, and `backend/tests/support/embedded_postgres.rs`
 creates a migration-backed template through
 `ClusterHandle::ensure_template_exists` and clones it per test into a

@@ -1,7 +1,7 @@
 //! Scenario-world methods for OSM ingestion BDD tests.
 
+use backend::test_support::postgres::shared_cluster_handle;
 use color_eyre::eyre::{Result, WrapErr, eyre};
-use pgtestkit::fixtures::shared_cluster_handle;
 use std::path::Path;
 use std::sync::Arc;
 

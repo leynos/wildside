@@ -9,9 +9,9 @@ use backend::domain::jobs::{BoundingBox, EnrichmentJob, EnrichmentJobParams, Gen
 use backend::domain::ports::{NoOpRouteQueueMetrics, RouteQueue, RouteSubmissionRequest};
 use backend::domain::{IdempotencyKey, UserId};
 use backend::outbound::queue::{ApalisPostgresProvider, GenericApalisRouteQueue, decode_job};
+use backend::test_support::postgres::shared_cluster_handle;
 use chrono::{DateTime, Utc};
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use pretty_assertions::assert_eq;
 use rstest::{fixture, rstest};
 use rstest_bdd_macros::{given, scenario, then, when};

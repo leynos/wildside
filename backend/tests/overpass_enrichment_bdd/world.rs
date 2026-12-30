@@ -1,7 +1,7 @@
 //! Scenario-world methods for Overpass enrichment BDD tests.
 
+use backend::test_support::postgres::shared_cluster_handle;
 use color_eyre::eyre::{Result, WrapErr, eyre};
-use pgtestkit::fixtures::shared_cluster_handle;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

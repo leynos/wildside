@@ -1,7 +1,7 @@
 //! DB bootstrap helpers for revision-safe interests BDD coverage.
 
+use backend::test_support::postgres::shared_cluster_handle;
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use uuid::Uuid;
 

@@ -6,9 +6,9 @@
 
 use super::support::embedded_postgres::provision_template_database;
 use backend::outbound::persistence::{DbPool, PoolConfig};
+use backend::test_support::postgres::shared_cluster_handle;
 use diesel_async::RunQueryDsl;
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use uuid::Uuid;
 
 /// Database context for DB-present startup mode tests.

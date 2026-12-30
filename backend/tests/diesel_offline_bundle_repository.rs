@@ -9,9 +9,9 @@ use backend::domain::{
     ZoomRange,
 };
 use backend::outbound::persistence::{DbPool, DieselOfflineBundleRepository, PoolConfig};
+use backend::test_support::postgres::shared_cluster_handle;
 use chrono::Utc;
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use rstest::{fixture, rstest};
 use tokio::runtime::Runtime;
 use uuid::Uuid;

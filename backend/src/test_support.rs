@@ -3,6 +3,7 @@
 //! This module provides shared helpers for both unit tests (in `src/`) and
 //! integration tests (in `tests/`). It is only compiled when running tests.
 
+pub mod postgres;
 pub mod redis;
 
 pub mod server {

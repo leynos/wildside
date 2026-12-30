@@ -6,8 +6,8 @@
 use backend::domain::ports::{UserPreferencesRepository, UserPreferencesRepositoryError};
 use backend::domain::{UnitSystem, UserId, UserPreferences};
 use backend::outbound::persistence::{DbPool, DieselUserPreferencesRepository, PoolConfig};
+use backend::test_support::postgres::shared_cluster_handle;
 use pgtestkit::TemporaryDatabase;
-use pgtestkit::fixtures::shared_cluster_handle;
 use postgres::{Client, NoTls};
 use rstest::{fixture, rstest};
 use tokio::runtime::Runtime;
