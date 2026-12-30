@@ -59,67 +59,6 @@ function assertValidSchema(entries) {
   }
 }
 
-/**
- * Validate that current advisories align with the configured exceptions.
- *
- * Advisories are partitioned against the exception list; unexpected entries are
- * surfaced via {@link reportUnexpectedAdvisories}. The validator advisory
- * (GHSA-vghf-hv5q-vc2g) additionally requires {@link isValidatorPatched} to
- * return `true`, otherwise an error reading "Validator vulnerability
- * GHSA-vghf-hv5q-vc2g reported but validator < 13.15.23 (or local patch
- * missing)." is thrown. When `reportUnexpectedAdvisories` emits output the
- * function throws an error with the message "Unexpected vulnerabilities
- * reported by pnpm audit; review stderr for details.".
- *
- * @param {typeof data} entries Exception ledger entries keyed by advisory ID.
- * @param {ReturnType<typeof collectAdvisories>} advisories Advisories reported
- *   by the shared audit helper.
- * @returns {void} Returns undefined when all advisories are mitigated.
- * @throws {Error} When unexpected advisories are reported or the validator
- *   mitigation is absent.
- * @example
- * assertMitigated(
- *   [
- *     {
- *       id: 'validator-allowlist',
- *       package: 'validator',
- *       advisory: 'GHSA-vghf-hv5q-vc2g',
- *       reason: 'Pinned to the minimum safe validator release',
- *       addedAt: '2024-01-01',
- *       expiresAt: '2024-12-31',
- *     },
- *   ],
- *   [{ github_advisory_id: 'GHSA-vghf-hv5q-vc2g' }],
- * );
- */
-function assertMitigated(entries, advisories) {
-  if (advisories.length === 0) {
-    return;
-  }
-
-  const exceptionsById = new Map(entries.map((entry) => [entry.advisory, entry]));
-  const { expected, unexpected } = partitionAdvisoriesById(advisories, exceptionsById.keys());
-
-  if (
-    reportUnexpectedAdvisories(
-      unexpected,
-      'pnpm audit reported vulnerabilities without exceptions:',
-    )
-  ) {
-    throw new Error(
-      'Unexpected vulnerabilities reported by pnpm audit; review stderr for details.',
-    );
-  }
-
-  for (const advisory of expected) {
-    if (advisory.github_advisory_id === VALIDATOR_ADVISORY_ID && !isValidatorPatched()) {
-      throw new Error(
-        `Validator vulnerability ${VALIDATOR_ADVISORY_ID} reported but validator < ${VALIDATOR_MIN_SAFE_VERSION} (or local patch missing).`,
-      );
-    }
-  }
-}
-
 assertValidSchema(data);
 assertNoExpired(data);
 
@@ -130,7 +69,27 @@ try {
   if (status !== 0 && advisories.length === 0) {
     throw new Error(`pnpm audit failed without reporting advisories (exit status ${status}).`);
   }
-  assertMitigated(data, advisories);
+  const { expected, unexpected } = partitionAdvisoriesById(
+    advisories,
+    data.map((entry) => entry.advisory),
+  );
+
+  // Report all missing exceptions before inspecting the installed dependency.
+  if (unexpected.length > 0) {
+    reportUnexpectedAdvisories(unexpected, 'pnpm audit reported vulnerabilities without exceptions:');
+    throw new Error(
+      'Unexpected vulnerabilities reported by pnpm audit; review stderr for details.',
+    );
+  }
+
+  const hasValidatorFinding = expected.some(
+    (item) => item.github_advisory_id === VALIDATOR_ADVISORY_ID,
+  );
+  if (hasValidatorFinding && !isValidatorPatched()) {
+    throw new Error(
+      `Validator vulnerability ${VALIDATOR_ADVISORY_ID} reported but validator < ${VALIDATOR_MIN_SAFE_VERSION} (or local patch missing).`,
+    );
+  }
 
   console.log('Audit exceptions valid and vulnerabilities accounted for');
 } catch (error) {
