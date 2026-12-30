@@ -556,9 +556,10 @@ Rust audit runs `cargo audit` against the consolidated root `Cargo.lock`. It
 intentionally leaves cargo-audit's native text output intact so maintainers can
 inspect the upstream RUSTSEC identifier, affected crate, patched versions, and
 dependency path without a lossy translation layer. The Makefile pins the audit
-to `Cargo.lock` and applies only the documented `CARGO_AUDIT_IGNORES`. Enable
-Corepack (`corepack enable` and `corepack prepare pnpm@10.15.1 --activate`) so
-`pnpm` is available in local and CI environments.
+to `Cargo.lock` and applies only the reviewed exceptions in
+`security/rust-audit-exceptions.json`. Enable Corepack (`corepack enable` and
+`corepack prepare pnpm@10.15.1 --activate`) so `pnpm` is available in local and
+CI environments.
 
 ### pnpm setup sequence
 

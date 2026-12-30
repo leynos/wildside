@@ -17,7 +17,7 @@ import bun_lockfile as lock
 import pytest
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-MAKEFILE_PATH = REPOSITORY_ROOT / "Makefile"
+RUST_LEDGER = REPOSITORY_ROOT / "security" / "rust-audit-exceptions.json"
 BACKEND_SOURCE_DIR = REPOSITORY_ROOT / "backend" / "src"
 
 #: RUSTSEC-2026-0258, "h2 unbounded empty DATA frames". `actix-http` 3.x
@@ -31,16 +31,11 @@ H2_TRACKING_ISSUE = "https://github.com/leynos/wildside/issues/472"
 #: of any of these is exactly what invalidates the unreachability argument.
 HTTP2_ENABLING_BINDINGS = ("bind_rustls", "bind_openssl", "bind_auto_h2c")
 
-_IGNORES_LINE = re.compile(r"^CARGO_AUDIT_IGNORES\s*:?=\s*(?P<value>.*)$", re.MULTILINE)
 
-
-def _cargo_audit_ignores() -> str:
-    """Return the advisory identifiers `make rust-audit` suppresses."""
-    makefile = MAKEFILE_PATH.read_text(encoding="utf-8")
-    match = _IGNORES_LINE.search(makefile)
-    if match is None:
-        pytest.fail("the Makefile must declare CARGO_AUDIT_IGNORES")
-    return match.group("value")
+def _cargo_audit_ignores() -> dict[str, str]:
+    """Map each Rust advisory to its recorded removal condition."""
+    entries = json.loads(RUST_LEDGER.read_text(encoding="utf-8"))
+    return {entry["id"]: entry["removeWhen"] for entry in entries}
 
 
 def _rust_sources() -> list[Path]:
@@ -52,8 +47,7 @@ def test_the_h2_ignore_records_its_removal_condition() -> None:
     """An ignore with no tracking issue becomes permanent by default."""
     if H2_ADVISORY not in _cargo_audit_ignores():
         pytest.skip(f"{H2_ADVISORY} is no longer ignored")
-    makefile = MAKEFILE_PATH.read_text(encoding="utf-8")
-    assert H2_TRACKING_ISSUE in makefile, (
+    assert H2_TRACKING_ISSUE in _cargo_audit_ignores()[H2_ADVISORY], (
         f"the {H2_ADVISORY} ignore must name its removal condition"
     )
 

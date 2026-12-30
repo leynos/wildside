@@ -839,6 +839,18 @@ make test
 enabled so `pnpm` is available locally and in CI, and it requires `cargo-audit`
 for the Rust dependency check.
 
+`make rust-audit` uses Node.js to validate
+`security/rust-audit-exceptions.json` before invoking Cargo. Each entry needs a
+unique RustSec `id`, a `package`, a non-blank `reason` and a `removeWhen`
+condition. Record the review date in `addedAt` and the last permitted UTC day in
+`expiresAt`, both as `YYYY-MM-DD`. The validator reuses the frontend expiry
+policy and emits one `--ignore` pair per reviewed advisory. Invalid or expired
+entries stop the audit before Cargo runs. An empty array permits no ignores.
+
+Before renewing, inspect `cargo audit --file Cargo.lock` without ignores and
+check the dependency path with `cargo tree --locked -i <crate>`. Remove
+obsolete entries and document why each remaining exception still applies.
+
 The example-data seed registry encodes the decimal UTF-8 representation of a
 seed using the EFF long word list from `diceware_wordlists`. Preserve the word
 order and byte-to-radix conversion when changing its dependencies: existing

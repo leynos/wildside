@@ -1,0 +1,34 @@
+[
+  {
+    "id": "RUSTSEC-2023-0071",
+    "package": "rsa",
+    "reason": "SQLx 0.8.6 locks rsa 0.9.10 through optional MySQL support. The workspace selects PostgreSQL and cargo tree --workspace --all-features -i rsa shows no active path.",
+    "removeWhen": "Remove when rsa leaves the lockfile or reaches 0.10.0. Reassess before enabling MySQL.",
+    "addedAt": "2026-12-29",
+    "expiresAt": "2027-01-12"
+  },
+  {
+    "id": "RUSTSEC-2026-0258",
+    "package": "h2",
+    "reason": "The hyper path uses 0.4.16. actix-http 3.22.0 still selects h2 0.3.27. The deployed server binds plaintext without TLS or h2c negotiation.",
+    "removeWhen": "Remove before enabling TLS or h2c, or when the Actix path drops affected h2 versions. See https://github.com/leynos/wildside/issues/472",
+    "addedAt": "2026-12-29",
+    "expiresAt": "2027-01-12"
+  },
+  {
+    "id": "RUSTSEC-2026-0459",
+    "package": "libsqlite3-sys",
+    "reason": "wildside-engine revision 2db6cbfb links libsqlite3-sys 0.30.1 through rusqlite 0.32.1. The backend calls ingest_osm_pbf_report and does not open SQLite databases.",
+    "removeWhen": "Remove before introducing SQLite persistence or when wildside-engine drops this dependency or selects libsqlite3-sys 0.39 or later. See https://github.com/leynos/wildside/issues/600",
+    "addedAt": "2026-12-29",
+    "expiresAt": "2027-01-12"
+  },
+  {
+    "id": "RUSTSEC-2026-0594",
+    "package": "cookie",
+    "reason": "actix-web 4.18.2 and the awc 3.8.2 test client use cookie 0.16.2. The private session cookie runs in a single server process with worker threads and no fork after nonce generator initialization.",
+    "removeWhen": "Remove before introducing a fork after initialization or when all paths drop affected cookie releases or move to 0.18.3 or later.",
+    "addedAt": "2026-12-29",
+    "expiresAt": "2027-01-12"
+  }
+]
