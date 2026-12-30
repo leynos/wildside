@@ -92,6 +92,7 @@ async fn upsert_persists_bundle_without_idempotency_key() -> TestResult {
     let user_id = resolve_owner_user_id(&payload)?;
     let expected_id = payload.id;
     let mut repo = MockOfflineBundleRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
 
     repo.expect_find_by_id().times(1).return_once(|_| Ok(None));
     repo.expect_save().times(1).return_once(|_| Ok(()));
@@ -123,6 +124,7 @@ async fn upsert_with_idempotency_stores_bundle_mutation_record() -> TestResult {
     >::hash_payload(&payload)?;
 
     let mut repo = MockOfflineBundleRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_by_id().times(1).return_once(|_| Ok(None));
     repo.expect_save().times(1).return_once(|_| Ok(()));
 
@@ -174,6 +176,7 @@ async fn upsert_rejects_existing_bundle_owned_by_different_user() -> TestResult 
     let existing_bundle = crate::domain::OfflineBundle::try_from(existing_payload)?;
 
     let mut repo = MockOfflineBundleRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_by_id()
         .times(1)
         .return_once(move |_| Ok(Some(existing_bundle)));
@@ -217,6 +220,7 @@ async fn upsert_returns_replayed_response_when_payload_matches() -> TestResult {
     };
 
     let mut repo = MockOfflineBundleRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_save().times(0);
 
     let mut idempotency_repo =
@@ -370,3 +374,6 @@ async fn idempotency_regression_paths(#[case] case: IdempotencyRegressionCase) -
 
 #[path = "offline_bundle_service_idempotency_tests.rs"]
 mod idempotency_tests;
+
+#[path = "offline_bundle_ownership_tests.rs"]
+mod ownership_tests;

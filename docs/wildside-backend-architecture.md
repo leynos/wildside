@@ -3238,3 +3238,8 @@ sequenceDiagram
 session and annotation repositories share the Diesel `owns_route` query,
 which only checks the route and user identifiers. Each repository retains
 its own connection and query error mapping.
+
+For offline manifests, `OfflineBundleCommandService` checks any supplied
+route through the same query before attempting idempotency replay. A
+manifest carries at most one route identifier. A region-only manifest
+requires no route lookup.

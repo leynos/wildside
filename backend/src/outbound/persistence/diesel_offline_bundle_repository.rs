@@ -192,6 +192,17 @@ impl<'a> OfflineBundleRowPayload<'a> {
 
 #[async_trait]
 impl OfflineBundleRepository for DieselOfflineBundleRepository {
+    async fn owns_route(
+        &self,
+        route_id: &Uuid,
+        user_id: &UserId,
+    ) -> Result<bool, OfflineBundleRepositoryError> {
+        let mut conn = self.pool.get().await.map_err(map_pool_error)?;
+        super::diesel_helpers::owns_route(&mut conn, route_id, user_id)
+            .await
+            .map_err(map_diesel_error)
+    }
+
     async fn find_by_id(
         &self,
         bundle_id: &Uuid,

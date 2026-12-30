@@ -433,3 +433,9 @@ the selector change and its upgrade step.
 The database-backed server accepts a walk session only for a route owned by
 the authenticated user. Missing, foreign and unowned routes return
 `404 Not Found` without recording a walk.
+
+## Offline route bundles
+
+Creating or refreshing a manifest that references a route requires ownership
+of that route. The database-backed server returns `404 Not Found` for missing,
+foreign or unowned routes. Region manifests without a route are unaffected.
