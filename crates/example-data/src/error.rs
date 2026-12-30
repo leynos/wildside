@@ -166,7 +166,11 @@ mod tests {
         "seed 'mossy-owl' already exists in registry"
     )]
     fn registry_error_formats_correctly(#[case] err: RegistryError, #[case] expected: &str) {
-        assert_eq!(err.to_string(), expected);
+        assert_eq!(
+            err.to_string(),
+            expected,
+            "the registry error must retain its diagnostic context"
+        );
     }
 
     #[rstest]
@@ -175,6 +179,10 @@ mod tests {
         "failed to generate valid display name after 100 attempts"
     )]
     fn generation_error_formats_correctly(#[case] err: GenerationError, #[case] expected: &str) {
-        assert_eq!(err.to_string(), expected);
+        assert_eq!(
+            err.to_string(),
+            expected,
+            "the error display must identify the invalid input"
+        );
     }
 }

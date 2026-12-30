@@ -203,15 +203,18 @@ mod tests {
 
         assert_eq!(
             page.links.self_,
-            "https://example.test/api/v1/users?role=admin&limit=50&cursor=current"
+            "https://example.test/api/v1/users?role=admin&limit=50&cursor=current",
+            "the self link must retain the filters and current cursor"
         );
         assert_eq!(
             page.links.next.as_deref(),
-            Some("https://example.test/api/v1/users?role=admin&limit=50&cursor=next-token")
+            Some("https://example.test/api/v1/users?role=admin&limit=50&cursor=next-token"),
+            "the next link must retain filters and advance the cursor"
         );
         assert_eq!(
             page.links.prev.as_deref(),
-            Some("https://example.test/api/v1/users?role=admin&limit=50&cursor=prev-token")
+            Some("https://example.test/api/v1/users?role=admin&limit=50&cursor=prev-token"),
+            "the previous link must retain filters and reverse the cursor"
         );
     }
 }

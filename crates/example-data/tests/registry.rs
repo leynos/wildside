@@ -39,10 +39,26 @@ fn registry_fixture() -> SeedRegistry {
 fn parses_valid_registry(registry_fixture: SeedRegistry) {
     let registry = registry_fixture;
 
-    assert_eq!(registry.version(), 1);
-    assert_eq!(registry.interest_theme_ids().len(), 2);
-    assert_eq!(registry.safety_toggle_ids().len(), 1);
-    assert_eq!(registry.seeds().len(), 2);
+    assert_eq!(
+        registry.version(),
+        1,
+        "the fixture uses registry format version one"
+    );
+    assert_eq!(
+        registry.interest_theme_ids().len(),
+        2,
+        "both interest themes must survive parsing"
+    );
+    assert_eq!(
+        registry.safety_toggle_ids().len(),
+        1,
+        "retain the sole safety toggle"
+    );
+    assert_eq!(
+        registry.seeds().len(),
+        2,
+        "both seed entries must survive parsing"
+    );
 }
 
 #[rstest]
@@ -50,9 +66,17 @@ fn finds_seed_by_name(registry_fixture: SeedRegistry) {
     let registry = registry_fixture;
     let seed = registry.find_seed("mossy-owl").expect("seed found");
 
-    assert_eq!(seed.name(), "mossy-owl");
-    assert_eq!(seed.seed(), 2026);
-    assert_eq!(seed.user_count(), 12);
+    assert_eq!(
+        seed.name(),
+        "mossy-owl",
+        "resolve the requested seed by name"
+    );
+    assert_eq!(seed.seed(), 2026, "return the registered seed value");
+    assert_eq!(
+        seed.user_count(),
+        12,
+        "retain the requested population size"
+    );
 }
 
 #[rstest]
@@ -64,7 +88,8 @@ fn returns_error_for_unknown_seed(registry_fixture: SeedRegistry) {
         result,
         Err(RegistryError::SeedNotFound {
             name: "unknown".to_owned()
-        })
+        }),
+        "report the missing seed by name"
     );
 }
 
@@ -76,7 +101,10 @@ fn returns_error_for_unknown_seed(registry_fixture: SeedRegistry) {
 )]
 fn rejects_json_with_parse_error(#[case] json: &str) {
     let result = SeedRegistry::from_json(json);
-    assert!(matches!(result, Err(RegistryError::ParseError { .. })));
+    assert!(
+        matches!(result, Err(RegistryError::ParseError { .. })),
+        "invalid JSON must be classified as a parse failure"
+    );
 }
 
 /// Tests that check exact error variants.
@@ -99,7 +127,11 @@ fn rejects_json_with_parse_error(#[case] json: &str) {
 )]
 fn rejects_invalid_registry(#[case] json: &str, #[case] expected: RegistryError) {
     let result = SeedRegistry::from_json(json);
-    assert_eq!(result, Err(expected));
+    assert_eq!(
+        result,
+        Err(expected),
+        "return the specific registry validation error"
+    );
 }
 
 #[rstest]
@@ -110,7 +142,7 @@ fn accepts_valid_uuid_formats(#[case] uuid_str: &str) {
         r#"{{"version": 1, "interestThemeIds": ["{uuid_str}"], "safetyToggleIds": [], "seeds": [{{"name": "a", "seed": 1, "userCount": 1}}]}}"#
     );
     let result = SeedRegistry::from_json(&json);
-    assert!(result.is_ok());
+    assert!(result.is_ok(), "accept the valid UUID {uuid_str}");
 }
 
 #[rstest]
@@ -118,9 +150,9 @@ fn seed_definition_getters_work(registry_fixture: SeedRegistry) {
     let registry = registry_fixture;
     let seed = registry.find_seed("snowy-penguin").expect("seed found");
 
-    assert_eq!(seed.name(), "snowy-penguin");
-    assert_eq!(seed.seed(), 1234);
-    assert_eq!(seed.user_count(), 5);
+    assert_eq!(seed.name(), "snowy-penguin", "preserve the seed name");
+    assert_eq!(seed.seed(), 1234, "preserve the numeric seed");
+    assert_eq!(seed.user_count(), 5, "preserve the user count");
 }
 
 #[rstest]
@@ -130,8 +162,15 @@ fn append_seed_adds_new_seed(registry_fixture: SeedRegistry) {
 
     let updated = registry.append_seed(new_seed).expect("append seed");
 
-    assert_eq!(updated.seeds().len(), 3);
-    assert!(updated.find_seed("autumn-breeze").is_ok());
+    assert_eq!(
+        updated.seeds().len(),
+        3,
+        "appending a seed must grow the registry by one"
+    );
+    assert!(
+        updated.find_seed("autumn-breeze").is_ok(),
+        "the appended seed must be discoverable"
+    );
 }
 
 #[rstest]
@@ -145,7 +184,8 @@ fn append_seed_rejects_duplicate_name(registry_fixture: SeedRegistry) {
         result,
         Err(RegistryError::DuplicateSeedName {
             name: "mossy-owl".to_owned()
-        })
+        }),
+        "reject a duplicate with its original name"
     );
 }
 
@@ -156,7 +196,10 @@ fn serializes_registry_to_pretty_json(registry_fixture: SeedRegistry) {
     let json = registry.to_json_pretty().expect("serialize registry");
     let round_trip = SeedRegistry::from_json(&json).expect("round trip");
 
-    assert_eq!(registry, round_trip);
+    assert_eq!(
+        registry, round_trip,
+        "round trips must preserve every registry field"
+    );
 }
 
 #[rstest]
@@ -171,7 +214,10 @@ fn writes_registry_to_file(registry_fixture: SeedRegistry) {
         .expect("write registry file");
 
     let round_trip = SeedRegistry::from_file(&dir, file_name).expect("load registry");
-    assert_eq!(registry, round_trip);
+    assert_eq!(
+        registry, round_trip,
+        "persisted registries must reload without data loss"
+    );
 
     cleanup_path(&path).expect("cleanup temp dir");
 }
@@ -224,5 +270,8 @@ fn assert_directory_path_error<T: std::fmt::Debug>(
             message: "registry path must be a file".to_owned(),
         },
     };
-    assert_eq!(err, expected);
+    assert_eq!(
+        err, expected,
+        "report the correct path operation on failure"
+    );
 }

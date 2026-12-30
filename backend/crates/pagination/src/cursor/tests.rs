@@ -29,7 +29,10 @@ fn cursor_round_trips_through_opaque_token() {
     let encoded = cursor.encode().expect("cursor encoding should succeed");
     let decoded = Cursor::<FixtureKey>::decode(&encoded).expect("cursor decoding should succeed");
 
-    assert_eq!(decoded, cursor);
+    assert_eq!(
+        decoded, cursor,
+        "the encoded cursor must preserve the composite key"
+    );
 }
 
 proptest! {
@@ -52,7 +55,7 @@ proptest! {
         let decoded = Cursor::<FixtureKey>::decode(&encoded)
             .expect("cursor decoding should succeed");
 
-        assert_eq!(decoded, cursor);
+        assert_eq!(decoded, cursor, "round trips must preserve arbitrary keys and directions");
     }
 }
 
@@ -60,7 +63,10 @@ proptest! {
 fn invalid_base64_cursor_fails_decode() {
     let result = Cursor::<FixtureKey>::decode("!!!");
 
-    assert!(matches!(result, Err(CursorError::InvalidBase64 { .. })));
+    assert!(
+        matches!(result, Err(CursorError::InvalidBase64 { .. })),
+        "invalid base64 must fail before JSON decoding"
+    );
 }
 
 #[test]
@@ -75,7 +81,10 @@ fn padded_base64_cursor_decodes_successfully() {
     let decoded =
         Cursor::<FixtureKey>::decode(&encoded).expect("padded cursor decoding should succeed");
 
-    assert_eq!(decoded, cursor);
+    assert_eq!(
+        decoded, cursor,
+        "legacy padded tokens must retain their key"
+    );
 }
 
 proptest! {
@@ -99,8 +108,8 @@ proptest! {
         let from_unpadded = Cursor::<FixtureKey>::decode(&unpadded)
             .expect("unpadded cursor decoding should succeed");
 
-        assert_eq!(from_padded, from_unpadded);
-        assert_eq!(from_padded, cursor);
+        assert_eq!(from_padded, from_unpadded, "padding must not change the decoded value");
+        assert_eq!(from_padded, cursor, "padded tokens must recover the original cursor");
     }
 }
 
@@ -111,7 +120,10 @@ fn structurally_invalid_json_cursor_fails_decode() {
 
     let result = Cursor::<FixtureKey>::decode(&invalid_payload);
 
-    assert!(matches!(result, Err(CursorError::Deserialize { .. })));
+    assert!(
+        matches!(result, Err(CursorError::Deserialize { .. })),
+        "a malformed payload must report a deserialization error"
+    );
 }
 
 #[rstest]
@@ -128,8 +140,16 @@ fn direction_round_trips_through_encoding(#[case] direction: Direction) {
     let encoded = cursor.encode().expect("encoding succeeds");
     let decoded = Cursor::<FixtureKey>::decode(&encoded).expect("decoding succeeds");
 
-    assert_eq!(decoded.direction(), direction);
-    assert_eq!(decoded.key(), cursor.key());
+    assert_eq!(
+        decoded.direction(),
+        direction,
+        "encoding must retain the requested direction"
+    );
+    assert_eq!(
+        decoded.key(),
+        cursor.key(),
+        "the cursor key must survive direction encoding"
+    );
 }
 
 #[test]
@@ -139,7 +159,11 @@ fn cursor_without_direction_defaults_to_next() {
 
     let decoded = Cursor::<FixtureKey>::decode(&encoded).expect("decoding succeeds");
 
-    assert_eq!(decoded.direction(), Direction::Next);
+    assert_eq!(
+        decoded.direction(),
+        Direction::Next,
+        "legacy tokens without a direction must advance"
+    );
 }
 
 #[rstest]
@@ -163,7 +187,10 @@ fn new_cursor_includes_direction_in_json(#[case] direction: Direction, #[case] e
         .get("dir")
         .and_then(|v| v.as_str())
         .expect("dir field should exist and be a string");
-    assert_eq!(dir_value, expected);
+    assert_eq!(
+        dir_value, expected,
+        "the wire direction must use its documented spelling"
+    );
 }
 
 #[rstest]
@@ -207,10 +234,13 @@ fn unsupported_direction_value_returns_unsupported_direction_error(
 
     let result = Cursor::<FixtureKey>::decode(&encoded);
 
-    assert!(matches!(
-        result,
-        Err(CursorError::UnsupportedDirection { direction }) if direction == expected_direction
-    ));
+    assert!(
+        matches!(
+            result,
+            Err(CursorError::UnsupportedDirection { direction }) if direction == expected_direction
+        ),
+        "unsupported directions must identify the offending value"
+    );
 }
 
 #[rstest]
@@ -225,8 +255,14 @@ fn into_parts_returns_key_and_direction(#[case] direction: Direction) {
 
     let (returned_key, returned_dir) = cursor.into_parts();
 
-    assert_eq!(returned_key, key);
-    assert_eq!(returned_dir, direction);
+    assert_eq!(
+        returned_key, key,
+        "decomposition must return the original key"
+    );
+    assert_eq!(
+        returned_dir, direction,
+        "decomposition must preserve traversal direction"
+    );
 }
 
 #[test]
@@ -236,7 +272,11 @@ fn cursor_new_uses_next_direction() {
         id: "test-id".to_owned(),
     });
 
-    assert_eq!(cursor.direction(), Direction::Next);
+    assert_eq!(
+        cursor.direction(),
+        Direction::Next,
+        "a new cursor must advance by default"
+    );
 }
 
 #[test]
@@ -256,5 +296,8 @@ fn encode_returns_serialize_error_when_key_cannot_be_serialized() {
     let Err(CursorError::Serialize { message }) = cursor.encode() else {
         panic!("expected Serialize error")
     };
-    assert!(message.contains("fail"));
+    assert!(
+        message.contains("fail"),
+        "serialization failure must preserve its cause"
+    );
 }

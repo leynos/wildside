@@ -204,11 +204,19 @@ fn parsing_succeeds(world: &World) {
 #[then("the registry contains the expected seed definitions")]
 fn the_registry_contains_the_expected_seed_definitions(world: &World) {
     let registry = world.registry();
-    assert_eq!(registry.seeds().len(), 1);
+    assert_eq!(
+        registry.seeds().len(),
+        1,
+        "the example registry contains exactly one seed"
+    );
     let seed = registry.find_seed("test-seed").expect("seed should exist");
-    assert_eq!(seed.name(), "test-seed");
-    assert_eq!(seed.seed(), 42);
-    assert_eq!(seed.user_count(), 5);
+    assert_eq!(
+        seed.name(),
+        "test-seed",
+        "the example name must survive parsing"
+    );
+    assert_eq!(seed.seed(), 42, "the example seed must survive parsing");
+    assert_eq!(seed.user_count(), 5, "the example must request five users");
 }
 
 #[then("both generations produce identical users")]

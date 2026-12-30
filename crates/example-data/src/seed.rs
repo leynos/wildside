@@ -64,15 +64,25 @@ mod tests {
 
     #[test]
     fn unit_system_seed_defaults_to_metric() {
-        assert_eq!(UnitSystemSeed::default(), UnitSystemSeed::Metric);
+        assert_eq!(
+            UnitSystemSeed::default(),
+            UnitSystemSeed::Metric,
+            "new users default to metric units"
+        );
     }
 
     #[test]
     fn unit_system_seed_serializes_lowercase() {
         let metric = serde_json::to_string(&UnitSystemSeed::Metric).expect("serialize");
         let imperial = serde_json::to_string(&UnitSystemSeed::Imperial).expect("serialize");
-        assert_eq!(metric, "\"metric\"");
-        assert_eq!(imperial, "\"imperial\"");
+        assert_eq!(
+            metric, "\"metric\"",
+            "metric units must use the lowercase wire spelling"
+        );
+        assert_eq!(
+            imperial, "\"imperial\"",
+            "imperial units must use the lowercase wire spelling"
+        );
     }
 
     #[test]
@@ -85,9 +95,21 @@ mod tests {
             unit_system: UnitSystemSeed::Metric,
         };
         let json = serde_json::to_string(&user).expect("serialize");
-        assert!(json.contains("displayName"));
-        assert!(json.contains("interestThemeIds"));
-        assert!(json.contains("safetyToggleIds"));
-        assert!(json.contains("unitSystem"));
+        assert!(
+            json.contains("displayName"),
+            "serialize the display name in camel case"
+        );
+        assert!(
+            json.contains("interestThemeIds"),
+            "serialize interest identifiers in camel case"
+        );
+        assert!(
+            json.contains("safetyToggleIds"),
+            "serialize safety identifiers in camel case"
+        );
+        assert!(
+            json.contains("unitSystem"),
+            "serialize the unit system in camel case"
+        );
     }
 }

@@ -350,6 +350,10 @@ fn generated_seed_names_preserve_the_existing_encoding() {
             "ability-sharper-edging-harmony-backspace-pulverize-grime-blinks-apple-gorged-privacy-acre-untaken",
         ),
     ] {
-        assert_eq!(seed_name_for_seed(seed).expect("seed name"), expected);
+        assert_eq!(
+            seed_name_for_seed(seed).expect("seed name"),
+            expected,
+            "preserve the established registry name for seed {seed}"
+        );
     }
 }

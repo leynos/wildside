@@ -15,6 +15,7 @@ allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
 blanket_clippy_restriction_lints = "deny"
 disallowed_methods = "deny"
+missing_assert_message = "deny"
 needless_pass_by_value = "deny"
 implicit_hasher = "deny"
 
@@ -70,6 +71,9 @@ error_impl_error = "deny"
 result_large_err = "deny"
 
 [workspace.lints.rust]
+# Register verification and Dylint hooks. The Netsuke runtime is not linked.
+# Deny unknown configurations even outside the warning-strict CI gates.
+unexpected_cfgs = { level = "deny", check-cfg = ['cfg(kani)', 'cfg(dylint_lib, values(any()))'] }
 unknown_lints = "deny"
 renamed_and_removed_lints = "deny"
 missing_docs = "deny"
