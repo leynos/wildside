@@ -39,9 +39,6 @@ jobs:
       # mutant, matching the workspace-wide `make test-rust` baseline
       # (crates such as pagination are exercised by backend's tests).
       extra-args: "--all-features --test-workspace=true"
-      # The diagram renderer's tests run merman-cli, installed as ci.yml does.
-      setup-commands: |
-        cargo binstall --no-confirm --locked merman-cli@0.7.0
       # Pin the embedded PostgreSQL version so postgresql_archive skips
       # its unauthenticated release-listing query, which is rate-limited
       # from shared runner IPs (mirrors the ci job's Rust tests env;
@@ -70,6 +67,8 @@ jobs:
         echo "PG_PASSWORD=wildside_embedded_test" >> "$GITHUB_ENV"
         GITHUB_TOKEN="${{ github.token }}" make prepare-pg-worker
         echo "PG_EMBEDDED_WORKER=${GITHUB_WORKSPACE}/target/pg_worker" >> "$GITHUB_ENV"
+        # The diagram renderer's tests run merman-cli, installed as ci.yml does.
+        cargo binstall --no-confirm --locked merman-cli@0.7.0
 
   # Raise an issue when a scheduled run fails, and comment on that issue while
   # it stays open. Only failed runs join the concurrency group: GitHub cancels
