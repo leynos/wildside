@@ -25,9 +25,6 @@ env:
   # Tool pins. Every entry is a prebuilt, version-pinned distribution and
   # every entry feeds the shared tool cache key, so bumping one here
   # invalidates the archive that holds it.
-  ACTIONLINT_VERSION: '1.7.12'
-  ACTIONLINT_SHA256_X64: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'
-  ACTIONLINT_SHA256_ARM64: '325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6'
   ACTION_VALIDATOR_VERSION: '0.6.0'
   BUN_VERSION: '1.2.21'
   CARGO_AUDIT_VERSION: '0.22.1'
@@ -42,7 +39,6 @@ env:
   # runs. The pinned install-whitaker action carries 0.2.12's digests, so no
   # digest is supplied here.
   WHITAKER_INSTALLER_VERSION: '0.2.12'
-  YAMLLINT_VERSION: '1.35.1'
 
 # Default GITHUB_TOKEN to no access; each job re-grants only what it needs.
 # All jobs only read repository contents. The token is granted to steps for
@@ -122,7 +118,6 @@ jobs:
           # that marker from an older key would silently keep a binary whose
           # digest no longer matches the pin.
           TOOL_PINS: >-
-            actionlint=${{ env.ACTIONLINT_VERSION }}
             action-validator=${{ env.ACTION_VALIDATOR_VERSION }}
             bun=${{ env.BUN_VERSION }}
             cargo-audit=${{ env.CARGO_AUDIT_VERSION }}
@@ -131,7 +126,6 @@ jobs:
             nixie=${{ env.NIXIE_VERSION }}
             uv=${{ env.UV_VERSION }}
             whitaker-installer=${{ env.WHITAKER_INSTALLER_VERSION }}
-            yamllint=${{ env.YAMLLINT_VERSION }}
           # The Makefile pins every `uv tool run` version, so its digest owns
           # the repository-local uv layers, and dylint.toml selects the
           # Whitaker suite the installer materializes.
@@ -186,7 +180,7 @@ jobs:
             printf 'PG_EMBEDDED_CACHE_KEY=pg-embedded-v1-%s-%s\n' \
               "$scope" "$PG_VERSION"
           } >>"$GITHUB_ENV"
-          # uv shims and the downloaded actionlint land here. The runner
+          # uv shims land here. The runner
           # images already carry it, but making it explicit keeps the
           # installers' executable probes honest on any image that does not.
           printf '%s\n' "${HOME}/.local/bin" >>"$GITHUB_PATH"
@@ -355,19 +349,10 @@ jobs:
         with:
           version: v3.15.0
 
-      - name: Install yamllint
-        run: |
-          set -euo pipefail
-          # Compare the whole version field: a substring match would accept
-          # 1.35.10 for a 1.35.1 pin.
-          installed_version() {
-            yamllint --version 2>/dev/null | awk 'NR == 1 { print $NF }'
-          }
-          if [ "$(installed_version)" != "$YAMLLINT_VERSION" ]; then
-            uv tool install "yamllint==${YAMLLINT_VERSION}"
-          fi
-          test "$(installed_version)" = "$YAMLLINT_VERSION"
-          yamllint --version
+      # Pinned yamllint, actionlint and shellcheck. The action owns their
+      # versions and digests, and needs uv.
+      - name: Install YAML lint tools
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@0eabb6bc07148981de5da395e30cd78d83f5c7c2
 
       - name: Install workflow linters
         run: |
@@ -388,35 +373,6 @@ jobs:
             printf '%s\n' "$ACTION_VALIDATOR_VERSION" >"$validator_marker"
           fi
           command -v action-validator
-
-          # actionlint prints "v<version>" on its first line; compare the
-          # whole field so 1.7.120 cannot satisfy a 1.7.12 pin.
-          actionlint_version() {
-            actionlint --version 2>/dev/null | awk 'NR == 1 { sub(/^v/, ""); print }'
-          }
-          if [ "$(actionlint_version)" != "$ACTIONLINT_VERSION" ]; then
-            case "${RUNNER_ARCH:-}" in
-              X64) platform=linux_amd64; expected_sha="$ACTIONLINT_SHA256_X64" ;;
-              ARM64) platform=linux_arm64; expected_sha="$ACTIONLINT_SHA256_ARM64" ;;
-              *) echo "unsupported runner architecture: ${RUNNER_ARCH:-}" >&2; exit 1 ;;
-            esac
-            archive="actionlint_${ACTIONLINT_VERSION}_${platform}.tar.gz"
-            staging="$(mktemp -d)"
-            trap 'rm -rf -- "$staging"' EXIT
-            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-all-errors \
-              "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}" \
-              -o "${staging}/${archive}"
-            actual_sha="$(sha256sum "${staging}/${archive}" | awk '{print $1}')"
-            if [ "$actual_sha" != "$expected_sha" ]; then
-              echo "actionlint digest mismatch: expected ${expected_sha}, got ${actual_sha}" >&2
-              exit 1
-            fi
-            tar -xzf "${staging}/${archive}" -C "$staging" actionlint
-            mkdir -p "${HOME}/.local/bin"
-            install -m 0755 "${staging}/actionlint" "${HOME}/.local/bin/actionlint"
-          fi
-          test "$(actionlint_version)" = "$ACTIONLINT_VERSION"
-          actionlint --version
 
       - name: Helm lint
         run: helm lint --strict ./deploy/charts/wildside
