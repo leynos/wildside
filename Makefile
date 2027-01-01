@@ -278,7 +278,7 @@ fmt-python:
 	$(RUFF) format
 	$(RUFF) check --select I --fix
 
-lint: workspace-sync
+lint: workspace-sync yamllint-tracked actionlint
 	$(MAKE) lint-rust
 	$(MAKE) lint-architecture
 	$(MAKE) lint-frontend
@@ -655,3 +655,16 @@ yamllint:
 	$(call ensure_tool,helm)
 	$(call ensure_tool,uv)
 	set -o pipefail; helm template wildside ./deploy/charts/wildside --kube-version $(KUBE_VERSION) | uvx --from "yamllint==$(YAMLLINT_VERSION)" yamllint -f parsable -
+
+YAMLLINT := uvx --from "yamllint==$(YAMLLINT_VERSION)" yamllint
+ACTIONLINT ?= actionlint
+
+# Every tracked YAML file; the `yamllint` target above checks rendered Helm
+# manifests. `.yamllint.yml` resolves its base against the working directory.
+.PHONY: yamllint-tracked actionlint
+yamllint-tracked:
+	git ls-files --cached -- '*.yml' '*.yaml' >/dev/null
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --
+
+actionlint:
+	$(ACTIONLINT)

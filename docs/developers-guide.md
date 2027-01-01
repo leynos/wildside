@@ -3521,3 +3521,9 @@ values and immutable fixtures without adding ordinary bare-word exceptions.
 
 Continuous integration installs Nixie 1.1.0 and Merman CLI 0.7.0 before
 validating the repository's Mermaid diagrams with `make nixie`.
+
+## YAML and workflow linting
+
+`make lint` runs `make yamllint-tracked`, which lints every tracked YAML file
+strictly, and `make actionlint`. `make yamllint` still checks the rendered Helm
+manifests. `.yamllint.yml` extends the estate base in `.yamllint-estate.yml`.
