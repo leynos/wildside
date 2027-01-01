@@ -56,7 +56,7 @@ jobs:
       ${{ (vars.UBICLOUD_RUNNERS == 'off'
       || github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-4' }}
+      && 'ubuntu-24.04' || 'ubicloud-standard-4' }}
     # Four vCPU, not eight, on measurement. Sampled every 10 s on 2026-10-17
     # (https://github.com/leynos/wildside/actions/runs/39038438142), a warm
     # run (99.78% sccache hits) took 21m03s on `ubicloud-standard-4` at 1.41
@@ -662,7 +662,7 @@ jobs:
       ${{ (vars.UBICLOUD_RUNNERS == 'off'
       || github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-4' }}
+      && 'ubuntu-24.04' || 'ubicloud-standard-4' }}
     # Above the 5,400 s cargo watchdog below plus the work either side of
     # the coverage step, which reached 59 s here and 522 s on the trunk
     # lane. At 90 minutes the ceiling equalled the watchdog exactly, so a

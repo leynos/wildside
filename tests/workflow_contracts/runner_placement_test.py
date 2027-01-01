@@ -46,17 +46,13 @@ DEPENDABOT_FIELD: typ.Final[str] = (
 #: The exact condition under which a pull request takes the hosted arm.
 HOSTED_CONDITION: typ.Final[str] = f"({FORK_FIELD} || {DEPENDABOT_FIELD})"
 
-#: The runner a fork falls back to. GitHub-hosted minutes are free on a
-#: public repository, so the fallback costs nothing beyond its wall clock.
-FORK_RUNNER: typ.Final[str] = "ubuntu-latest"
-
 #: How an Ubicloud label is recognized, wherever it appears.
 UBICLOUD_PREFIX: typ.Final[str] = "ubicloud-"
 
 #: The whole `runs-on` value, parsed rather than matched. Every part is
 #: captured: a contract that searched for the fork field as a substring
 #: would pass on an expression that named it and then ignored it, and one
-#: that searched for `ubuntu-latest` would pass with the two arms swapped.
+#: that searched for a hosted label would pass with the two arms swapped.
 _FALLBACK = re.compile(
     r"^\$\{\{\s*(?P<condition>[A-Za-z0-9_.]+|\(.+?\))\s*"
     r"&&\s*'(?P<fork>[^']*)'\s*"
@@ -201,7 +197,7 @@ def test_a_paid_lane_a_fork_can_reach_falls_back_to_a_hosted_runner(
         f"{parsed['condition']!r}; only {HOSTED_CONDITION} distinguishes a fork's "
         f"pull request from every other event"
     )
-    assert parsed["fork"] == FORK_RUNNER, (
+    assert parsed["fork"] in inv.GITHUB_HOSTED_LABELS, (
         f"{filename} job {job_id!r} sends a fork to {parsed['fork']!r}, which "
         f"is not the hosted runner a fork can actually obtain"
     )

@@ -295,8 +295,11 @@ managed one for everything else:
 runs-on: >-
   ${{ (github.event.pull_request.head.repo.fork
   || github.event.pull_request.user.login == 'dependabot[bot]')
-  && 'ubuntu-latest' || 'ubicloud-standard-4' }}
+  && 'ubuntu-24.04' || 'ubicloud-standard-4' }}
 ```
+
+The hosted arm is `ubuntu-24.04`, not `ubuntu-latest`, because these lanes run
+embedded PostgreSQL, which needs `libxml2.so.2`.
 
 The Dependabot test reads the pull request's author, not `github.actor`,
 because the actor is whoever triggered the run, so a person pushing to a
@@ -454,8 +457,8 @@ PR 523) with three inputs and an id:
 - `expect-cache`: `any` for the two `ci.yml` jobs, which have a fork arm on a
   GitHub-hosted runner, and for `coverage-main.yml`'s `coverage-upload`, which
   runs only on a hosted runner where `ubicloud` would fail closed; and
-  `ubicloud` for its `coverage-warmup`, which runs only on the managed runner
-  and fails if the proxy is missing;
+  `ubicloud` for its `coverage-warmup`, which fails if the managed runner's
+  proxy is missing, and `any` there too while `UBICLOUD_RUNNERS` is `off`;
 - `use-sccache` left at its default of `true`;
 - `id: setup-rust`, which the statistics step reads outputs through.
 
