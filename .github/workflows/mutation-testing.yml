@@ -18,7 +18,7 @@ jobs:
     permissions:
       contents: read
       id-token: write  # OIDC workflow-source resolution
-    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@cf35217c1372ad9ab76a841fb642b84ee3b98da7
     with:
       # `allow-no-mutants` is left at the action's default of false, so a
       # run that reaches cargo-mutants and enumerates nothing fails rather
@@ -59,6 +59,9 @@ jobs:
       # `setup-rust` exports `RUSTFLAGS=-D warnings`, which displaces the
       # configuration's `rustflags`, so the first command restores the complete
       # value for cargo-mutants.
+      # Embedded PostgreSQL 16.10.0 needs libxml2.so.2, which Ubuntu 26.04
+      # (ubuntu-latest) no longer provides.
+      runner: ubuntu-24.04
       install-mold: 'true'
       setup-commands: |
         echo "RUSTFLAGS=-D warnings -Zthreads=8 -Clink-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
@@ -86,7 +89,7 @@ jobs:
       group: report-failure-mutation-testing
       cancel-in-progress: false
     steps:
-      - uses: leynos/shared-actions/.github/actions/report-scheduled-failure@705e71b7d83d14971184cd0184cc3e3eccf904b6
+      - uses: leynos/shared-actions/.github/actions/report-scheduled-failure@cf35217c1372ad9ab76a841fb642b84ee3b98da7
         with:
           lane: mutation-testing
           needs: ${{ toJSON(needs) }}
