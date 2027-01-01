@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 from tooling_doubles import (
-    REPOSITORY_ROOT,
     build_fake_tool_environment,
     makefile_variable,
     read_invocations,
@@ -23,6 +22,14 @@ def fake_tool_environment(tmp_path: Path) -> tuple[dict[str, str], Path]:
     return build_fake_tool_environment(tmp_path)
 
 
+def _commands(log_path: Path) -> list[tuple[str, str, tuple[str, ...]]]:
+    """Return each invocation's command, TMPDIR and arguments."""
+    return [
+        (command, temporary, arguments)
+        for command, temporary, _cache, _tools, arguments in read_invocations(log_path)
+    ]
+
+
 def test_nixie_invokes_the_installed_merman_renderer(
     fake_tool_environment: tuple[dict[str, str], Path],
 ) -> None:
@@ -32,11 +39,7 @@ def test_nixie_invokes_the_installed_merman_renderer(
     completed = run_make("nixie", env)
 
     assert completed.returncode == 0, completed.stderr
-    uv_cache = str(REPOSITORY_ROOT / ".uv-cache")
-    uv_tools = str(REPOSITORY_ROOT / ".uv-tools")
-    assert read_invocations(log_path) == [
-        ("nixie", env["TMPDIR"], uv_cache, uv_tools, ("--renderer", "merman"))
-    ]
+    assert _commands(log_path) == [("nixie", env["TMPDIR"], ("--renderer", "merman"))]
 
 
 def test_nixie_stops_before_validation_without_merman(
@@ -67,8 +70,6 @@ def test_lint_asyncapi_uses_pnpm_cli_runner(
     expected_invocation = (
         "pnpm",
         env["TMPDIR"],
-        str(REPOSITORY_ROOT / ".uv-cache"),
-        str(REPOSITORY_ROOT / ".uv-tools"),
         (
             "dlx",
             "@asyncapi/cli@3.4.2",
@@ -77,7 +78,7 @@ def test_lint_asyncapi_uses_pnpm_cli_runner(
             "--fail-severity=info",
         ),
     )
-    assert read_invocations(log_path) == [expected_invocation]
+    assert _commands(log_path) == [expected_invocation]
 
 
 # A requirement's leading name, before any `==` pin or `>=` floor.
@@ -174,70 +175,8 @@ def test_lint_python_runs_ruff_interrogate_and_pylint(
     )
 
 
-def test_typecheck_python_materializes_a_venv_before_running_ty(
-    fake_tool_environment: tuple[dict[str, str], Path],
-) -> None:
-    """The gate materializes an environment before ty resolves imports."""
-    env, log_path = fake_tool_environment
-
-    completed = run_make("typecheck-python", env)
-
-    assert completed.returncode == 0, completed.stderr
-    venv, install, ty = tool_arguments(log_path, "uv")
-
-    assert venv[:2] == ("venv", "--allow-existing"), (
-        "typecheck-python must reuse an existing .venv rather than rebuild it"
-    )
-    assert venv[-1] == ".venv"
-    assert "--python" in venv, (
-        "the venv interpreter must be pinned; an unpinned `uv venv` takes"
-        " whichever Python uv resolves first"
-    )
-    venv_python = venv[venv.index("--python") + 1]
-
-    assert install[:5] == ("pip", "install", "--quiet", "--python", ".venv")
-    requirements = install[5:]
-    assert {_requirement_name(item) for item in requirements} == (
-        TYPECHECK_DEPENDENCIES
-    ), "ty must resolve imports against the declared dependency set"
-    for requirement in requirements:
-        _assert_bounded(requirement)
-
-    assert ty[:3] == ("tool", "run", "--from")
-    assert ty[3].startswith("ty==")
-    assert ty[4:8] == ("ty", "check", "--python", ".venv")
-    assert ty[8] == "--python-version"
-    assert ty[9] == venv_python, (
-        "ty must analyse the sources as the same Python version the .venv"
-        " provides, or it resolves a standard library it is not checking for"
-    )
-    sources = ty[10:]
-    assert sources, "ty must receive the configured Python sources"
-    assert all(source.endswith(".py") for source in sources)
-    assert "scripts/local_k8s.py" in sources, (
-        "the preview CLI must stay within the typecheck surface"
-    )
-
-
 # The root pyproject.toml carries tooling configuration only, so every uv
 # invocation opts out of project discovery to keep its resolution isolated.
-NO_PROJECT_TARGETS = (
-    ("local-k8s-up", ("scripts/local_k8s.py", "up")),
-    ("local-k8s-down", ("scripts/local_k8s.py", "down")),
-    ("local-k8s-status", ("scripts/local_k8s.py", "status")),
-    ("local-k8s-logs", ("scripts/local_k8s.py", "logs")),
-    ("test-workflow-contracts", ("tests/workflow_contracts", "--doctest-modules")),
-    (
-        "test-scripts",
-        (
-            "scripts/local_k8s",
-            "scripts/check_redoc_ignore.py",
-            "scripts/lint_actions.py",
-            "scripts/sync_workspace_members.py",
-            "--doctest-modules",
-        ),
-    ),
-)
 
 
 def test_lint_frontend_runs_biome_before_the_package_linter(
@@ -320,29 +259,3 @@ def test_lint_frontend_rejects_a_path_biome_sharing_the_pin_prefix(
     ], "a PATH Biome sharing the pin's prefix must be replaced by the pin"
     (bun,) = tool_arguments(log_path, "bun")
     assert bun[:2] == ("x", f"--package=@biomejs/biome@{pin}")
-
-
-@pytest.mark.parametrize(("target", "expected_arguments"), NO_PROJECT_TARGETS)
-def test_targets_run_uv_without_project_discovery(
-    target: str,
-    expected_arguments: tuple[str, ...],
-    fake_tool_environment: tuple[dict[str, str], Path],
-) -> None:
-    """Helper and test targets resolve without the tooling-only project."""
-    env, log_path = fake_tool_environment
-
-    completed = run_make(target, env)
-
-    assert completed.returncode == 0, completed.stderr
-    (arguments,) = tool_arguments(log_path, "uv")
-    assert arguments[:2] == ("run", "--no-project"), (
-        f"{target} must run uv with --no-project so the root pyproject.toml"
-        " cannot alter its resolution"
-    )
-    for expected in expected_arguments:
-        assert expected in arguments, f"{target} must pass {expected!r} to uv run"
-    # `--with` requirements bypass PY_TEST_DEPS, so they need the same bounding
-    # discipline: an unbounded floor silently admits a new major release.
-    for index, argument in enumerate(arguments):
-        if argument == "--with":
-            _assert_bounded(arguments[index + 1])

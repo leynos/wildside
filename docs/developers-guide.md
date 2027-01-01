@@ -410,8 +410,9 @@ compiles from source is a policy failure, not a fallback.
   which downloads a digest-verified release. Nixie and Merman come from the
   same repository's `install-nixie` action.
 - yamllint, actionlint and shellcheck come from `leynos/shared-actions`'
-  `install-yaml-lint` action, which pins their versions and verifies the release
-  digests. The Makefile's `YAMLLINT_VERSION` must match its yamllint pin.
+  `install-yaml-lint` action, which pins their versions and verifies the
+  release digests. The Makefile's `YAMLLINT_VERSION` must match its yamllint
+  pin.
 - Global Bun and uv installs name an exact version. Note that the published
   `action-validator` command is the `@action-validator/cli` package; the
   unscoped `action-validator` package on npm is an unrelated project that ships

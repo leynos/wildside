@@ -33,7 +33,13 @@ def _run_interrogate(
     fake_bin.mkdir()
     uv = fake_bin / "uv"
     uv.write_text(
-        f"#!/bin/sh\nprintf '%s\\n' '{report}'\nexit {status}\n", encoding="utf8"
+        "#!/bin/sh\n"
+        # The vendored uv gate asks for the cache and probes the environment
+        # before it runs the tool.
+        'if [ "$*" = "--no-config cache dir" ]; then echo /tmp/uv-cache; exit 0; fi\n'
+        'case "$*" in *"-- python -I -c pass") exit 0 ;; esac\n'
+        f"printf '%s\\n' '{report}'\nexit {status}\n",
+        encoding="utf8",
     )
     uv.chmod(0o755)
     env = os.environ.copy()
