@@ -306,8 +306,8 @@ lint-clippy:
 	cargo clippy --locked --workspace --all-targets --all-features -- $(RUST_FLAGS)
 
 # Whitaker is expected to be on PATH; install with `whitaker-installer`
-# (CI bootstraps it in a separate step, pinned via
-# WHITAKER_INSTALLER_VERSION). Runs under RUSTFLAGS="-D warnings" so a
+# (CI installs it in a separate step with the shared
+# install-whitaker action). Runs under RUSTFLAGS="-D warnings" so a
 # workspace warning fails the lint, matching the clippy gate. CI invokes
 # this target so both surfaces stay in lockstep.
 #

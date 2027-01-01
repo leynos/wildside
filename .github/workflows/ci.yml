@@ -32,13 +32,6 @@ env:
   NIXIE_VERSION: '1.1.0'
   # 0.12.19 is the first uv that ships PyPy 3.12, which the Pylint gate pins.
   UV_VERSION: '0.12.19'
-  # 0.2.11 is the first release whose lockfile carries dylint_internal 6.3.0.
-  # Earlier releases pin 6.0.1, whose dylint_driver build script clones
-  # rust-lang/rust-clippy at "master"; that repository now has only "main", so
-  # the driver build fails with `revspec 'master' not found` before any lint
-  # runs. The pinned install-whitaker action carries 0.2.12's digests, so no
-  # digest is supplied here.
-  WHITAKER_INSTALLER_VERSION: '0.2.12'
 
 # Default GITHUB_TOKEN to no access; each job re-grants only what it needs.
 # All jobs only read repository contents. The token is granted to steps for
@@ -113,11 +106,8 @@ jobs:
         env:
           # Concatenated tool pins. Any change to a pin changes the tool
           # archive's key, so a stale binary can never be restored under a
-          # newer pin. The installer digest belongs here as well as its
-          # version: the installer action treats a matching version marker as
-          # proof of a good cache entry and skips installation, so restoring
-          # that marker from an older key would silently keep a binary whose
-          # digest no longer matches the pin.
+          # newer pin. The installer is not listed: the install-whitaker action
+          # picks and verifies its own release.
           TOOL_PINS: >-
             action-validator=${{ env.ACTION_VALIDATOR_VERSION }}
             bun=${{ env.BUN_VERSION }}
@@ -126,7 +116,6 @@ jobs:
             nextest=${{ env.NEXTEST_VERSION }}
             nixie=${{ env.NIXIE_VERSION }}
             uv=${{ env.UV_VERSION }}
-            whitaker-installer=${{ env.WHITAKER_INSTALLER_VERSION }}
           # The Makefile pins every `uv tool run` version, so its digest owns
           # the repository-local uv layers, and dylint.toml selects the
           # Whitaker suite the installer materializes.
@@ -425,9 +414,8 @@ jobs:
         run: make lint-clippy
 
       - name: Install Whitaker
-        uses: leynos/shared-actions/.github/actions/install-whitaker@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+        uses: leynos/shared-actions/.github/actions/install-whitaker@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
         with:
-          installer-version: ${{ env.WHITAKER_INSTALLER_VERSION }}
           # This job's tool cache owns ~/.cargo/bin and ~/.local/share/whitaker.
           cache-provider: external
       - name: Whitaker lint

@@ -18,8 +18,7 @@ import pytest
 import workflow_inventory as inv
 
 #: A well-formed fixture commit; the contract accepts any full commit SHA, so a
-#: Dependabot bump needs no edit here. The estate-wide agreement of the shared
-#: action commits is held by `test_the_estate_calls_one_shared_actions_commit`.
+#: Dependabot bump needs no edit here.
 SETUP_RUST_PIN = "0" * 40
 
 #: The `setup-rust` repository and action path every Rust job must name. A

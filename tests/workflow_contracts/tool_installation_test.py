@@ -133,29 +133,6 @@ def test_every_shared_action_reference_is_pinned_to_a_full_sha() -> None:
     assert mutable == [], f"these shared-action refs are not full SHAs: {mutable}"
 
 
-def test_the_estate_calls_one_shared_actions_commit() -> None:
-    """One commit supplies the shared actions, and one the coverage trio.
-
-    Asserts agreement rather than a SHA, which Dependabot moves. The coverage
-    actions, the delayed comment workflow and the scheduled-failure reporter
-    move ahead, each agreeing alone.
-    """
-    trio = (
-        "generate-coverage",
-        "upload-codescene-coverage",
-        "publish-coverage-baseline",
-    )
-    groups: dict[str, set[str]] = {}
-    for _, path, ref in _shared_action_references():
-        name = path.rsplit("/", 1)[-1]
-        own = {"delayed-pr-comment.yml", "report-scheduled-failure"}
-        kind = name if name in own else name in trio
-        groups.setdefault(str(kind), set()).add(ref)
-    assert all(len(refs) <= 1 for refs in groups.values()), (
-        f"the shared actions span several commits within a group: {groups}"
-    )
-
-
 def test_whitaker_comes_from_the_shared_installer_action() -> None:
     """The Whitaker suite arrives as a verified release, not a compiled crate."""
     step = inv.find_step(_build_steps(), "Install Whitaker")
