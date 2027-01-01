@@ -24,8 +24,8 @@ knows what a workflow is.
 
 from __future__ import annotations
 
-import re
 import collections.abc as cabc
+import re
 import typing as typ
 
 import yaml
