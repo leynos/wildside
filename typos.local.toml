@@ -10,6 +10,9 @@ accepted = []
 
 [patterns]
 ignore = [
+  # The vendored uv_gate.py names uv's colour variables; the file is
+  # byte-for-byte canonical, so exempt those two names.
+  '\b(NO|FORCE)_COLOR\b',
   # `mold` names the linker (https://github.com/rui314/mold), not the English
   # word; match only the identifiers that carry it, so prose stays checked.
   "-fuse-ld=mold",

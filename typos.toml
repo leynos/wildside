@@ -147,6 +147,7 @@ extend-ignore-re = [
     "\\.equal\\(resolveToken\\('\\{\\ \\ color\\.brand\\ \\ \\}',\\ baseTokens\\),",
     "\\b(?:background|theme)_color\\b",
     "\\b(?:carousel|dropdown|footer|indicator|items|navbar|toast)-center\\b",
+    "\\b(NO|FORCE)_COLOR\\b",
     "\\bAppFactory<Ser\\b",
     "\\bartifact-(?:name|server-path)\\b",
     "\\bcolor-(?:mix|contrast)\\b",
