@@ -373,6 +373,9 @@ jobs:
       - name: Workflow lint
         run: make lint-actions
 
+      - name: Tracked YAML and workflow lint
+        run: make yamllint-tracked actionlint
+
       - name: Workflow contract tests
         run: make test-workflow-contracts
 
