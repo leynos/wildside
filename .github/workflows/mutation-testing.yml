@@ -20,6 +20,8 @@ jobs:
       id-token: write  # OIDC workflow-source resolution
     uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@cf35217c1372ad9ab76a841fb642b84ee3b98da7
     with:
+      # The trybuild tests expect a denied lint, so lints must not be capped.
+      cap-lints: false
       # `allow-no-mutants` is left at the action's default of false, so a
       # run that reaches cargo-mutants and enumerates nothing fails rather
       # than passing silently. cargo-mutants exits 0 either way, so without
