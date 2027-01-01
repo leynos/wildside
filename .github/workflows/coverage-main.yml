@@ -192,7 +192,7 @@ jobs:
   # `coverage-upload` passed, so a failed run never advances the baseline.
   coverage-baseline:
     needs: coverage-upload
-    runs-on: ubicloud-standard-2
+    runs-on: ${{ vars.UBICLOUD_RUNNERS == 'off' && 'ubuntu-latest' || 'ubicloud-standard-2' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -216,7 +216,7 @@ jobs:
     # Four vCPU, as for `ci.yml`'s `coverage` job, whose build it repeats on a
     # push to `main`. The 120 minute ceiling and 5,400 s watchdog below are
     # unchanged from the job this one replaces.
-    runs-on: ubicloud-standard-4
+    runs-on: ${{ vars.UBICLOUD_RUNNERS == 'off' && 'ubuntu-latest' || 'ubicloud-standard-4' }}
     timeout-minutes: 120
     env:
       PG_VERSION: "16.10.0"

@@ -60,7 +60,8 @@ jobs:
     # repository). The author is tested, not the actor, which changes when
     # someone else pushes to the branch.
     runs-on: >-
-      ${{ (github.event.pull_request.head.repo.fork
+      ${{ (vars.UBICLOUD_RUNNERS == 'off'
+      || github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
       && 'ubuntu-latest' || 'ubicloud-standard-4' }}
     # Four vCPU, not eight, on measurement. Sampled every 10 s on 2026-10-17
@@ -670,7 +671,8 @@ jobs:
     # https://github.com/leynos/wildside/actions/runs/39038438142) and a
     # cold one 17m02s at 1.46 (https://github.com/leynos/wildside/actions/runs/39061927189).
     runs-on: >-
-      ${{ (github.event.pull_request.head.repo.fork
+      ${{ (vars.UBICLOUD_RUNNERS == 'off'
+      || github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
       && 'ubuntu-latest' || 'ubicloud-standard-4' }}
     # Above the 5,400 s cargo watchdog below plus the work either side of
