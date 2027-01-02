@@ -896,7 +896,6 @@ jobs:
           image="wildside-backend:pagination-metrics-${GITHUB_SHA:0:12}"
           container="wildside-pagination-metrics"
           session_key="${RUNNER_TEMP}/wildside-pagination-session-key"
-          host_port=18080
           head -c 64 /dev/urandom >"${session_key}"
           chmod 0644 "${session_key}"
           cleanup() {
@@ -908,7 +907,9 @@ jobs:
           docker build --file deploy/docker/backend.Dockerfile --tag "${image}" .
           docker run --detach \
             --name "${container}" \
-            --publish "127.0.0.1:${host_port}:8080" \
+            --network none \
+            --env HOST=127.0.0.1 \
+            --env WILDSIDE_DEV_FIXTURES=1 \
             --mount "type=bind,src=${session_key},dst=/run/session_key,readonly" \
             --env SESSION_KEY_FILE=/run/session_key \
             --env SESSION_ALLOW_EPHEMERAL=0 \
@@ -918,7 +919,7 @@ jobs:
 
           ready=false
           for attempt in {1..30}; do
-            if curl --fail --silent "http://127.0.0.1:${host_port}/health/live" >/dev/null; then
+            if docker exec "${container}" curl --fail --silent --max-time 3 "http://127.0.0.1:8080/health/live" >/dev/null; then
               ready=true
               break
             fi
@@ -932,7 +933,7 @@ jobs:
             exit 1
           fi
 
-          metrics="$(curl --fail --silent "http://127.0.0.1:${host_port}/metrics")"
+          metrics="$(docker exec "${container}" curl --fail --silent --max-time 3 "http://127.0.0.1:8080/metrics")"
           if ! grep -Fq 'wildside_pagination_pages_total' <<<"${metrics}"; then
             echo "the production image did not expose pagination page metrics" >&2
             exit 1

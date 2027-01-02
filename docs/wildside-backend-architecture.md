@@ -815,6 +815,14 @@ services.
 > `user_preferences.revision`. The canonical audit record is
 > documented in `docs/user-state-schema-audit-3-5-1.md`.
 >
+> **Executable startup (#380).** The binary resolves its socket once and
+> passes that address and its environment reader to `startup_database::resolve`.
+> Only explicit loopback development may reach the state builder without a
+> database pool. The binary binds the same checked address. Tests can still
+> compose fixture services directly through the state builder. Kubernetes
+> previews require a database, as described in the
+> [preview design](local-k8s-preview-design.md#database-prerequisite).
+>
 > **Design decision (2026-02-28):** Roadmap item 3.5.2 replaces fixture-backed
 > `LoginService` and `UsersQuery` wiring in
 > `backend/src/server/state_builders.rs` with explicit DB-backed adapters when

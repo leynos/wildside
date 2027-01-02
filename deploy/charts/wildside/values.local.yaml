@@ -19,6 +19,12 @@ ingress:
         - path: /
           pathType: Prefix
 
+# Provisioned independently of the generated session key. Without this
+# Secret, the backend refuses to start before opening a listener.
+existingSecretName: "wildside-database"
+secretEnvFromKeys:
+  DATABASE_URL: "database_url"
+
 allowMissingSecret: true
 validateExistingSecret: false
 
