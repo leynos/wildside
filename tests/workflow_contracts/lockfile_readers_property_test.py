@@ -1,8 +1,7 @@
 """Property tests for the lockfile name readers the absence contracts use.
 
-The example tables in :mod:`extract_zip_absence_test` and
-:mod:`zod_exception_test` pin the readers against the lockfiles this repository
-happens to carry today. These tests pin the readers' own rule instead: a
+The example tables in :mod:`extract_zip_absence_test` pin the readers against
+the lockfiles this repository happens to carry today. These tests pin the readers' own rule instead: a
 package name survives whatever version, prerelease tag, peer suffix or
 dependency path a lockfile attaches to it, because the absence contracts only
 ask whether a name is present.
