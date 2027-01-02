@@ -6,6 +6,7 @@
 
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { UserIdSchema, type Users, UsersSchema } from '@app/types';
+import fc from 'fast-check';
 import { ZodError } from 'zod';
 
 /** A single wire-shaped user record before schema validation. */
@@ -39,6 +40,16 @@ const invalidUsers: WireUser[] = [
 const jsonResponse = (body: Users | WireUser[]): Response => Response.json(body);
 
 describe('client wrappers', () => {
+  it('accepts a user page exactly when it holds at most 100 users', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 150 }), (length) => {
+        const page = Array.from({ length }, () => users[0]);
+        expect(UsersSchema.safeParse(page).success).toBe(length <= 100);
+      }),
+      { examples: [[0], [100], [101]] },
+    );
+  });
+
   afterEach(() => {
     mock.restore();
   });
@@ -76,6 +87,14 @@ describe('client wrappers', () => {
   it('propagates schema validation failures from the fetcher', async () => {
     const { listUsers } = await import('./client');
     spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(invalidUsers));
+
+    await expect(listUsers()).rejects.toBeInstanceOf(ZodError);
+  });
+
+  it('rejects a response holding more than 100 users', async () => {
+    const { listUsers } = await import('./client');
+    const page = Array.from({ length: 101 }, () => users[0]);
+    spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(page));
 
     await expect(listUsers()).rejects.toBeInstanceOf(ZodError);
   });

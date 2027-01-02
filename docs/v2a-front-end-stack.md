@@ -41,7 +41,7 @@ The current `frontend-pwa/package.json` declares:
 - TanStack Query 5,
 - Tailwind CSS `^3`,
 - DaisyUI `^4`,
-- Zod 3,
+- Zod 4 (at least 4.6.7),
 - clsx 2,
 - TypeScript 5,
 - Vitest `^4.1.12`,
