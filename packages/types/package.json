@@ -15,13 +15,14 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
-    "zod": "^3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "typescript": "^5.9.2",
-    "zod": "^3"
+    "zod": "^4.6.7"
   },
   "scripts": {
+    "test": "node --test",
     "build": "tsc --declaration --emitDeclarationOnly --outDir dist/src -p tsconfig.json",
     "prepare": "pnpm run build",
     "prepack": "pnpm run build"

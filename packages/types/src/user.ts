@@ -7,7 +7,7 @@
 import { z } from 'zod';
 
 /** Runtime schema for a branded user identifier. */
-export const UserIdSchema = z.string().uuid().brand<'UserId'>();
+export const UserIdSchema = z.guid().brand<'UserId'>();
 /** Unique identifier for a user. */
 export type UserId = z.infer<typeof UserIdSchema>;
 
@@ -23,7 +23,7 @@ export const UserSchema = z
 /** User record returned from the API. */
 export type User = z.infer<typeof UserSchema>;
 
-/** Runtime schema for a list of user records. */
-export const UsersSchema = z.array(UserSchema);
+/** A single page follows the pagination crate’s maximum of 100 users. */
+export const UsersSchema = z.array(UserSchema).max(100);
 /** Collection of user records. */
 export type Users = z.infer<typeof UsersSchema>;
