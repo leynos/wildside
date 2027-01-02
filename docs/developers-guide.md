@@ -128,6 +128,23 @@ container, waits for `/health/live`, and asserts that `GET /metrics` contains
 `wildside_pagination_pages_total`. It is the only check that exercises the
 shipped image rather than a `--all-features` test build.
 
+### CI-only tests for pagination
+
+The `pagination` crate's `trybuild-tests` feature enables compile-fail tests
+for the trait bounds on `Cursor::encode` and `Cursor::decode`. Local
+`make test` enables all features but excludes the `compile_fail_tests` binary
+to avoid the cost of compiling these fixtures. To reproduce the dedicated CI
+step, run this command from the repository root.
+
+```sh
+cargo test --locked --features trybuild-tests -p pagination cursor_trait_bound_compile_fail_tests
+```
+
+After an intentional signature change, check that each fixture still fails for
+the expected missing trait. If the diagnostic has changed as intended, prefix
+the command with `TRYBUILD=overwrite`, review the `.stderr` changes in
+`backend/crates/pagination/tests/ui/`, then rerun without the prefix.
+
 ### Read a command, not the text around it
 
 `shell_commands.py` is the answer to a defect this branch shipped and the
