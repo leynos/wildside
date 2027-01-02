@@ -145,9 +145,7 @@ MINIMATCH_GLOB_EXCEPTION_IDS = (
 #: Every ledger entry must appear here, so that adding an exception means
 #: writing the condition that retires it rather than only a date.
 EXCEPTIONS_WITH_REMOVAL_INVARIANTS = frozenset(
-    PICOMATCH_EXCEPTION_IDS
-    + DEEPMERGE_EXCEPTION_IDS
-    + MINIMATCH_GLOB_EXCEPTION_IDS
+    PICOMATCH_EXCEPTION_IDS + DEEPMERGE_EXCEPTION_IDS + MINIMATCH_GLOB_EXCEPTION_IDS
 )
 
 #: A removal condition is an issue reference, either bare or as a full URL. An
