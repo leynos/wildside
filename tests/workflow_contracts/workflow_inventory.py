@@ -258,7 +258,7 @@ def cache_key_prefixes(job: dict[str, typ.Any]) -> dict[str, str]:
     Examples
     --------
     >>> job = load_workflow("coverage-main.yml")["jobs"]["coverage-warmup"]
-    >>> cache_key_prefixes(job)["CARGO_CACHE_KEY"]
+    >>> cache_key_prefixes(job)["REGISTRY_CACHE_KEY"]
     'cargo-v1'
     """
     prefixes: dict[str, str] = {}
