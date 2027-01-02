@@ -346,38 +346,45 @@ where
     }
 }
 
-macro_rules! impl_route_annotations_command {
-    ($($name:ident: $request:ty => $response:ty { $operation:ident, $builder:ident }),+ $(,)?) => {
-        #[async_trait]
-        impl<R, I> RouteAnnotationsCommand for RouteAnnotationsService<R, I>
-        where
-            R: RouteAnnotationRepository,
-            I: IdempotencyRepository,
-        {
-            $(
-                async fn $name(&self, request: $request) -> Result<$response, Error> {
-                    self.execute_standard_command(request, Self::$operation, Self::$builder)
-                        .await
-                }
-            )+
-        }
-    };
-}
+#[async_trait]
+impl<R, I> RouteAnnotationsCommand for RouteAnnotationsService<R, I>
+where
+    R: RouteAnnotationRepository,
+    I: IdempotencyRepository,
+{
+    async fn upsert_note(&self, request: UpsertNoteRequest) -> Result<UpsertNoteResponse, Error> {
+        // A cached response must also respect current route ownership.
+        self.require_route_owner(&request.route_id, &request.user_id)
+            .await?;
+        self.execute_standard_command(
+            request,
+            Self::upsert_note_operation,
+            Self::build_upsert_response,
+        )
+        .await
+    }
 
-impl_route_annotations_command!(
-    upsert_note: UpsertNoteRequest => UpsertNoteResponse {
-        upsert_note_operation,
-        build_upsert_response
-    },
-    delete_note: DeleteNoteRequest => DeleteNoteResponse {
-        delete_note_operation,
-        build_delete_response
-    },
-    update_progress: UpdateProgressRequest => UpdateProgressResponse {
-        update_progress_operation,
-        build_progress_response
-    },
-);
+    async fn delete_note(&self, request: DeleteNoteRequest) -> Result<DeleteNoteResponse, Error> {
+        self.execute_standard_command(
+            request,
+            Self::delete_note_operation,
+            Self::build_delete_response,
+        )
+        .await
+    }
+
+    async fn update_progress(
+        &self,
+        request: UpdateProgressRequest,
+    ) -> Result<UpdateProgressResponse, Error> {
+        self.execute_standard_command(
+            request,
+            Self::update_progress_operation,
+            Self::build_progress_response,
+        )
+        .await
+    }
+}
 
 #[cfg(test)]
 #[path = "service_tests.rs"]

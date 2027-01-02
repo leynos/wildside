@@ -13,6 +13,14 @@ Both endpoints send `Cache-Control: no-store` and a JSON body with a top-level
 `status` field (`pass` or `fail`) plus a `checks` object keyed by `liveness` or
 `readiness`.
 
+## Route notes
+
+Only the route owner can create or update a note through
+`POST /api/v1/routes/{route_id}/notes` on a database-backed server. A missing
+route, a route without an owner and another user's route all return
+`404 Not Found`. Clients should check the current account and route before
+retrying.
+
 ## Local Kubernetes preview
 
 Developers can run a local Kubernetes preview when a supported container

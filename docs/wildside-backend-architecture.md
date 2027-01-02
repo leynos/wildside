@@ -321,6 +321,13 @@ Module boundaries are enforced by a repo-local lint that runs during
   for offline caching. The endpoint is therefore a side-effecting read, guarded
   by a `user_preferences.user_id` primary key to prevent concurrent inserts and
   `Cache-Control: private, must-revalidate, no-cache` to avoid unsafe caching.
+- **2026-12-29:** Before note upsert or replay, the annotations service asks
+  `RouteAnnotationRepository::owns_route` whether the route belongs to the
+  session user. The Diesel adapter tests both identifiers together. Missing,
+  unowned and foreign routes produce the same not-found response. Database
+  failures retain their error mapping. The annotations service owns this policy
+  for route-scoped writes. The plan repository only looks up request
+  identifiers and cannot establish ownership.
 - **2025-12-30:** Route annotations responses return the full note list because
   note counts are expected to remain bounded by route POIs. If future work
   introduces unbounded annotations, pagination will be added to the query port

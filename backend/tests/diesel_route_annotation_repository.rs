@@ -335,3 +335,6 @@ fn route_notes_schema_rejects_negative_revisions(repo_context: TestContext) {
         "expected revision constraint violation, got {error}"
     );
 }
+
+#[path = "diesel_route_annotation_repository/ownership.rs"]
+mod ownership;
