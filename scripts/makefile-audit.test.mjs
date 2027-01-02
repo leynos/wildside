@@ -99,3 +99,37 @@ printf 'cargo %s\\n' "$*" >> "${commandLog}"
     }
   });
 });
+
+describe('audit-node execution', () => {
+  it.each([0, 7])('propagates the validator result (exit %i)', async (exitCode) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'wildside-node-audit-'));
+    const log = join(cwd, 'commands');
+    try {
+      await writeFile(join(cwd, 'pnpm'), `#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMAND_LOG"
+if [ "$*" = "run audit:validate" ]; then exit "$VALIDATOR_EXIT"; fi
+`, { mode: 0o755 });
+      // Skip dependency installation, leaving the actual audit recipe intact.
+      const args = ['--old-file=deps', `PATH=${cwd}:/usr/bin:/bin`, 'audit-node'];
+      const run = execFileAsync('make', args, {
+        cwd: repositoryRoot,
+        timeout: 4000,
+        env: {
+          ...process.env,
+          COMMAND_LOG: log,
+          VALIDATOR_EXIT: String(exitCode),
+        },
+      });
+      if (exitCode === 0) await run;
+      else await expect(run).rejects.toMatchObject({ code: 2 });
+      const calls = (await readFile(log, 'utf8')).trim().split('\n');
+      expect(calls).toEqual([
+        '-r --if-present run audit',
+        'run audit:validate',
+        ...(exitCode === 0 ? ['run audit:bun'] : []),
+      ]);
+    } finally {
+      await rm(cwd, { force: true, recursive: true });
+    }
+  });
+});
