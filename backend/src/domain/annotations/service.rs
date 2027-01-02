@@ -377,6 +377,8 @@ where
         &self,
         request: UpdateProgressRequest,
     ) -> Result<UpdateProgressResponse, Error> {
+        self.require_route_owner(&request.route_id, &request.user_id)
+            .await?;
         self.execute_standard_command(
             request,
             Self::update_progress_operation,

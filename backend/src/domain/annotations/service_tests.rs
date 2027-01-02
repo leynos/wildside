@@ -154,6 +154,7 @@ async fn update_progress_creates_record_when_missing() {
     let route_id = Uuid::new_v4();
     let user_id = UserId::random();
     let mut repo = MockRouteAnnotationRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_progress()
         .times(1)
         .return_once(|_, _| Ok(None));
@@ -186,6 +187,7 @@ async fn update_progress_rejects_revision_mismatch() {
         .revision(3)
         .build();
     let mut repo = MockRouteAnnotationRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_progress()
         .times(1)
         .return_once(move |_, _| Ok(Some(existing)));
