@@ -153,7 +153,8 @@ components:
           payload:
             code: invalid_chars
             error: >-
-              Invalid display name. Only alphanumeric characters, spaces, and underscores are allowed. Length must be between 3 and 32 characters.
+              Invalid display name. Only alphanumeric characters, spaces, and underscores are allowed. Length must be
+              between 3 and 32 characters.
             details:
               field: displayName
               value: "@da!"

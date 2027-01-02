@@ -11,7 +11,8 @@
 [tool.uv]
 # uv must not manage this config-only file as a project: helper scripts run
 # through `uv run --with ...` or inline script metadata, and project
-# discovery would otherwise sync an empty environment and write a uv.lock.
+# discovery would otherwise sync an empty environment. The committed uv.lock is
+# empty; the uv-gate baseline requires one beside any pyproject.toml.
 managed = false
 
 [tool.ruff]
@@ -21,6 +22,7 @@ target-version = "py313"
 extend-exclude = [
     ".rules",
     "docs",
+    "scripts/uv_gate.py",
 ]
 
 [tool.ruff.lint]
@@ -174,6 +176,8 @@ python-version = "3.13"
 # Expand directory targets like scripts and tests even when a target is not
 # a package.
 recursive = true
+# The uv gate is vendored byte for byte and linted where it lives.
+ignore = ["uv_gate.py"]
 # Keep modules small enough to hold in view at once. The largest source is
 # currently scripts/local_k8s/cluster.py at ~395 lines, so this leaves little
 # headroom: a module approaching the limit wants splitting along a seam, not

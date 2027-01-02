@@ -25,6 +25,15 @@ if [ "$(basename "$0")" = "biome" ] && [ "$1" = "--version" ] \\
     printf 'Version: %s\\n' "$FAKE_BIOME_VERSION"
     exit 0
 fi
+# The vendored uv gate asks uv for its cache and probes a tool environment
+# before running the tool; neither is the invocation a contract asserts.
+if [ "$(basename "$0")" = "uv" ]; then
+    if [ "$*" = "--no-config cache dir" ]; then
+        printf '%s\\n' "${TMPDIR:-/tmp}/uv-cache"
+        exit 0
+    fi
+    case "$*" in *"-- python -I -c pass") exit 0 ;; esac
+fi
 printf '%s\\0%s\\0%s\\0%s\\0%s\\0' \\
     "$(basename "$0")" \\
     "${TMPDIR:-}" \\
@@ -103,8 +112,11 @@ def build_fake_tool_environment(tmp_path: Path) -> tuple[dict[str, str], Path]:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     _write_executable(fake_bin / "tool", FAKE_TOOL)
-    for tool_name in ("bun", "pnpm", "uv", "nixie", "merman-cli", "biome"):
+    for tool_name in ("bun", "pnpm", "nixie", "merman-cli", "biome"):
         (fake_bin / tool_name).symlink_to(fake_bin / "tool")
+    # The uv gate runs uv by its resolved path, so this double must be a file
+    # named `uv` rather than a link.
+    _write_executable(fake_bin / "uv", (fake_bin / "tool").read_text(encoding="utf8"))
 
     temporary = tmp_path / TMPDIR_SENTINEL
     temporary.mkdir()
@@ -222,8 +234,16 @@ def tool_arguments(log_path: Path, tool: str) -> list[tuple[str, ...]]:
     list[tuple[str, ...]]
         Argument tuples for matching invocations.
     """
-    return [
+    matching = [
         invocation[-1]
         for invocation in read_invocations(log_path)
         if invocation[0] == tool
+    ]
+    if tool != "uv":
+        return matching
+    # The vendored uv gate adds `--offline` and the `--` separator; a contract
+    # asserts the tool it asked for.
+    return [
+        tuple(word for word in arguments if word not in {"--offline", "--"})
+        for arguments in matching
     ]

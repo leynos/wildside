@@ -295,8 +295,11 @@ managed one for everything else:
 runs-on: >-
   ${{ (github.event.pull_request.head.repo.fork
   || github.event.pull_request.user.login == 'dependabot[bot]')
-  && 'ubuntu-latest' || 'ubicloud-standard-4' }}
+  && 'ubuntu-24.04' || 'ubicloud-standard-4' }}
 ```
+
+The hosted arm is `ubuntu-24.04`, not `ubuntu-latest`, because these lanes run
+embedded PostgreSQL, which needs `libxml2.so.2`.
 
 The Dependabot test reads the pull request's author, not `github.actor`,
 because the actor is whoever triggered the run, so a person pushing to a
@@ -409,8 +412,10 @@ compiles from source is a policy failure, not a fallback.
 - Whitaker comes from `leynos/shared-actions`' `install-whitaker` action,
   which downloads a digest-verified release. Nixie and Merman come from the
   same repository's `install-nixie` action.
-- `actionlint` is downloaded from its GitHub release and verified against a
-  SHA-256 digest recorded in the workflow, per architecture.
+- yamllint, actionlint and shellcheck come from `leynos/shared-actions`'
+  `install-yaml-lint` action, which pins their versions and verifies the
+  release digests. The Makefile's `YAMLLINT_VERSION` must match its yamllint
+  pin.
 - Global Bun and uv installs name an exact version. Note that the published
   `action-validator` command is the `@action-validator/cli` package; the
   unscoped `action-validator` package on npm is an unrelated project that ships
@@ -452,8 +457,8 @@ PR 523) with three inputs and an id:
 - `expect-cache`: `any` for the two `ci.yml` jobs, which have a fork arm on a
   GitHub-hosted runner, and for `coverage-main.yml`'s `coverage-upload`, which
   runs only on a hosted runner where `ubicloud` would fail closed; and
-  `ubicloud` for its `coverage-warmup`, which runs only on the managed runner
-  and fails if the proxy is missing;
+  `ubicloud` for its `coverage-warmup`, which fails if the managed runner's
+  proxy is missing, and `any` there too while `UBICLOUD_RUNNERS` is `off`;
 - `use-sccache` left at its default of `true`;
 - `id: setup-rust`, which the statistics step reads outputs through.
 
@@ -2638,11 +2643,11 @@ that need the other major. Such advisories need a time-bound entry in
 `security/audit-exceptions.json` rather than a resolution.
 
 `pnpm.overrides` also carries one scoped key, `typedoc>minimatch`, which holds
-TypeDoc on `minimatch` 10.2.5 while everything else resolves 11.0.10: TypeDoc
+TypeDoc on `minimatch` 10.2.5 while everything else resolves 11.0.33: TypeDoc
 0.28.20 calls `minimatch.matchOne`, which `minimatch` 11 removed. Bun cannot
 express a scoped override alongside pnpm's, because pnpm also reads
 `resolutions` and rejects Bun's `typedoc/minimatch` form, so `bun.lock` resolves
-`minimatch` 11.0.10 everywhere. That divergence is accepted until TypeDoc
+`minimatch` 11.0.33 everywhere. That divergence is accepted until TypeDoc
 supports `minimatch` 11; `pnpm audit` covers the residual copy through the two
 `TYPEDOC_MINIMATCH_*` ledger entries.
 
@@ -2697,14 +2702,14 @@ indefensible fails the test suite instead of waiting for its expiry:
   reachable. The Style Dictionary entry was of this kind and is gone: the
   patched release (5.4.4 and later) needs glob 13, so the repository-wide
   `glob` resolution moved to 13.0.6 in both the pnpm overrides and the Bun
-  `resolutions` (it is 14.0.6 now, with `minimatch` 11.0.10, after the 13 line
-  collected its own advisories), `packages/tokens` takes `^5.4.4`, and the
-  exception was removed (#471). The glob CLI command-injection advisory the old
-  pin existed for (GHSA-5j98-mcp5-4vw2) does not reach 13.x.
+  `resolutions` (it is 15.0.21 now, with `minimatch` 11.0.33, after the 13 and
+  14 lines collected their own advisories), `packages/tokens` takes `^5.4.4`,
+  and the exception was removed (#471). The glob CLI command-injection advisory
+  the old pin existed for (GHSA-5j98-mcp5-4vw2) does not reach 13.x.
   `packages/tokens/test` holds the generated token files byte for byte, so a
   later Style Dictionary change that alters the CSS variables, the Tailwind
   preset or the daisyUI theme fails a test instead of passing unseen.
-- The two `TYPEDOC_MINIMATCH_*` entries (expiring 2027-01-01, tracked in #576)
+- The two `TYPEDOC_MINIMATCH_*` entries (expiring 2027-02-01, tracked in #576)
   cover the `minimatch` 10.2.5 copy that TypeDoc keeps. Each is void once
   `pnpm-lock.yaml` resolves no `minimatch` below its own fix: 11.0.1 for
   GHSA-g3hv-75wg-m249 and 11.0.8 for GHSA-c859-jr93-m5j4. The invariant lives in
@@ -3521,3 +3526,9 @@ values and immutable fixtures without adding ordinary bare-word exceptions.
 
 Continuous integration installs Nixie 1.1.0 and Merman CLI 0.7.0 before
 validating the repository's Mermaid diagrams with `make nixie`.
+
+## YAML and workflow linting
+
+`make lint` runs `make yamllint-tracked`, which lints every tracked YAML file
+strictly, and `make actionlint`. `make yamllint` still checks the rendered Helm
+manifests. `.yamllint.yml` extends the estate base in `.yamllint-estate.yml`.

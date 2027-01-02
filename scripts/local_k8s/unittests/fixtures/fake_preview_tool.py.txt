@@ -10,8 +10,8 @@ fake fail-closed rather than silently tolerating a drifted contract.
 
 Supported command forms
 -----------------------
-- ``uv run --no-project scripts/local_k8s.py {up,status,logs,down}`` re-executes the real CLI
-  under ``WILDSIDE_FAKE_PYTHON``, so the tests cross the genuine CLI boundary.
+- ``uv run --script -- scripts/local_k8s.py {up,status,logs,down}`` (through the
+  uv gate) re-executes the real CLI under ``WILDSIDE_FAKE_PYTHON``, so the tests cross the genuine CLI boundary.
 - ``k3d``/``kind`` cluster list, create, and delete, which read and write the
   cluster-state marker.
 - container-engine ``build``, ``podman tag``/``save``, ``k3d image import``,
@@ -65,11 +65,18 @@ def _unwrap(name: str, args: list[str]) -> tuple[str, list[str]]:
         return "kind", args[7:]
     return name, args
 name, args = _unwrap(name, args)
-if name == "uv" and args[:3] == ["run", "--no-project", "scripts/local_k8s.py"] and args[3:] in (
-    ["up"], ["status"], ["logs"], ["down"],
+# The vendored uv gate asks for the cache, syncs the script's environment, then
+# runs the script.
+if name == "uv" and args == ["--no-config", "cache", "dir"]:
+    print(state_path.parent)
+    sys.exit(0)
+if name == "uv" and "sync" in args[:2] and "--script" in args:
+    sys.exit(0)
+if name == "uv" and args[:1] == ["run"] and "--script" in args and args[-1] in (
+    "up", "status", "logs", "down",
 ):
     python = os.environ["WILDSIDE_FAKE_PYTHON"]
-    os.execv(python, [str(python), *args[2:]])
+    os.execv(python, [str(python), "scripts/local_k8s.py", args[-1]])
 def has_cluster() -> bool:
     return state_path.exists() and state_path.read_text() == "created"
 cluster_name = "wildside-preview"

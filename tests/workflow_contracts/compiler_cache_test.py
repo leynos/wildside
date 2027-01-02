@@ -18,8 +18,7 @@ import pytest
 import workflow_inventory as inv
 
 #: A well-formed fixture commit; the contract accepts any full commit SHA, so a
-#: Dependabot bump needs no edit here. The estate-wide agreement of the shared
-#: action commits is held by `test_the_estate_calls_one_shared_actions_commit`.
+#: Dependabot bump needs no edit here.
 SETUP_RUST_PIN = "0" * 40
 
 #: The `setup-rust` repository and action path every Rust job must name. A
@@ -50,13 +49,17 @@ NOT_FALLBACK = "steps.setup-rust.outputs.sccache-status != 'fallback'"
 #: Each Rust job and the `expect-cache` it must declare. `ci.yml` jobs have a
 #: fork arm on a GitHub-hosted runner, so they take whichever backend the runner
 #: offers; `coverage-upload` runs only on a hosted runner, where `ubicloud`
-#: would fail closed, so it takes `any`; `coverage-warmup` runs only on the
-#: managed runner and must get its proxy.
+#: would fail closed, so it takes `any`; `coverage-warmup` must get the
+#: managed runner's proxy unless the runner switch has moved it to a hosted one.
 RUST_JOBS = (
     ("ci.yml", "build", "any"),
     ("ci.yml", "coverage", "any"),
     ("coverage-main.yml", "coverage-upload", "any"),
-    ("coverage-main.yml", "coverage-warmup", "ubicloud"),
+    (
+        "coverage-main.yml",
+        "coverage-warmup",
+        "${{ vars.UBICLOUD_RUNNERS == 'off' && 'any' || 'ubicloud' }}",
+    ),
 )
 
 #: Job-level variables only a job that wires sccache by hand sets. `setup-rust`

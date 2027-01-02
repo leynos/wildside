@@ -38,17 +38,17 @@
     "package": "frontend-pwa",
     "advisory": "GHSA-g3hv-75wg-m249",
     "introducedBy": "typedoc",
-    "reason": "Documentation-build tooling only, and only for typedoc@0.28.20 (the latest release). Every other consumer in the tree, including glob@14.0.6 under style-dictionary and markdownlint-cli, now resolves minimatch 11.0.10 through the root overrides. typedoc declares minimatch ^10.2.5 and calls minimatch.matchOne, which minimatch 11 removed (verified: `make docs-check` fails with 'mini.matchOne is not a function' when typedoc is forced onto 11), so pnpm.overrides pins typedoc>minimatch to 10.2.5. The advisory is a denial of service through globparts amplification, and is patched only from 11.0.1; typedoc expands repository-controlled entry-point globs from its own committed configuration, so the exposure is a slow documentation build. Bun cannot express the scoped override alongside pnpm, so bun.lock resolves 11.0.10 and bun audit is clean. Tracked in https://github.com/leynos/wildside/issues/576; remove this entry once typedoc releases a version that works with minimatch 11.",
+    "reason": "Documentation-build tooling only, and only for typedoc@0.28.20 (the latest release). Every other consumer in the tree, including glob@15.0.21 under style-dictionary and markdownlint-cli, now resolves minimatch 11.0.33 through the root overrides. typedoc declares minimatch ^10.2.5 and calls minimatch.matchOne, which minimatch 11 removed (verified: `make docs-check` fails with 'mini.matchOne is not a function' when typedoc is forced onto 11), so pnpm.overrides pins typedoc>minimatch to 10.2.5. The advisory is a denial of service through globparts amplification, and is patched only from 11.0.1; typedoc expands repository-controlled entry-point globs from its own committed configuration, so the exposure is a slow documentation build. Bun cannot express the scoped override alongside pnpm, so bun.lock resolves 11.0.33 and bun audit is clean. Tracked in https://github.com/leynos/wildside/issues/576; remove this entry once typedoc releases a version that works with minimatch 11. Renewed on 2027-01-01 for 31 days: re-checked the npm registry, where typedoc 0.28.20 is still the latest release, so the reason still holds.",
     "addedAt": "2026-12-02",
-    "expiresAt": "2027-01-01"
+    "expiresAt": "2027-02-01"
   },
   {
     "id": "TYPEDOC_MINIMATCH_ESCAPE_2026_12",
     "package": "frontend-pwa",
     "advisory": "GHSA-c859-jr93-m5j4",
     "introducedBy": "typedoc",
-    "reason": "Documentation-build tooling only, for the same reason as TYPEDOC_MINIMATCH_GLOBPARTS_2026_12: typedoc@0.28.20 needs minimatch 10 because minimatch 11 removed matchOne. The advisory concerns minimatch.escape() output; typedoc does not call escape, it only matches repository-controlled globs. Patched from 11.0.8. Tracked in https://github.com/leynos/wildside/issues/576; remove this entry once typedoc releases a version that works with minimatch 11.",
+    "reason": "Documentation-build tooling only, for the same reason as TYPEDOC_MINIMATCH_GLOBPARTS_2026_12: typedoc@0.28.20 needs minimatch 10 because minimatch 11 removed matchOne. The advisory concerns minimatch.escape() output; typedoc does not call escape, it only matches repository-controlled globs. Patched from 11.0.8. Tracked in https://github.com/leynos/wildside/issues/576; remove this entry once typedoc releases a version that works with minimatch 11. Renewed on 2027-01-01 for 31 days: re-checked the npm registry, where typedoc 0.28.20 is still the latest release, so the reason still holds.",
     "addedAt": "2026-12-02",
-    "expiresAt": "2027-01-01"
+    "expiresAt": "2027-02-01"
   }
 ]

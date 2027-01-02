@@ -123,6 +123,9 @@ def _files_with_examples() -> list[Path]:
         for path in sorted((REPO_ROOT / root).rglob("*.py")):
             if EXCLUDED_PARTS.intersection(path.parts):
                 continue
+            # Vendored byte for byte; its examples are tested where it lives.
+            if path == REPO_ROOT / "scripts" / "uv_gate.py":
+                continue
             if PROMPT.search(path.read_text(encoding="utf-8")):
                 found.append(path.relative_to(REPO_ROOT))
     return found
