@@ -98,7 +98,10 @@ fn the_registry_contains_the_generated_seed_name(world: &World) {
     let file_name = Utf8Path::new(path.file_name().expect("registry file name"));
     let registry = SeedRegistry::from_file(&dir, file_name).expect("registry should load");
 
-    assert!(registry.find_seed(&expected).is_ok());
+    assert!(
+        registry.find_seed(&expected).is_ok(),
+        "the expected seed must remain discoverable"
+    );
 }
 
 #[then("the registry contains seed named \"{name}\"")]
@@ -108,7 +111,10 @@ fn the_registry_contains_seed_named(world: &World, name: String) {
     let file_name = Utf8Path::new(path.file_name().expect("registry file name"));
     let registry = SeedRegistry::from_file(&dir, file_name).expect("registry should load");
 
-    assert!(registry.find_seed(&name).is_ok());
+    assert!(
+        registry.find_seed(&name).is_ok(),
+        "the registry must contain the requested name"
+    );
 }
 
 #[then("the CLI reports success")]
@@ -133,15 +139,23 @@ fn the_cli_reports_success(world: &World) {
     let seed = registry
         .find_seed(&update.name)
         .expect("registry should contain the new seed");
-    assert_eq!(seed.seed(), update.seed);
-    assert_eq!(seed.user_count(), update.user_count);
+    assert_eq!(
+        seed.seed(),
+        update.seed,
+        "persist the seed supplied to the CLI"
+    );
+    assert_eq!(
+        seed.user_count(),
+        update.user_count,
+        "persist the requested user count"
+    );
 }
 
 #[then("the CLI reports a duplicate seed error")]
 fn the_cli_reports_a_duplicate_seed_error(world: &World) {
     let result = world.command_result.get().expect("command result set");
 
-    assert!(!result.is_success);
+    assert!(!result.is_success, "duplicate seeds must fail the command");
     assert!(
         result.stderr.contains("already exists in registry"),
         "stderr did not mention a duplicate seed: {}",
@@ -161,16 +175,26 @@ fn the_registry_remains_unchanged(world: &World) {
     let file_name = Utf8Path::new(path.file_name().expect("registry file name"));
     let registry = SeedRegistry::from_file(&dir, file_name).expect("registry should load");
 
-    assert_eq!(registry.seeds().len(), 1);
-    assert!(registry.find_seed("mossy-owl").is_ok());
+    assert_eq!(
+        registry.seeds().len(),
+        1,
+        "a rejected duplicate must not grow the registry"
+    );
+    assert!(
+        registry.find_seed("mossy-owl").is_ok(),
+        "preserve the original seed on rejection"
+    );
 }
 
 #[then("the CLI reports a registry parse error")]
 fn the_cli_reports_a_registry_parse_error(world: &World) {
     let result = world.command_result.get().expect("command result set");
 
-    assert!(!result.is_success);
-    assert!(result.stderr.contains("invalid registry JSON"));
+    assert!(!result.is_success, "invalid JSON must fail the command");
+    assert!(
+        result.stderr.contains("invalid registry JSON"),
+        "identify the registry as the source of invalid JSON"
+    );
 }
 
 #[scenario(path = "tests/features/seed_registry_cli.feature", index = 0)]

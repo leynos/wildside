@@ -170,7 +170,11 @@ fn rejects_registry_without_interest_themes_at_parse_time() {
         "seeds": [{"name": "test", "seed": 1, "userCount": 1}]
     }"#;
     let result = SeedRegistry::from_json(json);
-    assert_eq!(result, Err(RegistryError::EmptyInterestThemes));
+    assert_eq!(
+        result,
+        Err(RegistryError::EmptyInterestThemes),
+        "generation needs at least one interest theme"
+    );
 }
 
 #[rstest]
@@ -262,13 +266,18 @@ fn select_subset_handles_expected_bounds(#[case] case: SelectSubsetCase) {
         );
 
         if case.is_full_source_expected {
-            assert_eq!(subset.len(), case.ids.len());
+            assert_eq!(
+                subset.len(),
+                case.ids.len(),
+                "a full selection must retain the source length"
+            );
             assert_eq!(
                 subset
                     .iter()
                     .copied()
                     .collect::<std::collections::HashSet<_>>(),
-                source_ids
+                source_ids,
+                "a full selection must contain every source identifier"
             );
         }
     }

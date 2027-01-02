@@ -151,7 +151,11 @@ fn the_decoded_cursor_key_matches_the_original_key(world: &World) {
         .decode_result
         .get()
         .expect("decode result should be set");
-    assert_eq!(decoded_cursor(&decode_result).key(), &key);
+    assert_eq!(
+        decoded_cursor(&decode_result).key(),
+        &key,
+        "decoding must recover the complete sort key"
+    );
 }
 
 #[then("cursor decoding fails")]
@@ -165,7 +169,10 @@ fn cursor_decoding_fails(world: &World) {
         .get()
         .expect("decode result should be set");
 
-    assert!(matches!(result, Err(CursorError::InvalidBase64 { .. })));
+    assert!(
+        matches!(result, Err(CursorError::InvalidBase64 { .. })),
+        "invalid base64 must fail before JSON decoding"
+    );
 }
 
 #[then("the normalized limit is {limit:u64}")]
@@ -178,7 +185,8 @@ fn the_normalized_limit_is(world: &World, limit: u64) {
 
     assert_eq!(
         u64::try_from(params.limit()).expect("limit should fit u64"),
-        limit
+        limit,
+        "the normalized limit must match the requested boundary case"
     );
 }
 
@@ -192,7 +200,8 @@ fn the_self_link_preserves_the_current_cursor_and_filter(world: &World) {
 
     assert_eq!(
         page.links.self_,
-        "https://example.test/api/v1/users?role=admin&status=active&limit=25&cursor=current-token"
+        "https://example.test/api/v1/users?role=admin&status=active&limit=25&cursor=current-token",
+        "the self link must retain the filters and current cursor"
     );
 }
 
@@ -208,7 +217,8 @@ fn the_next_link_uses_the_next_cursor(world: &World) {
         page.links.next.as_deref(),
         Some(
             "https://example.test/api/v1/users?role=admin&status=active&limit=25&cursor=next-token"
-        )
+        ),
+        "the next link must retain filters and advance the cursor"
     );
 }
 
@@ -224,7 +234,8 @@ fn the_prev_link_uses_the_prev_cursor(world: &World) {
         page.links.prev.as_deref(),
         Some(
             "https://example.test/api/v1/users?role=admin&status=active&limit=25&cursor=prev-token"
-        )
+        ),
+        "the previous link must retain filters and reverse the cursor"
     );
 }
 
@@ -232,14 +243,20 @@ fn the_prev_link_uses_the_prev_cursor(world: &World) {
 fn the_next_link_is_omitted_from_the_envelope(world: &World) {
     let links = serialized_links(world);
 
-    assert!(links.get("next").is_none());
+    assert!(
+        links.get("next").is_none(),
+        "the last page must omit the next link"
+    );
 }
 
 #[then("the prev link is omitted from the envelope")]
 fn the_prev_link_is_omitted_from_the_envelope(world: &World) {
     let links = serialized_links(world);
 
-    assert!(links.get("prev").is_none());
+    assert!(
+        links.get("prev").is_none(),
+        "the first page must omit the previous link"
+    );
 }
 
 #[expect(
@@ -254,7 +271,10 @@ fn serialized_links(world: &World) -> serde_json::Map<String, Value> {
         .and_then(Value::as_object)
         .expect("serialized payload should include links object");
 
-    assert!(links.get("self").is_some());
+    assert!(
+        links.get("self").is_some(),
+        "every page must provide a self link"
+    );
 
     links.clone()
 }
@@ -308,7 +328,11 @@ fn the_decoded_cursor_has_direction_next(world: &World) {
         .decode_result
         .get()
         .expect("decode result should be set");
-    assert_eq!(decoded_cursor(&decode_result).direction(), Direction::Next);
+    assert_eq!(
+        decoded_cursor(&decode_result).direction(),
+        Direction::Next,
+        "the decoded cursor must advance"
+    );
 }
 
 #[then("the decoded cursor has direction Prev")]
@@ -321,7 +345,11 @@ fn the_decoded_cursor_has_direction_prev(world: &World) {
         .decode_result
         .get()
         .expect("decode result should be set");
-    assert_eq!(decoded_cursor(&decode_result).direction(), Direction::Prev);
+    assert_eq!(
+        decoded_cursor(&decode_result).direction(),
+        Direction::Prev,
+        "the decoded cursor must move backwards"
+    );
 }
 
 #[scenario(path = "tests/features/pagination.feature")]

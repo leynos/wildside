@@ -99,7 +99,11 @@ fn pagination_parameters_are_created_with_limit(world: &World, limit: u64) {
 )]
 fn the_normalized_limit_equals_default_limit(world: &World) {
     let params = world.page_params.get().expect("page params should be set");
-    assert_eq!(params.limit(), DEFAULT_LIMIT);
+    assert_eq!(
+        params.limit(),
+        DEFAULT_LIMIT,
+        "an omitted limit must select the default page size"
+    );
 }
 
 #[then("the normalized limit equals MAX_LIMIT")]
@@ -109,7 +113,11 @@ fn the_normalized_limit_equals_default_limit(world: &World) {
 )]
 fn the_normalized_limit_equals_max_limit(world: &World) {
     let params = world.page_params.get().expect("page params should be set");
-    assert_eq!(params.limit(), MAX_LIMIT);
+    assert_eq!(
+        params.limit(),
+        MAX_LIMIT,
+        "oversized page sizes must clamp to the maximum"
+    );
 }
 
 #[then("page parameter creation fails with InvalidLimit error")]
@@ -123,7 +131,10 @@ fn page_parameter_creation_fails_with_invalid_limit_error(world: &World) {
         .get()
         .expect("page params result should be set");
 
-    assert!(matches!(result, Err(PageParamsError::InvalidLimit)));
+    assert!(
+        matches!(result, Err(PageParamsError::InvalidLimit)),
+        "zero must fail validation before fetching a page"
+    );
 }
 
 #[then("decoding fails with InvalidBase64 error")]
@@ -137,7 +148,10 @@ fn decoding_fails_with_invalid_base64_error(world: &World) {
         .get()
         .expect("decode result should be set");
 
-    assert!(matches!(result, Err(CursorError::InvalidBase64 { .. })));
+    assert!(
+        matches!(result, Err(CursorError::InvalidBase64 { .. })),
+        "invalid base64 must fail before JSON decoding"
+    );
 }
 
 #[then("decoding fails with Deserialize error")]
@@ -151,7 +165,10 @@ fn decoding_fails_with_deserialize_error(world: &World) {
         .get()
         .expect("decode result should be set");
 
-    assert!(matches!(result, Err(CursorError::Deserialize { .. })));
+    assert!(
+        matches!(result, Err(CursorError::Deserialize { .. })),
+        "a malformed payload must report a deserialization error"
+    );
 }
 
 #[then("each error display string contains a descriptive message")]

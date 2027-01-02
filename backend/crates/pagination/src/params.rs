@@ -116,8 +116,16 @@ mod tests {
     fn page_params_default_limit_to_shared_default() {
         let params = PageParams::new(None, None).expect("default params should be valid");
 
-        assert_eq!(params.limit(), DEFAULT_LIMIT);
-        assert_eq!(params.cursor(), None);
+        assert_eq!(
+            params.limit(),
+            DEFAULT_LIMIT,
+            "an omitted limit must select the default page size"
+        );
+        assert_eq!(
+            params.cursor(),
+            None,
+            "the initial page must have no cursor"
+        );
     }
 
     #[test]
@@ -148,7 +156,11 @@ mod tests {
     fn page_params_reject_zero_limit() {
         let result = PageParams::new(None, Some(0));
 
-        assert_eq!(result, Err(PageParamsError::InvalidLimit));
+        assert_eq!(
+            result,
+            Err(PageParamsError::InvalidLimit),
+            "zero must fail validation before fetching a page"
+        );
     }
 
     #[test]
@@ -159,7 +171,15 @@ mod tests {
         }))
         .expect("deserialization should succeed");
 
-        assert_eq!(params.limit(), MAX_LIMIT);
-        assert_eq!(params.cursor(), Some("opaque"));
+        assert_eq!(
+            params.limit(),
+            MAX_LIMIT,
+            "oversized page sizes must clamp to the maximum"
+        );
+        assert_eq!(
+            params.cursor(),
+            Some("opaque"),
+            "limit normalization must preserve the opaque cursor"
+        );
     }
 }

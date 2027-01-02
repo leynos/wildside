@@ -110,7 +110,8 @@ mod tests {
         // hang. The length is carried so the message can name the real input.
         assert_eq!(
             seed_name_from_value(2026, dictionary),
-            Err(SeedNameError::DictionaryTooSmall { len: expected_len })
+            Err(SeedNameError::DictionaryTooSmall { len: expected_len }),
+            "reject unusable radices and report the dictionary length"
         );
     }
 
@@ -124,7 +125,8 @@ mod tests {
         let dictionary = ["first", "second", "third"];
         assert_eq!(
             seed_name_from_value(0, &dictionary).expect("seed 0 encodes"),
-            "second-third-second-first"
+            "second-third-second-first",
+            "zero must encode the decimal byte 0x30"
         );
     }
 
@@ -138,7 +140,8 @@ mod tests {
         let expected = "c-a-b-b-c-a-a-b-a-c-a-a-a-b-b-a-a-a-b";
         assert_eq!(
             seed_name_from_value(2026, &dictionary).expect("seed 2026 encodes"),
-            expected
+            expected,
+            "emit the most significant digit first"
         );
     }
 

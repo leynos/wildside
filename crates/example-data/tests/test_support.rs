@@ -121,7 +121,10 @@ mod tests {
         let dir = open_registry_dir(&path).expect("open registry dir");
         let file_name = path.file_name().expect("registry file name");
         dir.write(file_name, "{}").expect("write registry file");
-        assert!(missing.ends_with("missing.json"));
+        assert!(
+            missing.ends_with("missing.json"),
+            "the missing registry fixture must point to missing.json"
+        );
         cleanup_path(&path).expect("cleanup temp dir");
     }
 }

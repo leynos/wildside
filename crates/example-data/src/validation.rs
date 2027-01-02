@@ -95,7 +95,11 @@ mod tests {
     #[case("ABC123", true)]
     #[case("Test User Name Here", true)]
     fn valid_display_names(#[case] name: &str, #[case] expected: bool) {
-        assert_eq!(is_valid_display_name(name), expected);
+        assert_eq!(
+            is_valid_display_name(name),
+            expected,
+            "display name validity differs for {name:?}"
+        );
     }
 
     #[rstest]
@@ -109,44 +113,73 @@ mod tests {
     #[case("   ", false)] // Whitespace-only (3 spaces)
     #[case("     ", false)] // Whitespace-only (5 spaces)
     fn invalid_display_names(#[case] name: &str, #[case] expected: bool) {
-        assert_eq!(is_valid_display_name(name), expected);
+        assert_eq!(
+            is_valid_display_name(name),
+            expected,
+            "display name validity differs for {name:?}"
+        );
     }
 
     #[test]
     fn rejects_names_exceeding_max_length() {
         let long_name = "A".repeat(DISPLAY_NAME_MAX + 1);
-        assert!(!is_valid_display_name(&long_name));
+        assert!(
+            !is_valid_display_name(&long_name),
+            "reject names above the length ceiling"
+        );
     }
 
     #[test]
     fn accepts_names_at_exact_min_length() {
         let min_name = "A".repeat(DISPLAY_NAME_MIN);
-        assert!(is_valid_display_name(&min_name));
+        assert!(
+            is_valid_display_name(&min_name),
+            "the minimum length is inclusive"
+        );
     }
 
     #[test]
     fn accepts_names_at_exact_max_length() {
         let max_name = "A".repeat(DISPLAY_NAME_MAX);
-        assert!(is_valid_display_name(&max_name));
+        assert!(
+            is_valid_display_name(&max_name),
+            "the maximum length is inclusive"
+        );
     }
 
     #[test]
     fn sanitize_replaces_apostrophes() {
-        assert_eq!(sanitize_display_name("O'Brien"), "O_Brien");
+        assert_eq!(
+            sanitize_display_name("O'Brien"),
+            "O_Brien",
+            "apostrophes must become underscores"
+        );
     }
 
     #[test]
     fn sanitize_replaces_hyphens() {
-        assert_eq!(sanitize_display_name("Marie-Claire"), "Marie_Claire");
+        assert_eq!(
+            sanitize_display_name("Marie-Claire"),
+            "Marie_Claire",
+            "hyphens must become underscores"
+        );
     }
 
     #[test]
     fn sanitize_preserves_valid_characters() {
-        assert_eq!(sanitize_display_name("Ada Lovelace"), "Ada Lovelace");
+        assert_eq!(
+            sanitize_display_name("Ada Lovelace"),
+            "Ada Lovelace",
+            "retain spaces in valid names"
+        );
     }
 
     #[test]
     fn sanitize_handles_multiple_invalid_chars() {
-        assert_eq!(sanitize_display_name("a-b'c@d!e"), "a_b_c_d_e");
+        assert_eq!(
+            sanitize_display_name("a-b'c@d!e"),
+            "a_b_c_d_e",
+            "replace each disallowed character exactly once"
+        );
     }
 }
