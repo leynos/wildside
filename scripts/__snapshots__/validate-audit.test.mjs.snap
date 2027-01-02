@@ -1,0 +1,26 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`audit exception validator > fails and identifies an advisory missing from the ledger 1`] = `
+"pnpm audit reported vulnerabilities without exceptions:
+- GHSA-1111-2222-3333: Sample finding
+Unexpected vulnerabilities reported by pnpm audit; review stderr for details.
+"
+`;
+
+exports[`audit exception validator > rejects a listed validator advisory when the patch is absent 1`] = `
+"Validator vulnerability GHSA-vghf-hv5q-vc2g reported but validator < 13.15.23 (or local patch missing).
+"
+`;
+
+exports[`audit exception validator > rejects a malformed ledger before reporting advisories 1`] = `
+"Audit exceptions failed schema validation: [
+  {
+    instancePath: '',
+    schemaPath: '#/type',
+    keyword: 'type',
+    params: { type: 'array' },
+    message: 'must be array'
+  }
+]
+"
+`;
