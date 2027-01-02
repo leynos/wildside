@@ -1267,8 +1267,11 @@ The JavaScript dependency-audit flow is split by responsibility:
   When omitted, `defaultReportingIo` delegates to `console.error`.
 - `security/audit-exception-policy.js` owns exception-ledger date policy. Its
   public helper is `assertNoExpired(entries, currentDate?, policyIo?)`.
-- `security/validate-audit.js` applies repository policy to the parsed audit
-  results and the exception ledger.
+- `security/validate-audit.js` passes the ledger's advisory identifiers to
+  `partitionAdvisoriesById`. This pure function returns both groups. The
+  validator reports unexpected findings and fails before checking the
+  installed patch for a listed validator advisory. Keep reporting and
+  dependency inspection at this command boundary.
 
 Effectful audit helpers must receive external dependencies through the
 `auditIo` adapter rather than reading process state directly. The default

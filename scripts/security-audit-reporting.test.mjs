@@ -41,6 +41,19 @@ describe('partitionAdvisoriesById', () => {
     expect(partitionAdvisoriesByIdFromUtils).toBe(partitionAdvisoriesById);
   });
 
+  it('keeps an unlisted advisory distinct from an allowed validator finding', () => {
+    const allowed = advisory('GHSA-vghf-hv5q-vc2g');
+    const unlisted = advisory('GHSA-1111-2222-3333', allowed.title);
+    const entries = [exceptionEntry({ addedAt: '2025-01-01', expiresAt: '2099-01-01' })];
+
+    const result = partitionAdvisoriesById(
+      [allowed, unlisted],
+      entries.map((entry) => entry.advisory),
+    );
+
+    expect(result).toEqual({ expected: [allowed], unexpected: [unlisted] });
+  });
+
   it('partitions advisories without reordering either group', () => {
     const first = advisory('GHSA-1111-2222-3333');
     const second = advisory('GHSA-4444-5555-6666');
