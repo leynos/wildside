@@ -295,8 +295,11 @@ managed one for everything else:
 runs-on: >-
   ${{ (github.event.pull_request.head.repo.fork
   || github.event.pull_request.user.login == 'dependabot[bot]')
-  && 'ubuntu-latest' || 'ubicloud-standard-4' }}
+  && 'ubuntu-24.04' || 'ubicloud-standard-4' }}
 ```
+
+The hosted arm is `ubuntu-24.04`, not `ubuntu-latest`, because these lanes run
+embedded PostgreSQL, which needs `libxml2.so.2`.
 
 The Dependabot test reads the pull request's author, not `github.actor`,
 because the actor is whoever triggered the run, so a person pushing to a
@@ -409,8 +412,10 @@ compiles from source is a policy failure, not a fallback.
 - Whitaker comes from `leynos/shared-actions`' `install-whitaker` action,
   which downloads a digest-verified release. Nixie and Merman come from the
   same repository's `install-nixie` action.
-- `actionlint` is downloaded from its GitHub release and verified against a
-  SHA-256 digest recorded in the workflow, per architecture.
+- yamllint, actionlint and shellcheck come from `leynos/shared-actions`'
+  `install-yaml-lint` action, which pins their versions and verifies the
+  release digests. The Makefile's `YAMLLINT_VERSION` must match its yamllint
+  pin.
 - Global Bun and uv installs name an exact version. Note that the published
   `action-validator` command is the `@action-validator/cli` package; the
   unscoped `action-validator` package on npm is an unrelated project that ships
@@ -452,8 +457,8 @@ PR 523) with three inputs and an id:
 - `expect-cache`: `any` for the two `ci.yml` jobs, which have a fork arm on a
   GitHub-hosted runner, and for `coverage-main.yml`'s `coverage-upload`, which
   runs only on a hosted runner where `ubicloud` would fail closed; and
-  `ubicloud` for its `coverage-warmup`, which runs only on the managed runner
-  and fails if the proxy is missing;
+  `ubicloud` for its `coverage-warmup`, which fails if the managed runner's
+  proxy is missing, and `any` there too while `UBICLOUD_RUNNERS` is `off`;
 - `use-sccache` left at its default of `true`;
 - `id: setup-rust`, which the statistics step reads outputs through.
 
@@ -3521,3 +3526,9 @@ values and immutable fixtures without adding ordinary bare-word exceptions.
 
 Continuous integration installs Nixie 1.1.0 and Merman CLI 0.7.0 before
 validating the repository's Mermaid diagrams with `make nixie`.
+
+## YAML and workflow linting
+
+`make lint` runs `make yamllint-tracked`, which lints every tracked YAML file
+strictly, and `make actionlint`. `make yamllint` still checks the rendered Helm
+manifests. `.yamllint.yml` extends the estate base in `.yamllint-estate.yml`.

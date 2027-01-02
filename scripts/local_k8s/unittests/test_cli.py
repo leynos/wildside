@@ -86,7 +86,13 @@ def _write_fake_tool(fake_bin: Path) -> None:
     fake_tool.write_text(_fake_tool_source(), encoding="utf8")
     fake_tool.chmod(0o755)
     for tool_name in FAKE_TOOL_NAMES:
-        (fake_bin / tool_name).symlink_to(fake_tool)
+        if tool_name != "uv":
+            (fake_bin / tool_name).symlink_to(fake_tool)
+    # The uv gate runs uv by its resolved path, so this double must be a file
+    # named `uv` rather than a link.
+    uv_double = fake_bin / "uv"
+    uv_double.write_text(_fake_tool_source(), encoding="utf8")
+    uv_double.chmod(0o755)
 
 
 def _run_make_targets(env: dict[str, str], targets: tuple[str, ...]) -> None:

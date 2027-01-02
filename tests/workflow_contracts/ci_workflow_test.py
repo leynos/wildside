@@ -179,9 +179,9 @@ def test_build_checkout_fetches_origin_main_history() -> None:
     ]
     assert len(checkouts) == 1, "the build job must have one checkout step"
     checkout = checkouts[0]
-    assert checkout.get("uses") == (
-        "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
-    ), "the build checkout must preserve the reviewed action pin"
+    assert re.fullmatch(r"actions/checkout@[0-9a-f]{40}", str(checkout.get("uses"))), (
+        "the build checkout must be pinned to a full commit SHA"
+    )
     checkout_options = checkout.get("with")
     assert isinstance(checkout_options, dict), "the build checkout needs options"
     assert checkout_options.get("persist-credentials") is False

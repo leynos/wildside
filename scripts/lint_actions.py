@@ -20,7 +20,7 @@ did.
 
 Run it from the repository root:
 
-``uv run scripts/lint_actions.py --yamllint-version 1.35.1``
+``uv run scripts/lint_actions.py --yamllint-version 1.38.0``
 """
 
 from __future__ import annotations

@@ -25,6 +25,7 @@ knows what a workflow is.
 from __future__ import annotations
 
 import collections.abc as cabc
+import re
 import typing as typ
 
 import yaml
@@ -86,6 +87,21 @@ def _written_text(key_node: yaml.Node) -> set[tuple[str, object]]:
     return set()
 
 
+# The estate's kill switch: setting UBICLOUD_RUNNERS to "off" moves every lane to
+# GitHub-hosted runners. The contracts judge the placement with the switch unset,
+# so both spellings of it are read out before the YAML is parsed.
+_SWITCH = r"vars\.UBICLOUD_RUNNERS == 'off'"
+_SWITCHED_LANE = re.compile(
+    r"\$\{\{\s*" + _SWITCH + r"\s*&&\s*'ubuntu-latest'\s*\|\|\s*'([^']+)'\s*\}\}"
+)
+_SWITCH_TERM = re.compile(_SWITCH + r"\s*\|\|\s*")
+
+
+def without_kill_switch(text: str) -> str:
+    """Return a workflow's text as it reads with the kill switch unset."""
+    return _SWITCH_TERM.sub("", _SWITCHED_LANE.sub(r"\1", text))
+
+
 def load(text: str) -> typ.Any:  # ruff: ignore[any-type] - the same contract as yaml.safe_load.
     r"""Parse one YAML document, refusing a mapping that repeats a key.
 
@@ -117,4 +133,4 @@ def load(text: str) -> typ.Any:  # ruff: ignore[any-type] - the same contract as
     ...     print(error.problem)
     found the key 'runs-on' twice in one mapping
     """
-    return yaml.load(text, Loader=_StrictLoader)  # ruff: ignore[unsafe-yaml-load] - a SafeLoader subclass.
+    return yaml.load(without_kill_switch(text), Loader=_StrictLoader)  # ruff: ignore[unsafe-yaml-load] - a SafeLoader subclass.

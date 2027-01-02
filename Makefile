@@ -126,11 +126,18 @@ ORVAL_VERSION ?= 8.27.0
 BIOME_VERSION ?= 2.5.1
 TSC_VERSION ?= 5.9.2
 MARKDOWNLINT_CLI2_VERSION ?= 0.14.0
-YAMLLINT_VERSION ?= 1.35.1
+YAMLLINT_VERSION ?= 1.38.0
 RUFF_VERSION ?= 0.16.8
+# Every uv call goes through the vendored helper, which cleans the environment,
+# uses the global uv cache, runs offline first and goes online at most once. See
+# https://github.com/leynos/shared-actions/tree/main/uv_gate for the contract.
+# Called directly: typos-config-builder at a release tag, which the spelling
+# baseline requires.
+UV_GATE ?= python3 scripts/uv_gate.py
 UV ?= uv
-export UV_CACHE_DIR := $(CURDIR)/.uv-cache
-export UV_TOOL_DIR := $(CURDIR)/.uv-tools
+# The helper finds uv on PATH, so a caller's UV=/path/to/uv is honoured by putting
+# that uv's directory first on PATH for every recipe.
+export PATH := $(if $(findstring /,$(UV)),$(patsubst %/,%,$(dir $(UV))):)$(PATH)
 TYPOS_CONFIG_BUILDER_VERSION ?= v0.1.3
 TYPOS_CONFIG_BUILDER = $(UV) tool run --python 3.14 --from \
 	"git+https://github.com/leynos/typos-config-builder.git@$(TYPOS_CONFIG_BUILDER_VERSION)" \
@@ -143,7 +150,7 @@ OPENAPI_SPEC ?= spec/openapi.json
 # standard). RUFF_VERSION is pinned above so `make` invokes the same Ruff as
 # CI; bump every site together — a version mismatch causes version-skew lint
 # failures because rule sets differ between Ruff releases.
-RUFF ?= uv tool run --from ruff==$(RUFF_VERSION) ruff
+RUFF ?= $(UV_GATE) tool --from ruff==$(RUFF_VERSION) -- ruff
 TY_VERSION ?= 0.0.59
 # Drives both the .venv interpreter and ty's analysis target so the resolved
 # standard library always matches the version the sources are checked against.
@@ -160,7 +167,7 @@ INTERROGATE_FLAGS ?= -vv --fail-under 100
 PYLINT_PYTHON ?= pypy@3.12
 PYLINT_VERSION ?= 4.0.9
 PYLINT_TARGETS ?= scripts tests
-PYLINT = uv tool run --managed-python --python $(PYLINT_PYTHON) --from 'pylint==$(PYLINT_VERSION)' pylint
+PYLINT = $(UV_GATE) tool --managed-python --python $(PYLINT_PYTHON) --from 'pylint==$(PYLINT_VERSION)' -- pylint
 PY_SOURCES := $(sort $(shell find scripts tests -type f -name '*.py' -print))
 # Test-dependency pins shared by typecheck-python and test-scripts so both
 # resolve the same interpreter-visible packages; bump them together. PyYAML
@@ -254,16 +261,16 @@ docker-down:
 	cd deploy && docker compose down
 
 local-k8s-up:
-	$(UV) run --no-project scripts/local_k8s.py up
+	$(UV_GATE) script -- scripts/local_k8s.py up
 
 local-k8s-down:
-	$(UV) run --no-project scripts/local_k8s.py down
+	$(UV_GATE) script -- scripts/local_k8s.py down
 
 local-k8s-status:
-	$(UV) run --no-project scripts/local_k8s.py status
+	$(UV_GATE) script -- scripts/local_k8s.py status
 
 local-k8s-logs:
-	$(UV) run --no-project scripts/local_k8s.py logs
+	$(UV_GATE) script -- scripts/local_k8s.py logs
 
 fmt: workspace-sync
 	cargo fmt --all
@@ -278,7 +285,7 @@ fmt-python:
 	$(RUFF) format
 	$(RUFF) check --select I --fix
 
-lint: workspace-sync
+lint: workspace-sync yamllint-tracked actionlint
 	$(MAKE) lint-rust
 	$(MAKE) lint-architecture
 	$(MAKE) lint-frontend
@@ -299,8 +306,8 @@ lint-clippy:
 	cargo clippy --locked --workspace --all-targets --all-features -- $(RUST_FLAGS)
 
 # Whitaker is expected to be on PATH; install with `whitaker-installer`
-# (CI bootstraps it in a separate step, pinned via
-# WHITAKER_INSTALLER_VERSION). Runs under RUSTFLAGS="-D warnings" so a
+# (CI installs it in a separate step with the shared
+# install-whitaker action). Runs under RUSTFLAGS="-D warnings" so a
 # workspace warning fails the lint, matching the clippy gate. CI invokes
 # this target so both surfaces stay in lockstep.
 #
@@ -335,7 +342,7 @@ lint-python:
 # alone can pass a lone gap in a large repository. `grep` reads the whole report
 # (no `-q`), so `printf` is never cut off by a SIGPIPE under `pipefail`.
 interrogate:
-	report="$$(uv tool run --from interrogate==$(INTERROGATE_VERSION) interrogate $(INTERROGATE_FLAGS) $(INTERROGATE_TARGETS))" || status=$$?
+	report="$$($(UV_GATE) tool --from interrogate==$(INTERROGATE_VERSION) -- interrogate $(INTERROGATE_FLAGS) $(INTERROGATE_TARGETS))" || status=$$?
 	printf '%s\n' "$$report"
 	test "$${status:-0}" -eq 0 || exit "$$status"
 	if printf '%s\n' "$$report" | grep '| *MISSED *|' >/dev/null; then printf '%s\n' 'interrogate: undocumented definitions remain; see the MISSED rows above' >&2; exit 1; fi
@@ -374,7 +381,7 @@ define LINT_ACTIONS_CMD
 $(call ensure_tool,uv)
 $(call ensure_tool,action-validator)
 $(call ensure_tool,actionlint)
-$(UV) run --no-project scripts/lint_actions.py --yamllint-version $(YAMLLINT_VERSION)
+$(UV_GATE) script -- scripts/lint_actions.py --yamllint-version $(YAMLLINT_VERSION)
 endef
 
 lint-actions:
@@ -444,9 +451,9 @@ test-frontend: deps typecheck
 # PYTEST_VERSION pins 9.1.1 for every other Python target, so <9 would pin
 # this suite back to pytest 8 and split the repository across two majors.
 test-workflow-contracts:
-	$(PYTHON_NO_BYTECODE_ENV) uv run --no-project --with 'pytest>=8,<10' --with 'pyyaml>=6,<7' \
+	$(PYTHON_NO_BYTECODE_ENV) $(UV_GATE) tool --from 'pytest==$(PYTEST_VERSION)' --with 'pyyaml>=6,<7' \
 		--with 'hypothesis>=6,<7' --with 'pytest-xdist>=3,<4' \
-		python -m pytest --doctest-modules tests/workflow_contracts -q -n auto --dist loadfile
+		-- python -m pytest --doctest-modules tests/workflow_contracts -q -n auto --dist loadfile
 
 # Python unit tests for the local Kubernetes preview helper
 # (scripts/local_k8s), and the doctests in the helper scripts beside it. Run
@@ -464,26 +471,23 @@ test-workflow-contracts:
 # files that actually carry examples, so a new one cannot be added without
 # either being collected or failing the contract.
 test-scripts:
-	PYTHONPATH=scripts uv run --no-project \
+	PYTHONPATH=scripts $(UV_GATE) tool --from 'pytest==$(PYTEST_VERSION)' \
 		$(foreach dep,$(PY_TEST_DEPS),--with $(dep)) --with tomli==$(TOMLI_VERSION) \
-		python -m pytest --doctest-modules $(PY_DOCTEST_PATHS)
+		--with cuprum==$(CUPRUM_VERSION) \
+		-- python -m pytest --doctest-modules $(PY_DOCTEST_PATHS)
 
 # cmd-mox intercepts a command by putting a shim on PATH. That shim sometimes
 # stalls instead of returning, with the server logging `IPC received malformed
 # JSON`, and it ignores its own CMOX_IPC_TIMEOUT while it waits, so the symptom
 # is a run that never finishes (leynos/cmd-mox#249). It is intermittent and
-# load-related rather than tied to one environment, but the suite has been
-# stable in a materialized virtual environment, so this target builds one the
-# way typecheck-python does.
-LINT_ACTIONS_TEST_VENV := .venv-lint-actions
+# load-related rather than tied to one environment.
 LINT_ACTIONS_TEST_DEPS = pytest==$(PYTEST_VERSION) cyclopts==$(CYCLOPTS_VERSION) \
 	cuprum==$(CUPRUM_VERSION) cmd-mox==$(CMD_MOX_VERSION) \
 	hypothesis==$(HYPOTHESIS_VERSION)
 
 test-lint-actions:
-	$(UV) venv --allow-existing --python 3.13 $(LINT_ACTIONS_TEST_VENV)
-	$(UV) pip install --quiet --python $(LINT_ACTIONS_TEST_VENV) $(LINT_ACTIONS_TEST_DEPS)
-	PYTHONPATH=scripts $(LINT_ACTIONS_TEST_VENV)/bin/python -m pytest \
+	PYTHONPATH=scripts $(UV_GATE) tool --python 3.13 --from 'pytest==$(PYTEST_VERSION)' \
+		$(foreach dep,$(LINT_ACTIONS_TEST_DEPS),--with $(dep)) -- python -m pytest \
 		scripts/tests/test_lint_actions.py -p cmd_mox.pytest_plugin \
 		-c /dev/null --rootdir=.
 
@@ -586,17 +590,14 @@ $(NODE_MODULES_STAMP): $(PNPM_LOCK_FILE) package.json
 
 typecheck: deps typecheck-python ; for dir in $(TS_WORKSPACES); do $(call exec_or_bunx,tsc,--noEmit -p $$dir/tsconfig.json,typescript@$(TSC_VERSION)) || exit 1; done
 
-# Typecheck the Python helper scripts with ty against a materialized .venv
-# so third-party imports (cyclopts, plumbum, etc.) resolve. The scripts/
-# search path lives in [tool.ty.environment] in pyproject.toml. The venv
-# interpreter is pinned because an unpinned `uv venv` takes whichever Python
-# uv resolves first, which could supply a newer standard library than the
-# version ty analyses the sources as.
+# Typecheck the Python helper scripts with ty, in a tool environment that holds
+# the scripts' dependencies so third-party imports (cyclopts, plumbum, etc.)
+# resolve. The scripts/ search path lives in [tool.ty.environment] in
+# pyproject.toml. The interpreter is pinned so that the standard library matches
+# the version ty analyses the sources as.
 typecheck-python:
-	uv venv --allow-existing --python $(PY_TYPECHECK_VERSION) .venv
-	uv pip install --quiet --python .venv $(PY_TYPECHECK_DEPS)
-	uv tool run --from ty==$(TY_VERSION) ty check --python .venv \
-		--python-version $(PY_TYPECHECK_VERSION) $(PY_SOURCES)
+	$(UV_GATE) tool --python $(PY_TYPECHECK_VERSION) --from ty==$(TY_VERSION) \
+		$(foreach dep,$(PY_TYPECHECK_DEPS),--with $(dep)) -- ty check --python-version $(PY_TYPECHECK_VERSION) $(PY_SOURCES)
 
 
 audit: deps audit-node rust-audit
@@ -654,4 +655,17 @@ spelling:
 yamllint:
 	$(call ensure_tool,helm)
 	$(call ensure_tool,uv)
-	set -o pipefail; helm template wildside ./deploy/charts/wildside --kube-version $(KUBE_VERSION) | uvx --from "yamllint==$(YAMLLINT_VERSION)" yamllint -f parsable -
+	set -o pipefail; helm template wildside ./deploy/charts/wildside --kube-version $(KUBE_VERSION) | $(UV_GATE) tool --from "yamllint==$(YAMLLINT_VERSION)" -- yamllint -f parsable -
+
+YAMLLINT := $(UV_GATE) tool --from "yamllint==$(YAMLLINT_VERSION)" -- yamllint
+ACTIONLINT ?= actionlint
+
+# Every tracked YAML file; the `yamllint` target above checks rendered Helm
+# manifests. `.yamllint.yml` resolves its base against the working directory.
+.PHONY: yamllint-tracked actionlint
+yamllint-tracked:
+	git ls-files --cached -- '*.yml' '*.yaml' >/dev/null
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --
+
+actionlint:
+	$(ACTIONLINT)

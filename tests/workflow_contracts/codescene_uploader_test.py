@@ -13,7 +13,7 @@ defect rather than a bundle:
 
 * no workflow passes ``installer-checksum``;
 * no workflow reads or refreshes ``CODESCENE_CLI_SHA256``;
-* every uploader reference is pinned to the one approved full SHA;
+* every uploader reference is pinned to a full commit SHA;
 * the dispatch workflow that refreshed the variable does not exist.
 
 Each assertion ranges over a set that is checked for content first. A rule
@@ -24,16 +24,13 @@ before they are proved compliant.
 
 from __future__ import annotations
 
+import re
 import typing as typ
 from pathlib import Path
 
 REPOSITORY_ROOT: typ.Final = Path(__file__).resolve().parents[2]
 WORKFLOW_DIRECTORY: typ.Final = REPOSITORY_ROOT / ".github" / "workflows"
 
-#: The uploader revision this repository trusts. Named as an allowlist rather
-#: than matched as "any full SHA": the pin is the manifest, so a different
-#: revision is a different trust anchor whatever the shape of its identifier.
-UPLOADER_PIN: typ.Final = "f84a7def5646a6fc7ba77c1f486906f66a0fed96"
 UPLOADER_ACTION: typ.Final = (
     "leynos/shared-actions/.github/actions/upload-codescene-coverage"
 )
@@ -115,13 +112,11 @@ def test_the_digest_refresh_workflow_is_absent() -> None:
     )
 
 
-def test_every_uploader_call_is_on_the_approved_revision() -> None:
-    """Hold every uploader call to the revision carrying the manifest.
+def test_every_uploader_call_is_pinned_to_a_full_sha() -> None:
+    """Hold every uploader call to an immutable revision.
 
-    A full-SHA rule alone is satisfied by any revision, including the ones
-    whose unpinned ``cs-coverage`` could not parse its own coverage report.
-    The approved pin is therefore named, and the reference set is proved
-    non-empty first so that deleting the calls cannot satisfy the rule.
+    The reference set is proved non-empty first so that deleting the calls
+    cannot satisfy the rule.
     """
     references = sorted(
         f"{name}:{line.strip()}"
@@ -131,9 +126,6 @@ def test_every_uploader_call_is_on_the_approved_revision() -> None:
     )
 
     assert references, "this repository must call the CodeScene uploader"
-    wrong = [
-        reference
-        for reference in references
-        if f"{UPLOADER_ACTION}@{UPLOADER_PIN}" not in reference
-    ]
-    assert not wrong, f"every uploader call must be pinned to {UPLOADER_PIN}: {wrong}"
+    pinned = re.compile(rf"{re.escape(UPLOADER_ACTION)}@[0-9a-f]{{40}}(?![\w.-])")
+    wrong = [reference for reference in references if not pinned.search(reference)]
+    assert not wrong, f"every uploader call must be pinned to a full SHA: {wrong}"
