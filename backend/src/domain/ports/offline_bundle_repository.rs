@@ -26,6 +26,13 @@ define_port_error! {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait OfflineBundleRepository: Send + Sync {
+    /// Check route ownership. An unknown route, for example, returns `Ok(false)`.
+    async fn owns_route(
+        &self,
+        route_id: &Uuid,
+        user_id: &UserId,
+    ) -> Result<bool, OfflineBundleRepositoryError>;
+
     /// Find a bundle by its id.
     ///
     /// # Examples
@@ -92,6 +99,14 @@ pub struct FixtureOfflineBundleRepository;
 
 #[async_trait]
 impl OfflineBundleRepository for FixtureOfflineBundleRepository {
+    async fn owns_route(
+        &self,
+        _route_id: &Uuid,
+        _user_id: &UserId,
+    ) -> Result<bool, OfflineBundleRepositoryError> {
+        Ok(false)
+    }
+
     async fn find_by_id(
         &self,
         _bundle_id: &Uuid,

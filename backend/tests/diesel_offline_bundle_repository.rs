@@ -278,3 +278,52 @@ fn offline_repository_maps_missing_schema_to_query_error(repo_context: TestConte
 
     assert!(matches!(error, OfflineBundleRepositoryError::Query { .. }));
 }
+
+#[rstest]
+fn only_the_route_owner_can_save_its_bundle(
+    repo_context: TestContext,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use backend::domain::OfflineBundleCommandService;
+    use backend::domain::ports::{
+        FixtureIdempotencyRepository, OfflineBundleCommand, UpsertOfflineBundleRequest,
+    };
+    use std::sync::Arc;
+
+    let other = UserId::random();
+    seed_user_and_route(&repo_context.database_url, &other, Uuid::new_v4())?;
+    let repo = repo_context.repository;
+    let service = OfflineBundleCommandService::new(
+        Arc::new(repo.clone()),
+        Arc::new(FixtureIdempotencyRepository),
+        Arc::new(mockable::DefaultClock),
+    );
+    repo_context.runtime.block_on(async {
+        for user in [&other, &repo_context.owner_user_id] {
+            let bundle = build_route_bundle(user.clone(), repo_context.route_id);
+            let id = bundle.id();
+            let response = service
+                .upsert_bundle(UpsertOfflineBundleRequest {
+                    user_id: user.clone(),
+                    bundle: bundle.into(),
+                    idempotency_key: None,
+                })
+                .await;
+            let stored = repo.find_by_id(&id).await?;
+            if user == &other {
+                let error = response.expect_err("the route must belong to this user");
+                assert_eq!(
+                    error.code(),
+                    backend::domain::ErrorCode::NotFound,
+                    "foreign routes must appear absent"
+                );
+                assert!(stored.is_none(), "a denied write must leave no manifest");
+            } else {
+                assert!(
+                    response.is_ok() && stored.is_some(),
+                    "the owner's manifest must persist"
+                );
+            }
+        }
+        Ok(())
+    })
+}

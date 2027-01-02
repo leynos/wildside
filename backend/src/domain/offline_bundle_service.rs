@@ -187,6 +187,15 @@ where
     ) -> Result<UpsertOfflineBundleResponse, Error> {
         let user_id = request.user_id;
         let bundle = request.bundle;
+        if let Some(route_id) = bundle.route_id
+            && !self
+                .bundle_repo
+                .owns_route(&route_id, &user_id)
+                .await
+                .map_err(map_bundle_repository_error)?
+        {
+            return Err(Error::not_found("route not found"));
+        }
         let payload = bundle.clone();
         let payload_hash = Self::hash_payload(&payload)?;
 

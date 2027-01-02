@@ -77,6 +77,7 @@ pub(super) async fn assert_upsert_replays_response_when_duplicate_key_race_finds
     };
 
     let mut repo = MockOfflineBundleRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_by_id().times(0);
     repo.expect_save().times(0);
 
@@ -134,6 +135,7 @@ pub(super) async fn assert_upsert_returns_conflict_when_duplicate_key_race_finds
     };
 
     let mut repo = MockOfflineBundleRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_by_id().times(0);
     repo.expect_save().times(0);
 
