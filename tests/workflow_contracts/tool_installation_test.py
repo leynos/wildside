@@ -39,7 +39,7 @@ BUILD_INSTALLER_ORDER = (
     ("Install YAML lint tools", "YAML lint"),
     ("Install YAML lint tools", "Workflow lint"),
     ("Install workflow linters", "Workflow lint"),
-    ("Install Whitaker", "Whitaker lint"),
+    ("Install Whitaker", "Rust lint"),
     ("Install nextest", "Rust tests"),
     # pgtestkit and sibling pg_worker arrive through `cargo binstall`, which
     # setup-rust installs, so the toolchain is a hard prerequisite; the old
