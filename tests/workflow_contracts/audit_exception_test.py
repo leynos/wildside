@@ -110,22 +110,6 @@ class AuditException(typ.TypedDict):
     introducedBy: typ.NotRequired[str]
 
 
-#: The two Picomatch advisories Bun cannot resolve through `resolutions`.
-PICOMATCH_EXCEPTION_IDS = (
-    "BUN_PICOMATCH_POSIX_2026_06",
-    "BUN_PICOMATCH_REDOS_2026_06",
-)
-PICOMATCH_TRACKING_ISSUE = "https://github.com/leynos/wildside/issues/492"
-
-#: Picomatch releases each advisory covers, as the `pnpm.overrides` ranged keys
-#: in `package.json` express them. A resolved version inside any of these is
-#: what the Bun exceptions exist to tolerate.
-VULNERABLE_PICOMATCH_RANGES = (
-    ((0, 0, 0), (2, 3, 2)),
-    ((3, 0, 0), (3, 0, 2)),
-    ((4, 0, 0), (4, 0, 4)),
-)
-
 #: GHSA-gcqx-w48m-w2h4, prototype poisoning in `deepmerge` at or below 4.3.1,
 #: which has no patched release. Its removal invariants live in
 #: `deepmerge_exception_test.py`; the identifier is registered here so the check
@@ -145,7 +129,7 @@ MINIMATCH_GLOB_EXCEPTION_IDS = (
 #: Every ledger entry must appear here, so that adding an exception means
 #: writing the condition that retires it rather than only a date.
 EXCEPTIONS_WITH_REMOVAL_INVARIANTS = frozenset(
-    PICOMATCH_EXCEPTION_IDS + DEEPMERGE_EXCEPTION_IDS + MINIMATCH_GLOB_EXCEPTION_IDS
+    DEEPMERGE_EXCEPTION_IDS + MINIMATCH_GLOB_EXCEPTION_IDS
 )
 
 #: A removal condition is an issue reference, either bare or as a full URL. An
@@ -232,36 +216,4 @@ def test_every_audit_exception_has_a_tested_removal_invariant(
         f"these audit exceptions have no tested removal invariant: "
         f"{sorted(uncovered)}. Add a test here that fails once the entry's "
         f"reasoning stops holding, and register its identifier."
-    )
-
-
-def test_the_picomatch_exceptions_are_void_once_bun_resolves_patched_builds(
-    ledger: list[AuditException], packages: lock.PackageTable
-) -> None:
-    """The Picomatch exceptions rest on Bun holding a vulnerable build.
-
-    Patched Picomatch releases exist on every affected major and `pnpm` reaches
-    them through ranged `pnpm.overrides` keys. Bun ignores ranged `resolutions`
-    keys and a bare key collapses the tree onto one major, so `bun.lock` keeps a
-    vulnerable build. Once it stops doing so, whether Bun gained ranged
-    resolution or the last Picomatch 2 consumer left, the exceptions are
-    unnecessary rather than merely stale.
-    """
-    present = _coupled_group(ledger, PICOMATCH_EXCEPTION_IDS)
-    if not present:
-        pytest.skip("the Picomatch advisories are no longer excepted")
-
-    resolved = lock.resolved_versions(packages, "picomatch")
-    assert resolved, "bun.lock must resolve Picomatch for these entries to apply"
-
-    vulnerable = [
-        version
-        for version in resolved
-        if any(low <= version < high for low, high in VULNERABLE_PICOMATCH_RANGES)
-    ]
-    assert vulnerable, (
-        f"{sorted(present)} except Picomatch advisories on the grounds that Bun "
-        f"cannot resolve a patched build, but bun.lock now resolves only "
-        f"{sorted(resolved)}. Remove the entries and close "
-        f"{PICOMATCH_TRACKING_ISSUE}."
     )
