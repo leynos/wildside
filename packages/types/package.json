@@ -22,6 +22,7 @@
     "zod": "^4.6.7"
   },
   "scripts": {
+    "test": "node --test",
     "build": "tsc --declaration --emitDeclarationOnly --outDir dist/src -p tsconfig.json",
     "prepare": "pnpm run build",
     "prepack": "pnpm run build"
