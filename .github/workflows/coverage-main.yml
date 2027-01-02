@@ -249,7 +249,8 @@ jobs:
           scope="${RUNNER_SCOPE}-${ImageOS:-unknown}"
           {
             printf 'CACHE_SCOPE=%s\n' "$scope"
-            printf 'CARGO_CACHE_KEY=cargo-v1-%s-%s\n' "$scope" "$CARGO_LOCK_HASH"
+            # Not a `CARGO_` name: sccache hashes those into every Rust compile key.
+            printf 'REGISTRY_CACHE_KEY=cargo-v1-%s-%s\n' "$scope" "$CARGO_LOCK_HASH"
             printf 'COVERAGE_TOOLS_CACHE_KEY=coverage-tools-v1-%s-%s-mk%s\n' \
               "$scope" "$SHARED_ACTIONS_PIN" "$MAKEFILE_HASH"
             printf 'PG_EMBEDDED_CACHE_KEY=pg-embedded-v1-%s-%s\n' \
@@ -266,7 +267,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: ${{ env.CARGO_CACHE_KEY }}
+          key: ${{ env.REGISTRY_CACHE_KEY }}
           restore-keys: cargo-v1-${{ env.CACHE_SCOPE }}-
 
       - name: Restore coverage tools
@@ -352,7 +353,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: ${{ env.CARGO_CACHE_KEY }}
+          key: ${{ env.REGISTRY_CACHE_KEY }}
 
       - name: Save coverage tools
         if: >-
@@ -419,7 +420,7 @@ jobs:
           {
             printf '### Cache observations\n\n'
             printf -- "- cargo key: \`%s\` hit: \`%s\`\n" \
-              "${CARGO_CACHE_KEY:-}" "${CARGO_HIT:-}"
+              "${REGISTRY_CACHE_KEY:-}" "${CARGO_HIT:-}"
             printf -- "- coverage tools key: \`%s\` hit: \`%s\`\n" \
               "${COVERAGE_TOOLS_CACHE_KEY:-}" "${COVERAGE_TOOLS_HIT:-}"
             printf -- "- pg-embedded key: \`%s\` hit: \`%s\`\n" \
