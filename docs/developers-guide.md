@@ -2639,8 +2639,11 @@ such as `picomatch@<2.3.2`, so the ranged form works in `pnpm.overrides` but
 has no effect for Bun. Where a package is present at two majors that each need
 a different patched release, there is no `resolutions` entry that fixes both: a
 bare key collapses every consumer onto one version and breaks the consumers
-that need the other major. Such advisories need a time-bound entry in
-`security/audit-exceptions.json` rather than a resolution.
+that need the other major. Before excepting such an advisory, check the ranges
+the consumers declare: where they already admit a patched release, refresh only
+those entries in `bun.lock` (Bun keeps them), as for the Picomatch advisories.
+Only where a range excludes the fix does the advisory need a time-bound entry in
+`security/audit-exceptions.json`.
 
 `pnpm.overrides` also carries one scoped key, `typedoc>minimatch`, which holds
 TypeDoc on `minimatch` 10.2.5 while everything else resolves 11.0.33: TypeDoc
