@@ -427,3 +427,9 @@ An explicit selector never falls back.
 
 The [backend v0.2.0 migration guide](backend-v0-2-0-migration-guide.md) records
 the selector change and its upgrade step.
+
+## Walk sessions
+
+The database-backed server accepts a walk session only for a route owned by
+the authenticated user. Missing, foreign and unowned routes return
+`404 Not Found` without recording a walk.

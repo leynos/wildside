@@ -67,6 +67,7 @@ async fn create_session_persists_and_returns_stable_id() -> TestResult {
     let expected_session_id = request.session.id;
 
     let mut repo = MockWalkSessionRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_by_id().times(1).return_once(|_| Ok(None));
     repo.expect_save().times(1).return_once(|_| Ok(()));
 
@@ -109,6 +110,7 @@ async fn create_session_maps_connection_error_to_service_unavailable() -> TestRe
     let request = sample_create_request()?;
 
     let mut repo = MockWalkSessionRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_by_id().times(1).return_once(|_| Ok(None));
     repo.expect_save()
         .times(1)
@@ -133,6 +135,7 @@ async fn create_session_rejects_existing_session_owned_by_different_user() -> Te
     let existing_session = crate::domain::WalkSession::try_from(existing_payload)?;
 
     let mut repo = MockWalkSessionRepository::new();
+    repo.expect_owns_route().once().return_once(|_, _| Ok(true));
     repo.expect_find_by_id()
         .times(1)
         .return_once(move |_| Ok(Some(existing_session)));
@@ -248,4 +251,30 @@ async fn list_completion_summaries_maps_query_error_to_internal() {
         },
     )
     .await;
+}
+
+#[rstest]
+#[tokio::test]
+async fn reject_walk_on_another_users_route() -> TestResult {
+    let request = sample_create_request()?;
+    let mut repo = MockWalkSessionRepository::new();
+    repo.expect_owns_route()
+        .with(
+            mockall::predicate::eq(request.session.route_id),
+            mockall::predicate::eq(request.session.user_id.clone()),
+        )
+        .once()
+        .return_once(|_, _| Ok(false));
+    repo.expect_save().never();
+    let service = WalkSessionCommandService::new(Arc::new(repo));
+    let error = service
+        .create_session(request)
+        .await
+        .expect_err("the route must belong to this user");
+    assert_eq!(
+        error.code(),
+        crate::domain::ErrorCode::NotFound,
+        "foreign routes must appear absent"
+    );
+    Ok(())
 }

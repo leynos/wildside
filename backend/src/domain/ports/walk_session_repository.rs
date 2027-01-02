@@ -23,6 +23,13 @@ define_port_error! {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait]
 pub trait WalkSessionRepository: Send + Sync {
+    /// Check route ownership. An unknown route, for example, returns `Ok(false)`.
+    async fn owns_route(
+        &self,
+        route_id: &Uuid,
+        user_id: &UserId,
+    ) -> Result<bool, WalkSessionRepositoryError>;
+
     /// Persist a walk session.
     async fn save(&self, session: &WalkSession) -> Result<(), WalkSessionRepositoryError>;
 
@@ -45,6 +52,14 @@ pub struct FixtureWalkSessionRepository;
 
 #[async_trait]
 impl WalkSessionRepository for FixtureWalkSessionRepository {
+    async fn owns_route(
+        &self,
+        _route_id: &Uuid,
+        _user_id: &UserId,
+    ) -> Result<bool, WalkSessionRepositoryError> {
+        Ok(false)
+    }
+
     async fn save(&self, _session: &WalkSession) -> Result<(), WalkSessionRepositoryError> {
         Ok(())
     }

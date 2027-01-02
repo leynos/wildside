@@ -337,3 +337,49 @@ fn walk_repository_maps_missing_schema_to_query_error(repo_context: TestContext)
 
     assert!(matches!(error, WalkSessionRepositoryError::Query { .. }));
 }
+
+#[rstest]
+fn only_the_route_owner_can_record_a_walk(
+    repo_context: TestContext,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use backend::domain::WalkSessionCommandService;
+    use backend::domain::ports::{CreateWalkSessionRequest, WalkSessionCommand};
+
+    let other = UserId::random();
+    seed_user_and_route(&repo_context.database_url, &other, Uuid::new_v4())?;
+    let repo = repo_context.repository;
+    let service = WalkSessionCommandService::new(std::sync::Arc::new(repo.clone()));
+    repo_context.runtime.block_on(async {
+        let start = Utc::now();
+        for user in [&other, &repo_context.user_id] {
+            let session = build_session(
+                user.clone(),
+                repo_context.route_id,
+                start,
+                Some(start + Duration::minutes(1)),
+            );
+            let id = session.id();
+            let response = service
+                .create_session(CreateWalkSessionRequest {
+                    session: session.into(),
+                })
+                .await;
+            let stored = repo.find_by_id(&id).await?;
+            if user == &other {
+                let error = response.expect_err("the route must belong to this user");
+                assert_eq!(
+                    error.code(),
+                    backend::domain::ErrorCode::NotFound,
+                    "foreign routes must appear absent"
+                );
+                assert!(stored.is_none(), "a denied walk must leave no session");
+            } else {
+                assert!(
+                    response.is_ok() && stored.is_some(),
+                    "the owner's walk must persist"
+                );
+            }
+        }
+        Ok(())
+    })
+}

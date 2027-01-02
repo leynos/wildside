@@ -3231,3 +3231,10 @@ sequenceDiagram
         end
     end
 ```
+
+## Route ownership for recorded walks
+
+`WalkSessionCommandService` checks the route before saving a session. The
+session and annotation repositories share the Diesel `owns_route` query,
+which only checks the route and user identifiers. Each repository retains
+its own connection and query error mapping.
