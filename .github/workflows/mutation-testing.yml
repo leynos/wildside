@@ -18,8 +18,10 @@ jobs:
     permissions:
       contents: read
       id-token: write  # OIDC workflow-source resolution
-    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@cf35217c1372ad9ab76a841fb642b84ee3b98da7
     with:
+      # The trybuild tests expect a denied lint, so lints must not be capped.
+      cap-lints: false
       # `allow-no-mutants` is left at the action's default of false, so a
       # run that reaches cargo-mutants and enumerates nothing fails rather
       # than passing silently. cargo-mutants exits 0 either way, so without
@@ -59,6 +61,9 @@ jobs:
       # `setup-rust` exports `RUSTFLAGS=-D warnings`, which displaces the
       # configuration's `rustflags`, so the first command restores the complete
       # value for cargo-mutants.
+      # Embedded PostgreSQL 16.10.0 needs libxml2.so.2, which Ubuntu 26.04
+      # (ubuntu-latest) no longer provides.
+      runner: ubuntu-24.04
       install-mold: 'true'
       setup-commands: |
         echo "RUSTFLAGS=-D warnings -Zthreads=8 -Clink-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
@@ -67,6 +72,8 @@ jobs:
         echo "PG_PASSWORD=wildside_embedded_test" >> "$GITHUB_ENV"
         GITHUB_TOKEN="${{ github.token }}" make prepare-pg-worker
         echo "PG_EMBEDDED_WORKER=${GITHUB_WORKSPACE}/target/pg_worker" >> "$GITHUB_ENV"
+        # The diagram renderer's tests run merman-cli, installed as ci.yml does.
+        cargo binstall --no-confirm --locked merman-cli@0.7.0
 
   # Raise an issue when a scheduled run fails, and comment on that issue while
   # it stays open. Only failed runs join the concurrency group: GitHub cancels

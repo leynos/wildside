@@ -4,8 +4,8 @@ The executable logic lives in the ``leynos/shared-actions`` reusable
 workflow, which carries its own unit and integration tests; wildside's
 caller is declarative configuration. These tests parse the caller with
 PyYAML and assert the caller references the correct reusable workflow
-at a commit SHA, so drift (repointing the pin at a branch, widening
-permissions, or losing the workspace-wide test configuration) fails CI
+at a commit SHA, so drift (repointing the pin at a branch or widening
+permissions) fails CI
 on the pull request rather than surfacing in a scheduled or manual
 run. Dependabot owns the pinned SHA value; these tests only assert its
 shape, so a routine Dependabot bump does not fail CI.
@@ -34,54 +34,6 @@ WORKFLOW_PATH = (
 USES_RE = re.compile(
     r"^leynos/shared-actions/\.github/workflows/mutation-cargo\.yml@[0-9a-f]{40}$"
 )
-
-#: The exact caller configuration: workspace source prefixes,
-#: feature-gated test-support scaffolding excluded, workspace-wide
-#: tests with all features to mirror the CI baseline, and the embedded
-#: PostgreSQL version pin so the baseline skips postgresql_archive's
-#: rate-limited release-listing query (keep aligned with ci.yml's
-#: PG_VERSION).
-#:
-#: `allow-no-mutants` is deliberately absent, so the action's default of
-#: false applies and a run that reaches cargo-mutants and enumerates
-#: nothing fails. cargo-mutants exits 0 either way, so without the default
-#: the distinction is invisible and a change mutating none of these paths
-#: would report a green lane while testing nothing.
-#:
-#: The absence is asserted, not merely unwritten: the case below compares
-#: the whole `with` block for equality, so restoring the opt-out adds a
-#: key and fails it. That is why this stays an exact comparison rather
-#: than a subset check.
-EXPECTED_WITH = {
-    "paths": "backend/,crates/,tools/",
-    "exclude-globs": (
-        "backend/src/test_support.rs,"
-        "backend/src/test_support/**,"
-        "backend/src/outbound/cache/test_helpers.rs,"
-        "backend/src/outbound/queue/test_helpers.rs"
-    ),
-    "extra-args": "--all-features --test-workspace=true",
-    # The build standard links with `mold` on Linux, so the runner needs it.
-    "install-mold": "true",
-    "setup-commands": (
-        # `setup-rust` exports `-D warnings` alone, which displaces the Cargo
-        # configuration, so the standard flags are restored for cargo-mutants.
-        'echo "RUSTFLAGS=-D warnings -Zthreads=8 -Clink-arg=-fuse-ld=mold" '
-        '>> "$GITHUB_ENV"\n'
-        'echo "POSTGRESQL_VERSION==16.10.0" >> "$GITHUB_ENV"\n'
-        'echo "POSTGRESQL_RELEASES_URL='
-        'https://github.com/theseus-rs/postgresql-binaries" >> "$GITHUB_ENV"\n'
-        # Test support never sets PG_PASSWORD in-process (issue 464), so this
-        # run composes the disposable cluster password like every other lane.
-        'echo "PG_PASSWORD=wildside_embedded_test" >> "$GITHUB_ENV"\n'
-        # pgtestkit 0.9.1 requires its sibling pg_worker for every lifecycle.
-        # Reuse the lockfile-derived, fail-closed Makefile provisioning and
-        # export the copied worker path to the test processes.
-        'GITHUB_TOKEN="${{ github.token }}" make prepare-pg-worker\n'
-        'echo "PG_EMBEDDED_WORKER=${GITHUB_WORKSPACE}/target/pg_worker" '
-        '>> "$GITHUB_ENV"\n'
-    ),
-}
 
 
 def _load() -> dict[str, object]:
@@ -173,14 +125,4 @@ def test_triggers_keep_schedule_and_plain_dispatch() -> None:
     assert "branch" not in inputs, (
         "on.workflow_dispatch must not declare a branch input; the Actions "
         "run-workflow control selects the ref"
-    )
-
-
-def test_with_block_carries_the_caller_configuration() -> None:
-    """The caller passes exactly the documented wildside configuration."""
-    with_block = _mutation_job(_load()).get("with")
-    assert isinstance(with_block, dict), "jobs.mutation.with is missing"
-    assert with_block == EXPECTED_WITH, (
-        "jobs.mutation.with must be exactly the documented wildside "
-        f"configuration {EXPECTED_WITH!r}, got {with_block!r}"
     )

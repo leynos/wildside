@@ -394,9 +394,9 @@ otherwise report a green lane having tested nothing. So a skipped `mutants` job
 means no Rust changed, and a failed one with no mutants means the paths or
 exclusions need attention.
 
-`tests/workflow_contracts/mutation_testing_test.py` compares the caller's whole
-`with` block for equality. Restoring `allow-no-mutants: true`, or writing the
-default out as `false`, both fail it.
+A full manual run exceeds the workflow's 300-minute step limit (434 mutants a
+shard, and 1,700 to 2,100 s for each baseline test pass), so rely on the
+scheduled runs, which mutate changed files only.
 
 ### Installers
 

@@ -226,6 +226,7 @@ jobs:
             ~/.cargo/.crates2.json
             ~/.cache/cargo-binstall
             ~/.cache/merman
+            ~/.cache/yaml-lint
             ~/.cache/uv
             ~/.local/bin
             ~/.local/share/uv
@@ -372,6 +373,9 @@ jobs:
 
       - name: Workflow lint
         run: make lint-actions
+
+      - name: Tracked YAML and workflow lint
+        run: make yamllint-tracked actionlint
 
       - name: Workflow contract tests
         run: make test-workflow-contracts
@@ -599,6 +603,7 @@ jobs:
             ~/.cargo/.crates2.json
             ~/.cache/cargo-binstall
             ~/.cache/merman
+            ~/.cache/yaml-lint
             ~/.cache/uv
             ~/.local/bin
             ~/.local/share/uv
