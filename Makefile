@@ -186,23 +186,23 @@ CUPRUM_VERSION ?= 0.1.0
 CMD_MOX_VERSION ?= 0.2.0
 # What `test-scripts` collects: the local_k8s package, whose unit tests and
 # doctests both live under it, and each helper script beside it that carries
-# examples. Kept as one variable so the contract in
+# examples, plus the session rotation tests. Kept as one variable so the contract in
 # tests/workflow_contracts/doctest_collection_test.py can read the list rather
 # than restate it.
 PY_DOCTEST_PATHS = scripts/local_k8s scripts/check_redoc_ignore.py \
-	scripts/lint_actions.py scripts/sync_workspace_members.py
+	scripts/lint_actions.py scripts/sync_workspace_members.py \
+	scripts/tests/test_rotate_session_key.py
 PY_TEST_DEPS = pytest==$(PYTEST_VERSION) pytest-mock==$(PYTEST_MOCK_VERSION) \
 	hypothesis==$(HYPOTHESIS_VERSION) 'pyyaml>=6,<7' \
-	cyclopts==$(CYCLOPTS_VERSION) plumbum==$(PLUMBUM_VERSION)
+	cyclopts==$(CYCLOPTS_VERSION) plumbum==$(PLUMBUM_VERSION) \
+	cryptography==$(CRYPTOGRAPHY_VERSION) cuprum==$(CUPRUM_VERSION)
 # Runtime and test dependencies the helper scripts import. ty resolves
 # imports from a materialized virtual environment (`uv run --with` builds a
 # layered environment ty cannot discover), so typecheck-python installs these
 # into .venv and points ty at it. Versions mirror the test-scripts target and
 # the inline metadata in scripts/local_k8s.py; tomli and cryptography cover
 # imports in sync_workspace_members.py and rotate_session_key.py.
-PY_TYPECHECK_DEPS = $(PY_TEST_DEPS) \
-	cryptography==$(CRYPTOGRAPHY_VERSION) tomli==$(TOMLI_VERSION) \
-	cuprum==$(CUPRUM_VERSION) cmd-mox==$(CMD_MOX_VERSION)
+PY_TYPECHECK_DEPS = $(PY_TEST_DEPS) tomli==$(TOMLI_VERSION) cmd-mox==$(CMD_MOX_VERSION)
 
 # Place one consolidated PHONY declaration near the top of the file
 .PHONY: check-fmt-markdown all clean be fe fe-build openapi gen docker-up docker-down

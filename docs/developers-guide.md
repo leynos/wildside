@@ -196,6 +196,11 @@ carries examples, in `PY_DOCTEST_PATHS`. A named list goes stale in silence, so
 of the Makefile and fails if any file carrying an example lies outside it. A
 script added with an example fails that contract until it is collected.
 
+The same target collects `scripts/tests/test_rotate_session_key.py` explicitly.
+The tests substitute the Plumbum command boundary so they cannot contact a
+cluster. The script suite and type checker share the pinned `cryptography` and
+`cuprum` dependencies for rotation and action linting respectively.
+
 ## Fetching dependencies before tests
 
 The backend and pagination compile-fail tests start their own `cargo`. Cargo
