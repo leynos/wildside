@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 include!("support/entrypoint.rs");
 declare_test_support!(
+    login_fixture,
     embedded_postgres,
     embedded_postgres_schema,
     flow_helpers,
@@ -242,6 +243,7 @@ fn db_present_startup_mode_backed_by_embedded_postgres(world: &mut World) {
     seed_user(&db.pool, user_id, DB_PROFILE_NAME, &world.runtime)
         .and_then(|()| seed_route(&db.pool, route_id, user_id, &world.runtime))
         .expect("seed DB fixtures");
+    support::login_fixture::seed(&db.database_url, FIXTURE_AUTH_ID).expect("seed database login");
     world.db = Some(db);
     world.seeded_route_id = Some(route_id);
 }

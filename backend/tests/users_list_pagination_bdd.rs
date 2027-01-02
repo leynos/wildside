@@ -9,6 +9,7 @@ use serial_test::serial;
 
 include!("support/entrypoint.rs");
 declare_test_support!(
+    login_fixture,
     embedded_postgres,
     flow_helpers,
     postgres_error,

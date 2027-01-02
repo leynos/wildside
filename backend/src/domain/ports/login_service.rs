@@ -16,7 +16,7 @@ pub trait LoginService: Send + Sync {
     async fn authenticate(&self, credentials: &LoginCredentials) -> Result<UserId, Error>;
 }
 
-/// Temporary in-memory authenticator used until persistence is wired.
+/// In-memory authenticator for explicit local fixtures and isolated tests.
 ///
 /// This preserves the existing development behaviour:
 /// `admin` / `password` authenticates successfully and produces a fixed user id.

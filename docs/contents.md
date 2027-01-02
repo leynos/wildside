@@ -64,6 +64,9 @@
   dependency](adrs/adr-0008-embedded-postgres-harness-as-a-normal-dependency.md)
   – why `pgtestkit` is a normal `backend` dependency and where it stays
   forbidden. _Audience: backend developers._
+- [Administrator provisioning](adrs/adr-0009-administrator-provisioning.md)
+  – database-backed authentication and the one-time operator command.
+  _Audience: backend developers and operators._
 
 ## Frontend development
 

@@ -22,7 +22,12 @@ use rstest::rstest;
 use serde_json::Value;
 
 include!("support/entrypoint.rs");
-declare_test_support!(embedded_postgres, embedded_postgres_schema, postgres_error);
+declare_test_support!(
+    login_fixture,
+    embedded_postgres,
+    embedded_postgres_schema,
+    postgres_error
+);
 use support::embedded_postgres::provision_template_database;
 use support::embedded_postgres_schema::drop_users_table;
 use support::format_postgres_error;
@@ -279,6 +284,7 @@ fn db_present_mode_supports_login_and_users_with_stable_contracts() {
         DB_AUTH_DISPLAY_NAME,
     )
     .expect("seed user");
+    support::login_fixture::seed(&db.database_url, FIXTURE_AUTH_ID).expect("seed database login");
     let state = build_http_state_for_tests(
         &server_config(Some(db.pool.clone())),
         Arc::new(FixtureRouteSubmissionService),
@@ -349,3 +355,6 @@ fn db_present_mode_handles_users_table_loss_with_stable_outcomes() {
         other => panic!("unexpected /users status after schema loss: {other}"),
     }
 }
+
+#[path = "diesel_login_users_adapters/provisioning.rs"]
+mod provisioning;

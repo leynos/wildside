@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 include!("support/entrypoint.rs");
 declare_test_support!(
+    login_fixture,
     embedded_postgres,
     fixture_auth,
     profile_interests,
@@ -320,6 +321,7 @@ fn db_present_mode_returns_db_backed_profile_and_interests_behaviour() {
         DB_PROFILE_NAME,
     )
     .expect("seed user");
+    support::login_fixture::seed(&db.database_url, FIXTURE_AUTH_ID).expect("seed database login");
 
     let interests_payload = InterestsRequest {
         interest_theme_ids: vec![FIRST_THEME_ID.to_owned(), SECOND_THEME_ID.to_owned()],

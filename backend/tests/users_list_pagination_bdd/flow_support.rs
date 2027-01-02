@@ -94,6 +94,7 @@ pub(crate) fn seed_users(db: DbContext) -> Result<DbContext, String> {
             )
             .map_err(|error| format_postgres_error(&error))?;
     }
+    crate::support::login_fixture::seed(&db.database_url, ADMIN_USER_ID)?;
     Ok(db)
 }
 

@@ -5,7 +5,7 @@ Feature: User state schema audit
   Scenario: Baseline schema reports user-state migration gaps
     Given a migrated schema baseline
     When executing the user state schema audit
-    Then login credentials storage is reported as missing
+    Then login credentials storage is reported as persisted
     And users and profile storage are reported as covered
     And interests migration decisions are required
 

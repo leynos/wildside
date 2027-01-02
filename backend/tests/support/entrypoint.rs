@@ -47,6 +47,10 @@ macro_rules! declare_test_support {
         #[path = "../support/example_data_seeding_world.rs"]
         pub mod example_data_seeding_world;
     };
+    (@module login_fixture) => {
+        #[path = "../support/login_fixture.rs"]
+        pub mod login_fixture;
+    };
     (@module fixture_auth) => {
         #[path = "../support/fixture_auth.rs"]
         pub mod fixture_auth;
